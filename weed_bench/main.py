@@ -1,4 +1,9 @@
-import os
+import os, faulthandler
+faulthandler.enable()
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+
 import psutil
 from PyQt6.QtWidgets import (
     QApplication,
@@ -13,8 +18,8 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 from PyQt6.QtCore import QThreadPool, QTimer
-from .evaluator_det import DetectionEvaluator
-from .worker import EvalTask
+from weed_bench.evaluator_det import DetectionEvaluator
+from weed_bench.worker import EvalTask
 
 
 class MainWin(QWidget):

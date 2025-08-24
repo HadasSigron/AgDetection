@@ -138,8 +138,31 @@ class DetectionEvaluator:
             self._processed += len(paths)
             yield {"processed": self._processed, "total": self.total, "run_dir": self.run_dir}
 
-    def summarize(self) -> Dict[str, float]:
-        """Compute final metrics; close the JSONL; return a plain float dict."""
+    def summarize(self):
+        """Compute final/partial metrics and convert tensors to Python types safely."""
         out = self.metric.compute()
         self._jsonl.close()
-        return {k: float(v) for k, v in out.items()}
+
+        import torch
+
+        def to_py(x):
+            # torch.Tensor -> python
+            if isinstance(x, torch.Tensor):
+                x = x.detach().cpu()
+                # scalar (0-dim) or single element -> return item()
+                if x.numel() == 1:
+                    return x.item()
+                # otherwise return list for UI display (e.g., per-size/per-class arrays)
+                return x.tolist()
+            # containers -> recurse
+            if isinstance(x, dict):
+                return {k: to_py(v) for k, v in x.items()}
+            if isinstance(x, (list, tuple)):
+                return [to_py(v) for v in x]
+            # best-effort float conversion, else return as-is
+            try:
+                return float(x)
+            except Exception:
+                return x
+
+        return {k: to_py(v) for k, v in out.items()}
