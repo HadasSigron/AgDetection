@@ -79,3 +79,21 @@ Thumbs.db
 .env
 .env.*
 *.env
+
+# models / weights
+models/
+*.pt
+*.pth
+*.onnx
+*.h5
+*.hdf5
+
+# data
+data/
+datasets/
+*.zip
+
+# runs / outputs / logs
+runs/
+results.jsonl
+
