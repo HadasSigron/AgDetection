@@ -3,8 +3,8 @@ import pandas as pd
 from loguru import logger
 import shutil
 
-ROOT = Path(r"C:/Users/r0586/OneDrive/שולחן העבודה/archive/labels")
-DST  = Path(r"C:/datasets/weed")
+ROOT = Path(r"...")
+DST  = Path(r"...")
 DST.mkdir(parents=True, exist_ok=True)
 
 for split in ("train", "val", "test"):
