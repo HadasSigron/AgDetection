@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 from PyQt6.QtCore import QThreadPool, QTimer
+from weed_bench.evaluator_cls import ClassificationEvaluator
 from weed_bench.evaluator_det import DetectionEvaluator
 from weed_bench.worker import EvalTask
 
@@ -111,12 +112,14 @@ class MainWin(QWidget):
             self.lab_status.setText(f"Benchmark: {os.path.basename(fp)}")
 
     def on_run(self):
-        if not (self.model_path and self.csv_path and self.images_dir and self.labels_dir):
+        # basic path checks (labels_dir not mandatory for classification)
+        if not (self.model_path and self.csv_path and self.images_dir):
             QMessageBox.warning(
-                self, "Missing paths", "Please choose Model, CSV, and ensure images/ & labels/ exist."
+                self, "Missing paths", "Please choose Model, CSV, and ensure images/ exist."
             )
             return
 
+        # prepare UI + cancel token
         self.cancel_token["stop"] = False
         self.btn_run.setEnabled(False)
         self.btn_stop.setEnabled(True)
@@ -125,13 +128,68 @@ class MainWin(QWidget):
         self.lab_res.setText("Results: running…")
         self.lab_status.setText("Running…")
 
-        evaluator = DetectionEvaluator(
-            model_path=self.model_path,
-            csv_path=self.csv_path,
-            images_dir=self.images_dir,
-            labels_dir=self.labels_dir,
-            batch_size=8,
+        # detect CSV type (detection vs classification) by inspecting header
+        try:
+            df_head = pd.read_csv(self.csv_path, nrows=2)
+        except Exception as e:
+            QMessageBox.critical(self, "CSV error", f"Failed to read CSV:\n{e}")
+            self.btn_run.setEnabled(True)
+            self.btn_stop.setEnabled(False)
+            return
+
+        cols = [c.lower() for c in df_head.columns]
+        # detection indicators: either normalized center or pixel coords
+        is_detection = (
+                {"x_center", "y_center", "width", "height"} <= set(cols)
+                or {"xmin", "ymin", "xmax", "ymax"} <= set(cols)
+                or {"x", "y", "w", "h"} <= set(cols)
         )
+
+        # choose evaluator class and validate requirements
+        if is_detection:
+            # require labels_dir to exist (YOLO .txt or CSV-GT logic expects GT present)
+            if not (self.labels_dir and os.path.isdir(self.labels_dir)):
+                QMessageBox.warning(
+                    self,
+                    "Missing labels",
+                    "Detection mode selected but 'labels/' folder not found. "
+                    "Ensure labels/ (YOLO .txt or proper CSV GT) exists next to the CSV or set labels_dir.",
+                )
+                self.btn_run.setEnabled(True)
+                self.btn_stop.setEnabled(False)
+                return
+            EvaluatorClass = DetectionEvaluator
+        else:
+            EvaluatorClass = ClassificationEvaluator
+
+        # instantiate evaluator (catch init errors and show them)
+        try:
+            if EvaluatorClass is DetectionEvaluator:
+                evaluator = DetectionEvaluator(
+                    model_path=self.model_path,
+                    csv_path=self.csv_path,
+                    images_dir=self.images_dir,
+                    labels_dir=self.labels_dir,
+                    batch_size=8,
+                    imgsz=512,  # smaller img size speeds up CPU runs; tweak if needed
+                )
+            else:  # classification
+                evaluator = ClassificationEvaluator(
+                    model_path=self.model_path,
+                    csv_path=self.csv_path,
+                    images_dir=self.images_dir,
+                    labels_csv=None,
+                    batch_size=16,
+                )
+        except Exception as e:
+            import traceback
+            tb = traceback.format_exc()
+            QMessageBox.critical(self, "Initialization error", f"{e}\n\n{tb}")
+            self.btn_run.setEnabled(True)
+            self.btn_stop.setEnabled(False)
+            return
+
+        # start background task as before
         task = EvalTask(evaluator, self.cancel_token)
         task.signals.progress.connect(self.prog.setValue)
         task.signals.tick.connect(self.on_tick)
