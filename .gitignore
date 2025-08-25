@@ -1,0 +1,16 @@
+# להתעלם מכל התמונות והדאטה
+data/
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.tif
+*.tiff
+*.webp
+
+# אפשר גם cache ותוצאות
+__pycache__/
+*.pyc
+*.sqlite
+*.db
+.cache/

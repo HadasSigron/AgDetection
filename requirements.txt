@@ -1,0 +1,21 @@
+
+pyqt6
+psutil
+numpy
+pandas
+torch
+torchvision
+torchaudio; platform_system!='Windows' # optional
+torchmetrics
+pillow
+albumentations
+opencv-python
+matplotlib
+scikit-image
+scikit-learn
+sqlalchemy
+aiosqlite
+orjson
+pyyaml
+tqdm
+timm
