@@ -13,7 +13,7 @@ class TimmClassifier:
     def __init__(self, model_name: str, num_classes: int, device: str | None = None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         # pretrained=True loads ImageNet weights; head is adapted to num_classes
-        self.model = timm.create_model(model_name, pretrained=False, num_classes=num_classes)
+        self.model = timm.create_model(model_name, pretrained=True, num_classes=num_classes)
         self.model.eval().to(self.device)
 
     @torch.inference_mode()
