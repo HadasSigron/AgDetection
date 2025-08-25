@@ -149,27 +149,81 @@ class ClassificationEvaluator:
             results = self.model.predict(source=imgs_np, verbose=False, device="cpu")
 
             for pth, res, im in zip(valid_paths, results, imgs_np):
-                # derive predicted class id and score
+                # derive predicted class id and score (robust)
                 pred_id = None
                 pred_score = None
-                # Ultralytics classification Result usually exposes .probs and .names
-                if hasattr(res, "probs") and res.probs is not None:
-                    # res.probs is a numpy array of shape (num_classes,) or list
-                    probs = np.array(res.probs)
-                    if probs.size > 0:
-                        pred_id = int(probs.argmax())
-                        pred_score = float(probs.max())
-                # fallback: if top1 stored under res.boxes or res.cls, try other attributes
-                if pred_id is None:
-                    # try res.boxes.cls (some versions)
+
+                # Try to fetch probs in a robust way
+                probs = getattr(res, "probs", None)
+
+                if probs is not None:
                     try:
-                        cls = getattr(res, "cls", None)
-                        if cls is not None:
-                            pred_id = int(cls[0])
-                            pred_score = 1.0
+                        # torch tensor?
+                        try:
+                            import torch
+                            if isinstance(probs, torch.Tensor):
+                                probs = probs.detach().cpu().numpy()
+                        except Exception:
+                            # torch might not be importable here; ignore
+                            pass
+
+                        # numpy array-like (has .numpy())
+                        if hasattr(probs, "numpy") and not isinstance(probs, (list, tuple)):
+                            try:
+                                probs = probs.numpy()
+                            except Exception:
+                                # fall through
+                                pass
+
+                        # has tolist()
+                        if hasattr(probs, "tolist") and not isinstance(probs, (list, tuple)):
+                            try:
+                                probs = probs.tolist()
+                            except Exception:
+                                pass
+
+                        # finally ensure numpy array if possible
+                        if not isinstance(probs, (list, tuple, np.ndarray)):
+                            try:
+                                probs = list(probs)
+                            except Exception:
+                                # can't convert
+                                probs = None
+
+                        if probs is not None:
+                            probs = np.asarray(probs, dtype=float)
                     except Exception:
-                        pred_id = 0
-                        pred_score = 0.0
+                        # worst-case fallback: give up on probs
+                        probs = None
+
+                # If we have a numeric probs array, compute argmax safely
+                if probs is not None and getattr(probs, "size", lambda: 0)() > 0:
+                    # now probs is numpy array -> safe argmax
+                    pred_id = int(np.argmax(probs))
+                    pred_score = float(np.max(probs))
+                else:
+                    # fallback: some ultralytics versions expose top1 in res.cls or res.labels
+                    try:
+                        maybe_cls = getattr(res, "cls", None)
+                        if maybe_cls is not None:
+                            # maybe_cls could be tensor/array/list
+                            if isinstance(maybe_cls, (list, tuple, np.ndarray)):
+                                pred_id = int(np.asarray(maybe_cls).ravel()[0])
+                            else:
+                                try:
+                                    pred_id = int(maybe_cls)
+                                except Exception:
+                                    pred_id = None
+                            pred_score = 1.0 if pred_id is not None else None
+                    except Exception:
+                        pred_id = None
+                        pred_score = None
+
+                # Final safety defaults so downstream code doesn't crash
+                if pred_id is None:
+                    pred_id = 0
+                if pred_score is None:
+                    pred_score = 0.0
 
                 # map ground-truth label
                 # find label from CSV: we rely on read_split_csv order to match images list
