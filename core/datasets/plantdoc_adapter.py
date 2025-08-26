@@ -5,19 +5,19 @@ from PIL import Image
 from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
 
+
 class PlantDocDataset(Dataset):
     """
-    Minimal classification dataset adapter.
+    Minimal image classification dataset adapter.
 
-    צופה מבנה כזה:
-      root/
-        class_a/  (יכול להכיל תמונות ישירות או תיקיות משנה)
-        class_b/
+    Expected layout:
+        root/
+          class_a/  (images at any depth)
+          class_b/
 
-    הדפדוף הוא רקורסיבי בתוך כל מחלקה, כך שגם:
-      root/diseased/Apple rust leaf/*.jpg
-    ייאסף למחלקה 'diseased'.
+    We recurse inside each class folder (so nested subfolders are fine).
     """
+
     def __init__(self, root: Path, transform=None):
         self.root = Path(root)
         self.transform = transform
@@ -29,14 +29,12 @@ class PlantDocDataset(Dataset):
 
         self.class_to_idx: Dict[str, int] = {c: i for i, c in enumerate(classes)}
 
-
-        #collect images at any depth within each class folder
-
+        # Collect images at any depth within each class folder
         exts = ("*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG")
         for c in classes:
             class_dir = self.root / c
             for pat in exts:
-                for img_path in class_dir.rglob(pat):  # ← rglob = חיפוש רקורסיבי
+                for img_path in class_dir.rglob(pat):
                     if img_path.is_file():
                         self.samples.append((img_path, self.class_to_idx[c]))
 
@@ -55,8 +53,14 @@ class PlantDocDataset(Dataset):
             img = self.transform(img)
         return img, y, str(path)
 
+    # ---------- Transforms & Loader ----------
+
     @staticmethod
     def default_transforms(size: int = 224):
+        """
+        Standard evaluation transforms for ImageNet-pretrained backbones.
+        `size` controls the square resize (e.g., 224 / 256 / 320 / 384 / 448).
+        """
         return transforms.Compose([
             transforms.Resize((size, size)),
             transforms.ToTensor(),
@@ -65,6 +69,18 @@ class PlantDocDataset(Dataset):
         ])
 
     @staticmethod
-    def make_loader(root: Path, batch_size: int = 16, num_workers: int = 0):
-        ds = PlantDocDataset(root, transform=PlantDocDataset.default_transforms())
+    def make_loader(root: Path,
+                    batch_size: int = 16,
+                    num_workers: int = 0,
+                    size: int = 224):
+        """
+        Build a deterministic DataLoader for evaluation.
+
+        Args:
+            root: dataset root folder (classes as subfolders)
+            batch_size: eval batch size
+            num_workers: DataLoader workers
+            size: input resolution fed to the model
+        """
+        ds = PlantDocDataset(root, transform=PlantDocDataset.default_transforms(size=size))
         return DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
