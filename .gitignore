@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Virtual env
+.venv/
+venv/
+ENV/
+
+# Jupyter / ipynb checkpoints
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE / Editor
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Build / dist
+build/
+dist/
+*.egg-info/
+
+# Results / caches
+*.sqlite
+*.db
+*.jsonl
+*.json.tmp
+*.lock
+*.npy
+*.npz
+
+# Project-specific
+.ag_results.json
+eval_results.db
+
+# Datasets & models (keep only small samples in git)
+datasets/
+models/
+*.pt
+*.onnx
+
+
+
+.venv311/
+
