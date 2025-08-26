@@ -10,7 +10,16 @@ from torchmetrics.classification import (
 )
 
 class ClsMetrics:
-    """Wraps common classification metrics using TorchMetrics."""
+    """
+    Aggregate common multiclass classification metrics and compute them together.
+    This class expects *label indices* (preds: LongTensor, targets: LongTensor).
+
+    Metrics:
+        - accuracy
+        - precision_macro
+        - recall_macro
+        - f1_macro
+    """
 
     def __init__(self, num_classes: int):
         self.acc = MulticlassAccuracy(num_classes=num_classes)
@@ -18,13 +27,20 @@ class ClsMetrics:
         self.rec = MulticlassRecall(num_classes=num_classes, average='macro')
         self.f1 = MulticlassF1Score(num_classes=num_classes, average='macro')
 
-    def update(self, preds: torch.Tensor, targets: torch.Tensor):
+    def update(self, preds: torch.Tensor, targets: torch.Tensor) -> None:
+        """
+        Update all metrics with a new batch of predictions and targets.
+        Both tensors should contain label indices of shape [B].
+        """
         self.acc.update(preds, targets)
         self.prec.update(preds, targets)
         self.rec.update(preds, targets)
         self.f1.update(preds, targets)
 
     def compute(self) -> Dict[str, float]:
+        """
+        Compute all metrics at once and return as a plain Python dict of floats.
+        """
         return {
             "accuracy": float(self.acc.compute().item()),
             "precision_macro": float(self.prec.compute().item()),

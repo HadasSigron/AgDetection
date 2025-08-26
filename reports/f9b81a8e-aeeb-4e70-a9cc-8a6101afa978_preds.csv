@@ -1,0 +1,473 @@
+path,pred_index,pred_label,prob
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (1).jpg,1,healthy,0.9895192384719849
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (10).jpg,1,healthy,0.9999558925628662
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (2).jpg,0,diseased,0.9999849796295166
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (3).jpg,1,healthy,0.8356018662452698
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (4).jpg,1,healthy,0.8395919799804688
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (5).jpg,1,healthy,0.9933980703353882
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (6).jpg,0,diseased,0.9733009934425354
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (7).jpg,0,diseased,0.9992924928665161
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (8).jpg,0,diseased,0.6033967137336731
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (9).jpg,1,healthy,0.9999096393585205
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (1).jpg,0,diseased,0.9576461911201477
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (10).jpg,0,diseased,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (2).jpg,1,healthy,0.9982150793075562
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (3).jpg,0,diseased,0.9236388206481934
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (4).jpg,0,diseased,0.7249370217323303
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (5).jpg,0,diseased,0.8713428974151611
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (6).jpg,1,healthy,0.5063777565956116
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (7).jpg,1,healthy,0.9988858103752136
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (8).jpg,1,healthy,0.8623770475387573
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (9).jpg,0,diseased,0.9949571490287781
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (1).jpg,1,healthy,0.9999663829803467
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (2).jpg,1,healthy,0.9999990463256836
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (3).jpg,1,healthy,0.9999700784683228
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (4).jpg,1,healthy,0.9999772310256958
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (5).jpg,1,healthy,0.9478397369384766
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (6).jpg,1,healthy,0.9908875226974487
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (7).jpg,1,healthy,0.7155587673187256
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (8).jpg,1,healthy,0.9994370341300964
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (1).jpg,1,healthy,0.8750773668289185
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (2).jpg,0,diseased,0.89820396900177
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (3).jpg,1,healthy,0.9998714923858643
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (4).jpg,1,healthy,0.9950751662254333
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (5).jpg,1,healthy,0.9835205674171448
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (6).jpg,1,healthy,0.9958539009094238
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (7).jpg,1,healthy,0.9962368011474609
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (8).jpg,1,healthy,0.9011915326118469
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (9).jpg,0,diseased,0.5566855669021606
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (1).jpg,1,healthy,0.7514971494674683
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (2).jpg,0,diseased,0.9776207804679871
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (3).jpg,1,healthy,0.9999562501907349
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (4).jpg,0,diseased,0.8407588005065918
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (1).jpg,0,diseased,0.548349916934967
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (10).jpg,0,diseased,0.9531742334365845
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (11).jpg,1,healthy,0.9998692274093628
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (12).jpg,0,diseased,0.9155072569847107
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (2).jpg,1,healthy,0.999998927116394
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (3).jpg,1,healthy,0.9488773345947266
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (4).jpg,1,healthy,0.824331521987915
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (5).jpg,0,diseased,0.5335385799407959
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (6).jpg,1,healthy,0.7119289636611938
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (7).jpg,0,diseased,0.9998854398727417
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (8).jpg,0,diseased,0.5139836668968201
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (9).jpg,0,diseased,0.9999696016311646
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (1).jpg,1,healthy,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (10).jpg,1,healthy,0.997685432434082
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (2).jpg,1,healthy,0.9999837875366211
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (3).jpg,1,healthy,0.9678949117660522
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (4).jpg,0,diseased,0.9944466352462769
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (5).jpg,0,diseased,0.5579460263252258
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (6).jpg,0,diseased,0.9999535083770752
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (7).jpg,0,diseased,0.9999730587005615
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (8).jpg,0,diseased,0.8247133493423462
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (9).jpg,1,healthy,0.6726568341255188
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (1).jpg,0,diseased,0.6810840964317322
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (2).jpg,0,diseased,0.9989909529685974
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (3).jpg,1,healthy,0.9890846610069275
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (4).jpg,1,healthy,0.9997612833976746
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (5).jpg,1,healthy,0.9406418204307556
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (6).jpg,1,healthy,0.6922219395637512
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (7).jpg,0,diseased,0.9988045692443848
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (8).jpg,1,healthy,0.9998235106468201
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (1).jpg,0,diseased,0.5877043604850769
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (2).jpg,1,healthy,0.9870092272758484
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (3).jpg,0,diseased,0.8117718696594238
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (4).jpg,1,healthy,0.9999585151672363
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (5).jpg,1,healthy,0.999843955039978
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (6).jpg,0,diseased,0.9144787788391113
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (7).jpg,1,healthy,0.9956650137901306
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (8).jpg,0,diseased,0.5479642152786255
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (1).jpg,0,diseased,0.9641446471214294
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (2).jpg,1,healthy,0.8515151739120483
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (3).jpg,1,healthy,0.846463143825531
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (4).jpg,1,healthy,0.9977402687072754
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (5).jpg,1,healthy,0.999777615070343
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (6).jpg,1,healthy,0.9969950914382935
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (7).jpg,0,diseased,0.7928414344787598
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (8).jpg,1,healthy,0.804714560508728
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (1).jpg,1,healthy,0.9996399879455566
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (2).jpg,1,healthy,0.9988800883293152
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (3).jpg,1,healthy,0.9923418760299683
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (4).jpg,1,healthy,0.8581188917160034
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (5).jpg,1,healthy,0.9953616261482239
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (6).jpg,1,healthy,0.9999333620071411
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (1).jpg,0,diseased,0.9999392032623291
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (2).jpg,1,healthy,0.9990856647491455
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (3).jpg,0,diseased,0.7799112200737
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (4).jpg,1,healthy,0.9999876022338867
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (5).jpg,1,healthy,0.9988669157028198
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (6).jpg,0,diseased,0.9907496571540833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (7).jpg,0,diseased,0.9142201542854309
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (8).jpg,0,diseased,0.8331052660942078
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (9).jpg,0,diseased,0.8966688513755798
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (1).jpg,0,diseased,0.8006048798561096
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (2).jpg,1,healthy,0.9906638860702515
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (3).jpg,0,diseased,0.9997422099113464
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (4).jpg,0,diseased,0.6829603314399719
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (5).jpg,0,diseased,0.9990947246551514
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (6).jpg,0,diseased,0.9944618344306946
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (7).jpg,0,diseased,0.9953392744064331
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (8).jpg,0,diseased,0.9862596988677979
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (9).jpg,0,diseased,0.9883689880371094
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (1).jpg,1,healthy,0.8088240623474121
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (10).jpg,1,healthy,0.909020721912384
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (2).jpg,0,diseased,0.5772867202758789
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (3).jpg,0,diseased,0.9442796111106873
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (4).jpg,1,healthy,0.8852733969688416
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (5).jpg,0,diseased,0.988280177116394
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (6).jpg,0,diseased,0.9645228981971741
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (7).jpg,0,diseased,0.5461194515228271
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (8).jpg,0,diseased,0.9999988079071045
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (9).jpg,1,healthy,0.9998652935028076
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (1).jpg,1,healthy,0.9994878768920898
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (10).jpg,0,diseased,0.9998928308486938
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (2).jpg,0,diseased,0.9583726525306702
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (3).jpg,1,healthy,0.6427037119865417
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (4).jpg,1,healthy,0.9957103729248047
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (5).jpg,0,diseased,0.9999997615814209
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (6).jpg,0,diseased,0.610488772392273
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (7).jpg,0,diseased,0.8696513175964355
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (8).jpg,0,diseased,0.8624603748321533
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (9).jpg,0,diseased,0.9627386927604675
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (1).jpg,1,healthy,0.9822746515274048
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (2).jpg,1,healthy,0.9974310994148254
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (3).jpg,1,healthy,0.9022619128227234
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (4).jpg,1,healthy,0.9588284492492676
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (5).jpg,0,diseased,0.9678071737289429
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (6).jpg,1,healthy,0.9888455271720886
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (1).jpg,1,healthy,0.9927757978439331
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (2).jpg,1,healthy,0.9995378255844116
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (3).jpg,1,healthy,0.9999635219573975
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (4).jpg,0,diseased,0.6089090704917908
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (5).jpg,0,diseased,0.9999207258224487
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (6).jpg,0,diseased,0.7839711904525757
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (1).jpg,0,diseased,0.814976155757904
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (10).jpg,0,diseased,0.9996145963668823
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (11).jpg,0,diseased,0.9880298972129822
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (2).jpg,0,diseased,0.9981959462165833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (3).jpg,1,healthy,0.9482478499412537
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (4).jpg,0,diseased,0.9969565868377686
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (5).jpg,0,diseased,0.9999668598175049
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (6).jpg,0,diseased,0.7652692198753357
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (7).jpg,0,diseased,0.9999991655349731
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (8).jpg,1,healthy,0.9830536246299744
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (9).jpg,0,diseased,0.9864205121994019
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (1).jpg,1,healthy,0.9895192384719849
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (10).jpg,1,healthy,0.9999558925628662
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (2).jpg,0,diseased,0.9999849796295166
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (3).jpg,1,healthy,0.8356018662452698
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (4).jpg,1,healthy,0.8395918607711792
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (5).jpg,1,healthy,0.9933980703353882
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (6).jpg,0,diseased,0.9733009934425354
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (7).jpg,0,diseased,0.9992924928665161
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (8).jpg,0,diseased,0.6033967137336731
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple rust leaf\Apple rust leaf (9).jpg,1,healthy,0.9999096393585205
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (1).jpg,0,diseased,0.9576461911201477
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (10).jpg,0,diseased,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (2).jpg,1,healthy,0.9982150793075562
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (3).jpg,0,diseased,0.9236385226249695
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (4).jpg,0,diseased,0.7249366044998169
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (5).jpg,0,diseased,0.8713428974151611
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (6).jpg,1,healthy,0.5063777565956116
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (7).jpg,1,healthy,0.9988858103752136
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (8).jpg,1,healthy,0.8623771071434021
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Apple Scab Leaf\Apple Scab Leaf (9).jpg,0,diseased,0.9949571490287781
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (1).jpg,1,healthy,0.9999663829803467
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (2).jpg,1,healthy,0.9999990463256836
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (3).jpg,1,healthy,0.9999700784683228
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (4).jpg,1,healthy,0.9999772310256958
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (5).jpg,1,healthy,0.9478397369384766
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (6).jpg,1,healthy,0.9908876419067383
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (7).jpg,1,healthy,0.7155596017837524
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf\Bell_pepper leaf (8).jpg,1,healthy,0.9994370341300964
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (1).jpg,1,healthy,0.8750772476196289
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (2).jpg,0,diseased,0.8982048630714417
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (3).jpg,1,healthy,0.9998714923858643
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (4).jpg,1,healthy,0.9950751662254333
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (5).jpg,1,healthy,0.9835205674171448
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (6).jpg,1,healthy,0.9958540201187134
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (7).jpg,1,healthy,0.9962368011474609
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (8).jpg,1,healthy,0.9011915326118469
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Bell_pepper leaf spot\Bell_pepper leaf spot (9).jpg,0,diseased,0.5566848516464233
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (1).jpg,1,healthy,0.7514970898628235
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (2).jpg,0,diseased,0.9776207804679871
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (3).jpg,1,healthy,0.9999562501907349
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn Gray leaf spot\Corn Gray leaf spot (4).jpg,0,diseased,0.8407589197158813
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (1).jpg,0,diseased,0.5483527779579163
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (10).jpg,0,diseased,0.9531742334365845
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (11).jpg,1,healthy,0.9998692274093628
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (12).jpg,0,diseased,0.9155071377754211
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (2).jpg,1,healthy,0.999998927116394
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (3).jpg,1,healthy,0.9488776326179504
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (4).jpg,1,healthy,0.8243314027786255
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (5).jpg,0,diseased,0.5335385799407959
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (6).jpg,1,healthy,0.7119289636611938
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (7).jpg,0,diseased,0.9998854398727417
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (8).jpg,0,diseased,0.5139828324317932
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn leaf blight\Corn leaf blight (9).jpg,0,diseased,0.9999696016311646
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (1).jpg,1,healthy,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (10).jpg,1,healthy,0.997685432434082
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (2).jpg,1,healthy,0.9999837875366211
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (3).jpg,1,healthy,0.9678949117660522
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (4).jpg,0,diseased,0.9944465160369873
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (5).jpg,0,diseased,0.5579457879066467
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (6).jpg,0,diseased,0.9999535083770752
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (7).jpg,0,diseased,0.9999730587005615
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (8).jpg,0,diseased,0.8247135281562805
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Corn rust leaf\Corn rust leaf (9).jpg,1,healthy,0.6726565957069397
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (1).jpg,0,diseased,0.681084930896759
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (2).jpg,0,diseased,0.9989909529685974
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (3).jpg,1,healthy,0.989084780216217
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (4).jpg,1,healthy,0.9997612833976746
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (5).jpg,1,healthy,0.9406418204307556
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (6).jpg,1,healthy,0.6922223567962646
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (7).jpg,0,diseased,0.9988045692443848
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\grape leaf black rot\grape leaf black rot (8).jpg,1,healthy,0.9998235106468201
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (1).jpg,0,diseased,0.5877051949501038
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (2).jpg,1,healthy,0.9870092272758484
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (3).jpg,0,diseased,0.8117725253105164
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (4).jpg,1,healthy,0.9999585151672363
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (5).jpg,1,healthy,0.999843955039978
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (6).jpg,0,diseased,0.9144787788391113
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (7).jpg,1,healthy,0.9956650137901306
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf early blight\Potato leaf early blight (8).jpg,0,diseased,0.5479644536972046
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (1).jpg,0,diseased,0.9641445279121399
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (2).jpg,1,healthy,0.8515151739120483
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (3).jpg,1,healthy,0.8464627265930176
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (4).jpg,1,healthy,0.9977402687072754
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (5).jpg,1,healthy,0.999777615070343
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (6).jpg,1,healthy,0.9969950914382935
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (7).jpg,0,diseased,0.7928414940834045
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Potato leaf late blight\Potato leaf late blight (8).jpg,1,healthy,0.8047145009040833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (1).jpg,1,healthy,0.9996399879455566
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (2).jpg,1,healthy,0.9988800883293152
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (3).jpg,1,healthy,0.9923418760299683
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (4).jpg,1,healthy,0.8581188917160034
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (5).jpg,1,healthy,0.9953616261482239
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Squash Powdery mildew leaf\Squash Powdery mildew leaf (6).jpg,1,healthy,0.9999333620071411
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (1).jpg,0,diseased,0.9999392032623291
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (2).jpg,1,healthy,0.9990856647491455
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (3).jpg,0,diseased,0.7799110412597656
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (4).jpg,1,healthy,0.9999876022338867
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (5).jpg,1,healthy,0.9988669157028198
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (6).jpg,0,diseased,0.9907496571540833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (7).jpg,0,diseased,0.9142203330993652
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (8).jpg,0,diseased,0.833105206489563
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Early blight leaf\Tomato Early blight leaf (9).jpg,0,diseased,0.8966696262359619
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (1).jpg,0,diseased,0.8006044030189514
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (2).jpg,1,healthy,0.9906638860702515
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (3).jpg,0,diseased,0.9997422099113464
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (4).jpg,0,diseased,0.6829602122306824
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (5).jpg,0,diseased,0.9990947246551514
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (6).jpg,0,diseased,0.9944618344306946
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (7).jpg,0,diseased,0.9953392744064331
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (8).jpg,0,diseased,0.9862594604492188
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf bacterial spot\Tomato leaf bacterial spot (9).jpg,0,diseased,0.9883689880371094
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (1).jpg,1,healthy,0.8088240027427673
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (10).jpg,1,healthy,0.909020721912384
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (2).jpg,0,diseased,0.5772876143455505
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (3).jpg,0,diseased,0.9442794919013977
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (4).jpg,1,healthy,0.885272741317749
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (5).jpg,0,diseased,0.988280177116394
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (6).jpg,0,diseased,0.9645230174064636
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (7).jpg,0,diseased,0.5461196303367615
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (8).jpg,0,diseased,0.9999988079071045
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf late blight\Tomato leaf late blight (9).jpg,1,healthy,0.9998652935028076
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (1).jpg,1,healthy,0.9994878768920898
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (10).jpg,0,diseased,0.9998928308486938
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (2).jpg,0,diseased,0.9583726525306702
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (3).jpg,1,healthy,0.6427038311958313
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (4).jpg,1,healthy,0.9957103729248047
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (5).jpg,0,diseased,0.9999997615814209
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (6).jpg,0,diseased,0.6104885339736938
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (7).jpg,0,diseased,0.8696513175964355
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (8).jpg,0,diseased,0.8624603748321533
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf mosaic virus\Tomato leaf mosaic virus (9).jpg,0,diseased,0.9627386927604675
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (1).jpg,1,healthy,0.9822746515274048
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (2).jpg,1,healthy,0.9974310994148254
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (3).jpg,1,healthy,0.9022620320320129
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (4).jpg,1,healthy,0.9588284492492676
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (5).jpg,0,diseased,0.9678072929382324
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato leaf yellow virus\Tomato leaf yellow virus (6).jpg,1,healthy,0.9888455271720886
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (1).jpg,1,healthy,0.9927757978439331
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (2).jpg,1,healthy,0.9995378255844116
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (3).jpg,1,healthy,0.9999635219573975
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (4).jpg,0,diseased,0.608909010887146
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (5).jpg,0,diseased,0.9999207258224487
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato mold leaf\Tomato mold leaf (6).jpg,0,diseased,0.7839726805686951
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (1).jpg,0,diseased,0.8149769306182861
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (10).jpg,0,diseased,0.9996145963668823
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (11).jpg,0,diseased,0.9880298972129822
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (2).jpg,0,diseased,0.9981959462165833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (3).jpg,1,healthy,0.9482478499412537
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (4).jpg,0,diseased,0.9969565868377686
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (5).jpg,0,diseased,0.9999668598175049
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (6).jpg,0,diseased,0.7652694582939148
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (7).jpg,0,diseased,0.9999991655349731
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (8).jpg,1,healthy,0.9830536246299744
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\diseased\Tomato Septoria leaf spot\Tomato Septoria leaf spot (9).jpg,0,diseased,0.9864205121994019
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (1).jpg,1,healthy,0.7872862219810486
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (2).jpg,1,healthy,0.9891865849494934
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (3).jpg,1,healthy,0.9999494552612305
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (4).jpg,1,healthy,0.99998939037323
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (5).jpg,1,healthy,0.999450147151947
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (6).jpg,1,healthy,0.9998792409896851
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (7).jpg,1,healthy,0.9999881982803345
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (8).jpg,1,healthy,0.9900211691856384
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (9).jpg,0,diseased,0.5329549312591553
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (1).jpg,1,healthy,0.9779616594314575
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (10).jpg,1,healthy,0.9999960660934448
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (11).jpg,1,healthy,0.7240532040596008
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (2).jpg,1,healthy,0.9998056292533875
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (3).jpg,1,healthy,0.9999995231628418
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (4).jpg,1,healthy,0.9596835970878601
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (5).jpg,0,diseased,0.7960160374641418
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (6).jpg,1,healthy,0.9999853372573853
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (7).jpg,0,diseased,0.7556212544441223
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (8).jpg,1,healthy,0.98855060338974
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (9).jpg,1,healthy,0.9998177886009216
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (1).jpg,0,diseased,0.8504288196563721
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (10).jpg,1,healthy,0.9998838901519775
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (2).jpg,0,diseased,0.605586051940918
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (3).jpg,1,healthy,0.9994168281555176
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (4).jpg,1,healthy,0.8856016397476196
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (5).jpg,1,healthy,0.9994919300079346
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (6).jpg,1,healthy,0.9665899872779846
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (7).jpg,1,healthy,0.9999421834945679
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (8).jpg,1,healthy,0.9999996423721313
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (9).jpg,0,diseased,0.9978565573692322
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (1).jpg,1,healthy,0.9999377727508545
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (10).jpg,1,healthy,0.9990496039390564
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (11).jpg,1,healthy,0.9327073097229004
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (12).jpg,1,healthy,0.9993886947631836
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (2).jpg,1,healthy,0.9827134609222412
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (3).jpg,0,diseased,0.6787311434745789
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (4).jpg,1,healthy,0.9997895359992981
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (5).jpg,1,healthy,0.922487199306488
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (6).jpg,1,healthy,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (7).jpg,1,healthy,0.9998568296432495
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (8).jpg,1,healthy,0.9582161903381348
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (9).jpg,1,healthy,0.9999982118606567
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (1).jpg,1,healthy,0.9894832968711853
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (2).jpg,1,healthy,0.8088076114654541
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (3).jpg,1,healthy,0.8087238669395447
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (4).jpg,1,healthy,0.9998785257339478
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (5).jpg,1,healthy,0.9996974468231201
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (6).jpg,1,healthy,0.9997051358222961
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (7).jpg,1,healthy,0.997880220413208
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (8).jpg,1,healthy,0.9932371973991394
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (9).jpg,1,healthy,0.9680041670799255
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (1).jpg,1,healthy,0.9999125003814697
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (2).jpg,1,healthy,0.9627773761749268
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (3).jpg,1,healthy,0.9994862079620361
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (4).jpg,1,healthy,0.9999959468841553
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (5).jpg,1,healthy,0.9999896287918091
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (6).jpg,0,diseased,0.9078236222267151
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (7).jpg,1,healthy,0.9999994039535522
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (1).jpg,1,healthy,0.9966604709625244
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (2).jpg,1,healthy,0.9985657334327698
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (3).jpg,1,healthy,0.9999985694885254
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (4).jpg,1,healthy,0.9999997615814209
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (5).jpg,1,healthy,0.9998775720596313
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (6).jpg,1,healthy,0.9992998838424683
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (7).jpg,1,healthy,0.9999955892562866
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (8).jpg,1,healthy,0.9999958276748657
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (1).jpg,1,healthy,0.9999823570251465
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (2).jpg,1,healthy,0.9973733425140381
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (3).jpg,1,healthy,0.9999920129776001
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (4).jpg,1,healthy,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (5).jpg,1,healthy,0.9983500242233276
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (6).jpg,1,healthy,0.5236494541168213
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (7).jpg,1,healthy,0.897253155708313
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (8).jpg,1,healthy,0.9973414540290833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (1).jpg,1,healthy,0.9999819993972778
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (2).jpg,1,healthy,0.999976396560669
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (3).jpg,0,diseased,0.9994845390319824
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (4).jpg,1,healthy,0.9999855756759644
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (5).jpg,1,healthy,0.9988425374031067
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (6).jpg,1,healthy,0.9840114712715149
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (7).jpg,0,diseased,0.6831448674201965
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (8).jpg,1,healthy,0.5207282900810242
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (1).jpg,1,healthy,0.7872856855392456
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (2).jpg,1,healthy,0.9891865849494934
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (3).jpg,1,healthy,0.9999494552612305
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (4).jpg,1,healthy,0.99998939037323
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (5).jpg,1,healthy,0.999450147151947
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (6).jpg,1,healthy,0.9998792409896851
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (7).jpg,1,healthy,0.9999881982803345
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (8).jpg,1,healthy,0.9900210499763489
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Apple leaf\Apple leaf (9).jpg,0,diseased,0.5329551100730896
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (1).jpg,1,healthy,0.9779617786407471
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (10).jpg,1,healthy,0.9999960660934448
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (11).jpg,1,healthy,0.7240526080131531
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (2).jpg,1,healthy,0.9998056292533875
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (3).jpg,1,healthy,0.9999995231628418
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (4).jpg,1,healthy,0.9596834182739258
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (5).jpg,0,diseased,0.7960160970687866
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (6).jpg,1,healthy,0.9999853372573853
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (7).jpg,0,diseased,0.7556203007698059
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (8).jpg,1,healthy,0.98855060338974
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Blueberry leaf\Blueberry leaf (9).jpg,1,healthy,0.9998177886009216
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (1).jpg,0,diseased,0.8504288196563721
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (10).jpg,1,healthy,0.9998838901519775
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (2).jpg,0,diseased,0.6055875420570374
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (3).jpg,1,healthy,0.9994168281555176
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (4).jpg,1,healthy,0.8856016993522644
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (5).jpg,1,healthy,0.9994919300079346
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (6).jpg,1,healthy,0.9665899872779846
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (7).jpg,1,healthy,0.9999421834945679
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (8).jpg,1,healthy,0.9999996423721313
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Cherry leaf\Cherry leaf (9).jpg,0,diseased,0.9978565573692322
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (1).jpg,1,healthy,0.9999377727508545
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (10).jpg,1,healthy,0.9990496039390564
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (11).jpg,1,healthy,0.9327073097229004
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (12).jpg,1,healthy,0.9993886947631836
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (2).jpg,1,healthy,0.9827134609222412
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (3).jpg,0,diseased,0.6787316203117371
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (4).jpg,1,healthy,0.9997895359992981
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (5).jpg,1,healthy,0.9224871397018433
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (6).jpg,1,healthy,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (7).jpg,1,healthy,0.9998568296432495
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (8).jpg,1,healthy,0.9582165479660034
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\grape leaf\grape leaf (9).jpg,1,healthy,0.9999982118606567
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (1).jpg,1,healthy,0.9894832968711853
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (2).jpg,1,healthy,0.8088070750236511
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (3).jpg,1,healthy,0.8087238669395447
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (4).jpg,1,healthy,0.9998785257339478
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (5).jpg,1,healthy,0.9996974468231201
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (6).jpg,1,healthy,0.9997051358222961
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (7).jpg,1,healthy,0.997880220413208
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (8).jpg,1,healthy,0.9932371973991394
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Peach leaf\Peach leaf (9).jpg,1,healthy,0.968004047870636
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (1).jpg,1,healthy,0.9999125003814697
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (2).jpg,1,healthy,0.9627773761749268
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (3).jpg,1,healthy,0.9994862079620361
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (4).jpg,1,healthy,0.9999959468841553
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (5).jpg,1,healthy,0.9999896287918091
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (6).jpg,0,diseased,0.9078236222267151
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Raspberry leaf\Raspberry leaf (7).jpg,1,healthy,0.9999994039535522
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (1).jpg,1,healthy,0.9966604709625244
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (2).jpg,1,healthy,0.9985657334327698
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (3).jpg,1,healthy,0.9999985694885254
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (4).jpg,1,healthy,0.9999997615814209
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (5).jpg,1,healthy,0.9998775720596313
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (6).jpg,1,healthy,0.9992998838424683
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (7).jpg,1,healthy,0.9999955892562866
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Soyabean leaf\Soyabean leaf (8).jpg,1,healthy,0.9999958276748657
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (1).jpg,1,healthy,0.9999823570251465
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (2).jpg,1,healthy,0.9973733425140381
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (3).jpg,1,healthy,0.9999920129776001
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (4).jpg,1,healthy,1.0
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (5).jpg,1,healthy,0.9983500242233276
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (6).jpg,1,healthy,0.523648738861084
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (7).jpg,1,healthy,0.8972532153129578
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Strawberry leaf\Strawberry leaf (8).jpg,1,healthy,0.9973414540290833
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (1).jpg,1,healthy,0.9999819993972778
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (2).jpg,1,healthy,0.999976396560669
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (3).jpg,0,diseased,0.9994845390319824
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (4).jpg,1,healthy,0.9999855756759644
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (5).jpg,1,healthy,0.9988425374031067
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (6).jpg,1,healthy,0.9840114712715149
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (7).jpg,0,diseased,0.6831449270248413
+C:\Users\user1\Documents\SoftWare\Kamatech\AgDetection\P2_app\AgDetection\data\samples\healthy\Tomato leaf\Tomato leaf (8).jpg,1,healthy,0.5207288265228271

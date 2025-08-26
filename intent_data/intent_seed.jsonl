@@ -98,3 +98,7 @@
 {"text": "navigate to the office", "label": "ERROR"}
 {"text": "מה חדש בחדשות", "label": "ERROR"}
 {"text": "play relaxing sounds", "label": "ERROR"}
+{"text": "כמה תפוחים יש בתמונה?", "label": "FRUIT"}
+{"text": "ספירת תפוחים בתמונה אחת", "label": "FRUIT"}
+{"text": "כמה פירות רואים בצילום?", "label": "FRUIT"}
+{"text": "count apples in the image", "label": "FRUIT"}
