@@ -1,0 +1,3803 @@
+{
+  "run_id": "f9b81a8e-aeeb-4e70-a9cc-8a6101afa978",
+  "metric": "all",
+  "value": 0.6228203773498535,
+  "seen": 472,
+  "total": 472,
+  "metrics": {
+    "accuracy": 0.6825308799743652,
+    "precision_macro": 0.6795870661735535,
+    "recall_macro": 0.6825308799743652,
+    "f1_macro": 0.6228203773498535
+  },
+  "classes": {
+    "diseased": 0,
+    "healthy": 1
+  },
+  "class_names": [
+    "diseased",
+    "healthy"
+  ],
+  "targets": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "preds": [
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    1
+  ],
+  "rows": [
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9895192384719849
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999558925628662
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999849796295166
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8356018662452698
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8395919799804688
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9933980703353882
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9733009934425354
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9992924928665161
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6033967137336731
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999096393585205
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9576461911201477
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9982150793075562
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9236388206481934
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7249370217323303
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8713428974151611
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.5063777565956116
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988858103752136
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8623770475387573
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9949571490287781
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999663829803467
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999990463256836
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999700784683228
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999772310256958
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9478397369384766
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9908875226974487
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7155587673187256
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994370341300964
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8750773668289185
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.89820396900177
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998714923858643
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9950751662254333
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9835205674171448
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9958539009094238
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9962368011474609
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9011915326118469
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5566855669021606
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7514971494674683
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9776207804679871
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999562501907349
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8407588005065918
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.548349916934967
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9531742334365845
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (11).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998692274093628
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (12).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9155072569847107
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999998927116394
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9488773345947266
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.824331521987915
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5335385799407959
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7119289636611938
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9998854398727417
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5139836668968201
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999696016311646
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.997685432434082
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999837875366211
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9678949117660522
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9944466352462769
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5579460263252258
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999535083770752
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999730587005615
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8247133493423462
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.6726568341255188
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6810840964317322
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9989909529685974
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9890846610069275
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9997612833976746
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9406418204307556
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.6922219395637512
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9988045692443848
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998235106468201
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5877043604850769
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9870092272758484
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8117718696594238
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999585151672363
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999843955039978
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9144787788391113
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9956650137901306
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5479642152786255
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9641446471214294
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8515151739120483
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.846463143825531
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9977402687072754
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999777615070343
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9969950914382935
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7928414344787598
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.804714560508728
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9996399879455566
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988800883293152
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9923418760299683
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8581188917160034
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9953616261482239
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999333620071411
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999392032623291
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9990856647491455
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7799112200737
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999876022338867
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988669157028198
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9907496571540833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9142201542854309
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8331052660942078
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8966688513755798
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8006048798561096
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9906638860702515
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9997422099113464
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6829603314399719
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9990947246551514
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9944618344306946
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9953392744064331
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9862596988677979
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9883689880371094
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8088240623474121
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.909020721912384
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5772867202758789
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9442796111106873
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8852733969688416
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.988280177116394
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9645228981971741
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5461194515228271
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999988079071045
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998652935028076
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994878768920898
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9998928308486938
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9583726525306702
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.6427037119865417
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9957103729248047
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999997615814209
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.610488772392273
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8696513175964355
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8624603748321533
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9627386927604675
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9822746515274048
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9974310994148254
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9022619128227234
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9588284492492676
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9678071737289429
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9888455271720886
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9927757978439331
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9995378255844116
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999635219573975
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6089090704917908
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999207258224487
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7839711904525757
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.814976155757904
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9996145963668823
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (11).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9880298972129822
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9981959462165833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9482478499412537
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9969565868377686
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999668598175049
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7652692198753357
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999991655349731
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9830536246299744
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9864205121994019
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9895192384719849
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999558925628662
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999849796295166
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8356018662452698
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8395918607711792
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9933980703353882
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9733009934425354
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9992924928665161
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6033967137336731
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple rust leaf\\Apple rust leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999096393585205
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9576461911201477
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9982150793075562
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9236385226249695
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7249366044998169
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8713428974151611
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.5063777565956116
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988858103752136
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8623771071434021
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Apple Scab Leaf\\Apple Scab Leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9949571490287781
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999663829803467
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999990463256836
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999700784683228
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999772310256958
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9478397369384766
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9908876419067383
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7155596017837524
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf\\Bell_pepper leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994370341300964
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8750772476196289
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8982048630714417
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998714923858643
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9950751662254333
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9835205674171448
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9958540201187134
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9962368011474609
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9011915326118469
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Bell_pepper leaf spot\\Bell_pepper leaf spot (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5566848516464233
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7514970898628235
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9776207804679871
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999562501907349
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn Gray leaf spot\\Corn Gray leaf spot (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8407589197158813
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5483527779579163
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9531742334365845
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (11).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998692274093628
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (12).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9155071377754211
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999998927116394
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9488776326179504
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8243314027786255
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5335385799407959
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7119289636611938
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9998854398727417
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5139828324317932
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn leaf blight\\Corn leaf blight (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999696016311646
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.997685432434082
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999837875366211
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9678949117660522
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9944465160369873
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5579457879066467
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999535083770752
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999730587005615
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8247135281562805
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Corn rust leaf\\Corn rust leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.6726565957069397
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.681084930896759
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9989909529685974
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.989084780216217
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9997612833976746
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9406418204307556
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.6922223567962646
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9988045692443848
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\grape leaf black rot\\grape leaf black rot (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998235106468201
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5877051949501038
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9870092272758484
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8117725253105164
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999585151672363
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999843955039978
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9144787788391113
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9956650137901306
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf early blight\\Potato leaf early blight (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5479644536972046
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9641445279121399
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8515151739120483
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8464627265930176
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9977402687072754
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999777615070343
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9969950914382935
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7928414940834045
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Potato leaf late blight\\Potato leaf late blight (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8047145009040833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9996399879455566
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988800883293152
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9923418760299683
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8581188917160034
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9953616261482239
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Squash Powdery mildew leaf\\Squash Powdery mildew leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999333620071411
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999392032623291
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9990856647491455
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7799110412597656
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999876022338867
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988669157028198
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9907496571540833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9142203330993652
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.833105206489563
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Early blight leaf\\Tomato Early blight leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8966696262359619
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8006044030189514
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9906638860702515
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9997422099113464
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6829602122306824
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9990947246551514
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9944618344306946
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9953392744064331
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9862594604492188
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf bacterial spot\\Tomato leaf bacterial spot (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9883689880371094
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8088240027427673
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.909020721912384
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5772876143455505
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9442794919013977
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.885272741317749
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.988280177116394
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9645230174064636
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5461196303367615
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999988079071045
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf late blight\\Tomato leaf late blight (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998652935028076
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994878768920898
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9998928308486938
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9583726525306702
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.6427038311958313
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9957103729248047
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999997615814209
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6104885339736938
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8696513175964355
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (8).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8624603748321533
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf mosaic virus\\Tomato leaf mosaic virus (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9627386927604675
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9822746515274048
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9974310994148254
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9022620320320129
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9588284492492676
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9678072929382324
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato leaf yellow virus\\Tomato leaf yellow virus (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9888455271720886
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9927757978439331
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9995378255844116
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999635219573975
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.608909010887146
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999207258224487
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato mold leaf\\Tomato mold leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7839726805686951
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8149769306182861
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (10).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9996145963668823
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (11).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9880298972129822
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9981959462165833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9482478499412537
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (4).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9969565868377686
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999668598175049
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7652694582939148
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9999991655349731
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9830536246299744
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\diseased\\Tomato Septoria leaf spot\\Tomato Septoria leaf spot (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9864205121994019
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7872862219810486
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9891865849494934
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999494552612305
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.99998939037323
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999450147151947
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998792409896851
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999881982803345
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9900211691856384
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5329549312591553
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9779616594314575
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999960660934448
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (11).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7240532040596008
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998056292533875
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999995231628418
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9596835970878601
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7960160374641418
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999853372573853
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7556212544441223
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.98855060338974
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998177886009216
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8504288196563721
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998838901519775
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.605586051940918
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994168281555176
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8856016397476196
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994919300079346
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9665899872779846
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999421834945679
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999996423721313
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9978565573692322
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999377727508545
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9990496039390564
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (11).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9327073097229004
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (12).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9993886947631836
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9827134609222412
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6787311434745789
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9997895359992981
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.922487199306488
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998568296432495
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9582161903381348
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999982118606567
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9894832968711853
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8088076114654541
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8087238669395447
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998785257339478
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9996974468231201
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9997051358222961
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.997880220413208
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9932371973991394
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9680041670799255
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999125003814697
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9627773761749268
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994862079620361
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999959468841553
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999896287918091
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9078236222267151
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999994039535522
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9966604709625244
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9985657334327698
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999985694885254
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999997615814209
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998775720596313
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9992998838424683
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999955892562866
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999958276748657
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999823570251465
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9973733425140381
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999920129776001
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9983500242233276
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.5236494541168213
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.897253155708313
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9973414540290833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999819993972778
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999976396560669
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9994845390319824
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999855756759644
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988425374031067
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9840114712715149
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6831448674201965
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.5207282900810242
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7872856855392456
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9891865849494934
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999494552612305
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.99998939037323
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999450147151947
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998792409896851
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999881982803345
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9900210499763489
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Apple leaf\\Apple leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.5329551100730896
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9779617786407471
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999960660934448
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (11).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.7240526080131531
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998056292533875
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999995231628418
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9596834182739258
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (5).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7960160970687866
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999853372573853
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.7556203007698059
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.98855060338974
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Blueberry leaf\\Blueberry leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998177886009216
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (1).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.8504288196563721
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998838901519775
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (2).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6055875420570374
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994168281555176
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8856016993522644
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994919300079346
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9665899872779846
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999421834945679
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999996423721313
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Cherry leaf\\Cherry leaf (9).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9978565573692322
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999377727508545
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (10).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9990496039390564
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (11).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9327073097229004
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (12).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9993886947631836
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9827134609222412
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6787316203117371
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9997895359992981
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9224871397018433
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998568296432495
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9582165479660034
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\grape leaf\\grape leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999982118606567
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9894832968711853
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8088070750236511
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8087238669395447
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998785257339478
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9996974468231201
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9997051358222961
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.997880220413208
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9932371973991394
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Peach leaf\\Peach leaf (9).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.968004047870636
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999125003814697
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9627773761749268
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9994862079620361
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999959468841553
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999896287918091
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (6).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9078236222267151
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Raspberry leaf\\Raspberry leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999994039535522
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9966604709625244
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9985657334327698
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999985694885254
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999997615814209
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9998775720596313
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9992998838424683
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999955892562866
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Soyabean leaf\\Soyabean leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999958276748657
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999823570251465
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9973733425140381
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (3).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999920129776001
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 1.0
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9983500242233276
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.523648738861084
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (7).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.8972532153129578
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Strawberry leaf\\Strawberry leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9973414540290833
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (1).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999819993972778
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (2).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.999976396560669
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (3).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.9994845390319824
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (4).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9999855756759644
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (5).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9988425374031067
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (6).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.9840114712715149
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (7).jpg",
+      "pred_index": 0,
+      "pred_label": "diseased",
+      "prob": 0.6831449270248413
+    },
+    {
+      "path": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\data\\samples\\healthy\\Tomato leaf\\Tomato leaf (8).jpg",
+      "pred_index": 1,
+      "pred_label": "healthy",
+      "prob": 0.5207288265228271
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "run_id": "fcce565f-57f1-4ef6-9eaa-fe93613718ba",
+  "metric": "accuracy",
+  "value": 0.3977668881416321,
+  "seen": 472,
+  "total": 472,
+  "metrics": {
+    "accuracy": 0.3977668881416321
+  },
+  "classes": {
+    "diseased": 0,
+    "healthy": 1
+  }
+}

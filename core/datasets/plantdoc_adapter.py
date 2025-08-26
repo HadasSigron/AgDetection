@@ -29,7 +29,9 @@ class PlantDocDataset(Dataset):
 
         self.class_to_idx: Dict[str, int] = {c: i for i, c in enumerate(classes)}
 
-        # אסוף תמונות בכל עומק בתוך כל תיקיית מחלקה
+
+        #collect images at any depth within each class folder
+
         exts = ("*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG")
         for c in classes:
             class_dir = self.root / c

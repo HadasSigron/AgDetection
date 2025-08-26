@@ -5,6 +5,10 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import classification_report
 from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
 import joblib
 
 LABELS = ["WEED_DETECTION","PLANT_DISEASE","FRUIT","UAV_LOW_ALT","ERROR"]
@@ -29,10 +33,25 @@ def main():
 
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
+
+
+
     pipe = Pipeline([
-        ("tfidf", TfidfVectorizer(ngram_range=(1,2), strip_accents="unicode", lowercase=True)),
-        ("clf", LogisticRegression(max_iter=2000))
+        ("tfidf", TfidfVectorizer(
+            analyzer="char_wb",     # <<< תווי n, לא מילים
+            ngram_range=(3, 5),     # חלונות של 3–5 תווים
+            min_df=1,
+            max_df=0.95,
+            lowercase=True
+        )),
+        ("clf", LogisticRegression(
+            max_iter=4000,
+            C=3.0,
+            class_weight="balanced" # עוזר אם יש חוסר איזון
+        ))
     ])
+
+
     pipe.fit(Xtr, ytr)
     ypred = pipe.predict(Xte)
     print(classification_report(yte, ypred, target_names=LABELS))
