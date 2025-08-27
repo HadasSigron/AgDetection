@@ -1,10 +1,9 @@
 # workers/sweep_worker.py
 from __future__ import annotations
-from typing import Callable, Dict, Any, List, Iterable, Tuple
+from typing import Callable, Dict, Any, List, Iterable
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject
-import uuid, csv, time, torch
+import uuid, csv
 from pathlib import Path
-
 
 class SweepSignals(QObject):
     """
@@ -36,7 +35,7 @@ class SweepWorker(QRunnable):
           "metric":     str,       # 'accuracy' | ... | 'all'
         }
 
-    The *factory* callables must have the following signatures:
+    Factory callables signatures:
         make_loader:  Callable[[int], tuple]            -> (DataLoader, num_classes)
                        (param = input_size)
         make_model:   Callable[[int, str, str], Any]    -> model  (num_classes, model_name, tta_level)
@@ -70,7 +69,6 @@ class SweepWorker(QRunnable):
         self.configs = list(configs)
         self.sweep_id = str(uuid.uuid4())
 
-    # ----- helpers -----
     def _write_csv_header(self, fp) -> csv.DictWriter:
         writer = csv.DictWriter(
             fp,
@@ -83,7 +81,6 @@ class SweepWorker(QRunnable):
         writer.writeheader()
         return writer
 
-    # ----- main -----
     def run(self) -> None:
         if not self.configs:
             self.signals.error.emit("Sweep has no configurations to run.")
@@ -98,7 +95,6 @@ class SweepWorker(QRunnable):
             with open(csv_path, "w", newline="", encoding="utf-8") as fh:
                 writer = self._write_csv_header(fh)
 
-                # Iterate configs
                 for cfg in self.configs:
                     if self.stop_flag():
                         self.signals.log.emit("Sweep stopped by user.")
@@ -109,15 +105,10 @@ class SweepWorker(QRunnable):
                     tta_level = (cfg.get("tta_level") or "off").lower()
                     metric_name = cfg["metric"]
 
-                    # Build components per-config
                     loader, num_classes = self.make_loader(size)
                     model   = self.make_model(num_classes, model_name, tta_level)
                     metric  = self.make_metrics(num_classes, metric_name)
 
-                    # Label mapping for nicer partials if needed
-                    idx_to_class = {v: k for k, v in loader.dataset.class_to_idx.items()}
-
-                    # -- evaluation loop (same core idea as EvalWorker) --
                     total = len(loader.dataset)
                     seen = 0
 
@@ -130,10 +121,9 @@ class SweepWorker(QRunnable):
                         metric.update(preds, targets)
                         seen += len(_paths)
 
-                        # light-weight resource ping (no signals to reduce chatter)
+                        # resource ping (no signal to keep sweep concise)
                         _ = self.resource_sampler()
 
-                    # Compute metrics (single returns (value, {name:value}); multi returns dict)
                     comp = metric.compute()
                     if isinstance(comp, tuple):
                         primary_value, full = comp
@@ -141,11 +131,10 @@ class SweepWorker(QRunnable):
                         primary_key = metric_name
                         primary_val = float(primary_value)
                     else:
-                        metrics_out = dict(comp)
-                        primary_key = "f1_macro" if "f1_macro" in metrics_out else next(iter(metrics_out))
-                        primary_val = float(metrics_out[primary_key])
+                        metrics_out = {k: float(v) for k, v in dict(comp).items()}
+                        primary_key = "f1_macro" if "f1_macro" in metrics_out else next(iter(metrics_out), "accuracy")
+                        primary_val = float(metrics_out.get(primary_key, 0.0))
 
-                    # Emit item_done with payload
                     run_id = str(uuid.uuid4())
                     payload = {
                         "run_id": run_id,
@@ -162,7 +151,6 @@ class SweepWorker(QRunnable):
                     }
                     self.signals.item_done.emit(payload)
 
-                    # Write CSV line
                     writer.writerow({
                         "run_id": run_id,
                         "model": model_name,
@@ -179,11 +167,9 @@ class SweepWorker(QRunnable):
                     })
                     fh.flush()
 
-                    # Overall progress
                     done_items += 1
                     self.signals.progress.emit(int(done_items * 100 / max(1, total_items)))
 
-            # Final signal
             self.signals.done.emit({
                 "sweep_id": self.sweep_id,
                 "csv": str(csv_path),

@@ -1,4 +1,4 @@
-# להתעלם מכל התמונות והדאטה
+# ignore Python bytecode, virtual environments, and image files
 data/
 *.jpg
 *.jpeg
@@ -8,7 +8,8 @@ data/
 *.tiff
 *.webp
 
-# אפשר גם cache ותוצאות
+# also cache and results
+
 __pycache__/
 *.pyc
 *.sqlite
