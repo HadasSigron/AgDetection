@@ -1,5 +1,7 @@
-PyQt6>=6.3
-onnxruntime>=1.14
-pycocotools>=2.0
+PyQt6>=6.6
 psutil>=5.9
 numpy>=1.23
+onnxruntime>=1.17
+pycocotools-windows>=2.0.0.2 ; platform_system == "Windows"
+pycocotools>=2.0 ; platform_system != "Windows"
+ultralytics>=8.0.0

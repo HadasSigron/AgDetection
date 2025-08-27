@@ -1,9 +1,10 @@
 # ag_detection_p3/runner.py
 # ---------------------------------------------------------------
-# FruitDetectionRunner: background evaluation (QRunnable) with COCO metrics.
-# Supports: SIMULATE / YOLO(.pt) / ONNX-stub
-# NEW: Real resume using ResultStore (skip images already processed) +
-#      Auto-reset when model or annotations changed.
+# FruitDetectionRunner: הערכת מודל דיטקשן על COCO ברקע (QRunnable).
+# תומך: SIMULATE (רק אם SIMULATE=1), YOLO(.pt), ONNX (סטאב אופציונלי).
+# חדש: אין יותר מעבר אוטומטי ל-SIMULATE; אם המודל לא תקין - זורקים שגיאה.
+#      ONNX סטאב מותר רק אם ALLOW_ONNX_STUB=1.
+#      רזיום אמיתי דרך ResultStore + שמירה/בדיקת חותמות מודל/אנוטציות.
 # ---------------------------------------------------------------
 
 from __future__ import annotations
@@ -15,14 +16,20 @@ from typing import Any, Dict, List
 
 from PyQt6.QtCore import QObject, pyqtSignal, QRunnable
 
-# Avoid optional Azure providers tries in ORT
+# למנוע ניסיונות ספקי ענן של ORT
 os.environ.setdefault("ORT_DISABLE_AZURE", "1")
 
-# Optional imports
-try:
-    import onnxruntime as ort  # type: ignore
-except Exception:
-    ort = None
+# דגלים מסביבה
+SIMULATE = os.environ.get("SIMULATE", "0") == "1"
+ALLOW_ONNX_STUB = os.environ.get("ALLOW_ONNX_STUB", "0") == "1"
+
+# ייבוא אופציונלי
+# try:
+#     import onnxruntime as ort  # type: ignore
+# except Exception:
+#     ort = None
+ort = None  # ייטען עצל בתוך _ensure_backend כדי להימנע מקריסות import ב-Windows
+
 
 try:
     from ultralytics import YOLO  # type: ignore
@@ -35,9 +42,6 @@ from pycocotools.cocoeval import COCOeval  # type: ignore
 
 from .result_store import ResultStore
 
-# SIMULATE mode for sanity
-SIMULATE = os.environ.get("SIMULATE", "0") == "1"
-
 
 class WorkerSignals(QObject):
     progress = pyqtSignal(int)
@@ -47,11 +51,11 @@ class WorkerSignals(QObject):
 
 class FruitDetectionRunner(QRunnable):
     """
-    Evaluate a fruit detection model on a COCO dataset in a background thread.
-    - model_path: .onnx or .pt (Ultralytics) model file
-    - dataset_path: folder containing 'images/' and 'annotations.json'
-    - resume: if True → skip images that already have predictions saved in ResultStore,
-              but only if model+annotations signatures match (auto-reset otherwise).
+    מריץ הערכה של מודל דיטקשן על דאטהסט COCO בת׳רד רקע.
+    - model_path: קובץ מודל .pt (Ultralytics) או .onnx
+    - dataset_path: תיקייה עם images/ ו- annotations.json
+    - resume: אם True → מדלג על תמונות שכבר נשמרו להן חיזויים ב-ResultStore,
+              בתנאי שהחותמות של מודל/אנוטציות תואמות (אחרת מאפס).
     """
 
     def __init__(self, model_path: str, dataset_path: str, resume: bool = False) -> None:
@@ -63,7 +67,7 @@ class FruitDetectionRunner(QRunnable):
         self.signals = WorkerSignals()
 
     def cancel(self) -> None:
-        """Request cooperative cancellation; loop stops after the current image."""
+        """ביטול קואופרטיבי; הלולאה תיעצר אחרי התמונה הנוכחית."""
         self._cancelled = True
 
     def run(self) -> None:  # type: ignore[override]
@@ -71,7 +75,7 @@ class FruitDetectionRunner(QRunnable):
             metrics = self._run_impl()
             self.signals.result.emit(metrics)
         except Exception as e:
-            self.signals.result.emit({"error": f"Runner crashed: {e!r}"})
+            self.signals.result.emit({"error": f"{type(e).__name__}: {e}"})
         finally:
             self.signals.finished.emit()
 
@@ -81,14 +85,14 @@ class FruitDetectionRunner(QRunnable):
         images_dir = os.path.join(self.dataset_path, "images")
         ann_path = os.path.join(self.dataset_path, "annotations.json")
         if not os.path.isdir(images_dir) or not os.path.isfile(ann_path):
-            return {"error": "Dataset not found (expect images/ and annotations.json)"}
+            raise FileNotFoundError("Dataset not found (expect images/ and annotations.json)")
 
         coco_gt = COCO(ann_path)
 
-        # Normalize images to ensure "file_name" exists
+        # הבטחת file_name תקני לכל תמונה
         images = coco_gt.dataset.get("images", [])
         if not images:
-            return {"error": "No images in annotations.json"}
+            raise ValueError("No images in annotations.json")
 
         images_norm: List[Dict[str, Any]] = []
         for img in images:
@@ -105,100 +109,159 @@ class FruitDetectionRunner(QRunnable):
         coco_gt.dataset["images"] = images_norm
 
         imgid2path: Dict[int, str] = {
-            img["id"]: os.path.join(images_dir, img["file_name"])
+            int(img["id"]): os.path.join(images_dir, img["file_name"])
             for img in images_norm
         }
         total = len(images_norm)
 
-        # ---------- Result store & auto-reset ----------
         store = ResultStore(self.dataset_path)
         store.open()
-
-        if not self.resume:
-            # Fresh run → clear previous predictions to start clean
-            store.clear()
-        else:
-            # Resume requested → auto-reset only if signatures don't match
-            if not store.is_compatible(self.model_path, ann_path):
+        try:
+            # רזיום / אפס
+            if not self.resume:
                 store.clear()
+            else:
+                if not store.is_compatible(self.model_path, ann_path):
+                    store.clear()
 
-        # Update metadata to reflect the current (model, annotations)
-        store.set_meta(self.model_path, ann_path)
+            # עדכון חותמות
+            store.set_meta(self.model_path, ann_path)
 
-        already_done = store.get_completed_image_ids()
-        done_count = len(already_done)
+            already_done = store.get_completed_image_ids()
+            done_count = len(already_done)
 
-        # ---------- Choose inference path ----------
-        mode = "SIMULATE"
-        session = None
-        model = None
-        cls_to_cat: Dict[int, int] = {}
+            # # בחירת backend (ומדיניות שגיאה)
+            # mode, session, model, cls_to_cat = self._ensure_backend(coco_gt)
 
-        if not SIMULATE:
-            suffix = os.path.splitext(self.model_path)[1].lower()
-            if suffix == ".onnx" and ort is not None:
-                try:
-                    session = ort.InferenceSession(self.model_path, providers=["CPUExecutionProvider"])
-                    mode = "ONNX"
-                except Exception:
-                    session = None
-            if session is None and suffix == ".pt" and YOLO is not None:
-                try:
-                    model = YOLO(self.model_path)
-                    model_names: Dict[int, str] = {int(k): v for k, v in model.names.items()}
-                    cls_to_cat = self._build_category_mapping(coco_gt, model_names)
-                    if not cls_to_cat:
-                        gt_cats = coco_gt.dataset.get("categories", [])
-                        if len(gt_cats) == 1:
-                            only_id = int(gt_cats[0]["id"])
-                            cls_to_cat = {k: only_id for k in model_names.keys()}
-                    mode = "YOLO(.pt)"
-                except Exception:
-                    model = None
 
-        # ---------- Iterate images (skip already done on resume) ----------
-        for i, img in enumerate(images_norm, 1):
-            if self._cancelled:
-                break
-
-            image_id = img["id"]
-
-            # Skip if we already have predictions saved for this image
-            if image_id in already_done:
-                self._emit_progress(i, total)
-                continue
-
-            preds_for_image: List[Dict[str, Any]] = []
+  # בחירת backend (ומדיניות שגיאה): לא לזרוק החוצה, אלא להחזיר error
             try:
-                if mode == "SIMULATE":
-                    preds_for_image = self._infer_simulate_single(coco_gt, image_id)
-                elif mode == "ONNX" and session is not None:
-                    path = imgid2path[image_id]
-                    preds_for_image = self._infer_onnx_single(session, path, image_id)
-                elif mode == "YOLO(.pt)" and model is not None:
-                    path = imgid2path[image_id]
-                    preds_for_image = self._infer_yolo_single(model, path, image_id, cls_to_cat)
-                else:
-                    preds_for_image = self._infer_simulate_single(coco_gt, image_id)
+                mode, session, model, cls_to_cat = self._ensure_backend(coco_gt)
             except Exception as e:
-                print(f"[Runner] Inference failed on image id={image_id}: {e!r}")
+                return {
+                    "error": f"Failed to load model: {type(e).__name__}: {e}",
+                    "mode": None,
+                    "ImagesTotal": len(coco_gt.dataset.get("images", [])),
+                    "ImagesDone": 0,
+                    "Cancelled": self._cancelled,
+                }
 
-            # Persist predictions for this image (overwrites if existed)
-            store.save_prediction(image_id, preds_for_image)
-            done_count += 1
-            self._emit_progress(i, total)
 
-        # ---------- Evaluate using *all* saved predictions (old+new) ----------
-        all_preds = store.load_all_predictions()
-        metrics = self._coco_eval(coco_gt, all_preds, processed=done_count, mode=mode)
 
-        store.close()
-        return metrics
+            # לולאת תמונות (מדלגים על מה שכבר שמור)
+            for i, img in enumerate(images_norm, 1):
+                if self._cancelled:
+                    break
+
+                image_id = int(img["id"])
+
+                if image_id in already_done:
+                    self._emit_progress(i, total)
+                    continue
+
+                preds_for_image: List[Dict[str, Any]] = []
+                try:
+                    if mode == "SIMULATE":
+                        preds_for_image = self._infer_simulate_single(coco_gt, image_id)
+                    elif mode == "ONNX":
+                        path = imgid2path[image_id]
+                        preds_for_image = self._infer_onnx_single(session, path, image_id)
+                    elif mode == "YOLO(.pt)":
+                        path = imgid2path[image_id]
+                        preds_for_image = self._infer_yolo_single(model, path, image_id, cls_to_cat)
+                    else:
+                        raise RuntimeError(f"Unknown mode: {mode}")
+                except Exception as e:
+                    # לא מפילים ריצה על תמונה בודדת; ממשיכים, אבל מדפיסים לקונסול
+                    print(f"[Runner] Inference failed on image id={image_id}: {e!r}")
+
+                store.save_prediction(image_id, preds_for_image)
+                done_count += 1
+                self._emit_progress(i, total)
+
+            # הערכה לכלל החיזויים (הישנים+החדשים)
+            all_preds = store.load_all_predictions()
+            metrics = self._coco_eval(coco_gt, all_preds, processed=done_count, mode=mode)
+            return metrics
+
+        finally:
+            store.close()
+
+    # ------------------- backend selection -------------------
+
+    def _ensure_backend(self, coco_gt: COCO):
+        """
+        קובע איזה מסלול ריצה נבחר:
+        - אם SIMULATE=1 → סימולציה.
+        - אחרת לפי סיומת: .pt (YOLO) / .onnx (ONNX).
+        - אין מעבר אוטומטי ל-SIMULATE כשיש כשל; זורקים שגיאה ברורה.
+        """
+        if SIMULATE:
+            return "SIMULATE", None, None, {}
+
+        if not self.model_path or not os.path.isfile(self.model_path):
+            raise FileNotFoundError("Model file not found")
+
+        suffix = os.path.splitext(self.model_path)[1].lower()
+
+        # ONNX
+        if suffix == ".onnx":
+            # if ort is None:
+            #     raise RuntimeError("onnxruntime is not installed")
+            global ort
+            if ort is None:
+                try:
+                    import onnxruntime as ort  # type: ignore
+                except Exception:
+                    ort = None
+            if ort is None:
+                raise RuntimeError("onnxruntime is not installed")
+            
+            
+            
+            # סטאב ONNX – נחסום כברירת מחדל כדי לא “לרוץ דמה” בלי ידיעה
+            if not ALLOW_ONNX_STUB:
+                raise NotImplementedError(
+                    "ONNX post-processing is not implemented yet. "
+                    "Set ALLOW_ONNX_STUB=1 to run a stub that returns no detections."
+                )
+            try:
+                sess = ort.InferenceSession(self.model_path, providers=["CPUExecutionProvider"])
+            except Exception as e:
+                raise RuntimeError(f"Failed to load ONNX model: {e}")
+            return "ONNX", sess, None, {}
+
+        # YOLOv8 .pt
+        if suffix == ".pt":
+            if YOLO is None:
+                raise RuntimeError("Ultralytics YOLO is not installed")
+            try:
+                model = YOLO(self.model_path)
+            except Exception as e:
+                raise RuntimeError(f"Failed to load YOLO(.pt) model: {e}")
+
+            # מיפוי כיתות YOLO לקטגוריות COCO
+            model_names: Dict[int, str] = {int(k): v for k, v in model.names.items()}
+            cls_to_cat = self._build_category_mapping(coco_gt, model_names)
+            if not cls_to_cat:
+                gt_cats = coco_gt.dataset.get("categories", [])
+                if len(gt_cats) == 1:
+                    only_id = int(gt_cats[0]["id"])
+                    cls_to_cat = {k: only_id for k in model_names.keys()}
+                else:
+                    # אם אין מיפוי, עדיף לעצור בשגיאה מאשר “לזרוק” דיטקשנים
+                    raise RuntimeError(
+                        "Could not map YOLO classes to COCO categories. "
+                        "Use matching names or a single GT category."
+                    )
+            return "YOLO(.pt)", None, model, cls_to_cat
+
+        raise ValueError(f"Unsupported model file extension: {suffix} (expected .pt or .onnx)")
 
     # ------------------- per-image inference helpers -------------------
 
     def _infer_simulate_single(self, coco_gt: COCO, image_id: int) -> List[Dict[str, Any]]:
-        """Return GT boxes as detections (score=0.99) for one image."""
+        """החזרת ה-GT כדיטקשנים (score=0.99) – לשימוש בסימולציה בלבד."""
         out: List[Dict[str, Any]] = []
         ann_ids = coco_gt.getAnnIds(imgIds=[image_id])
         for a in coco_gt.loadAnns(ann_ids):
@@ -212,8 +275,8 @@ class FruitDetectionRunner(QRunnable):
 
     def _infer_onnx_single(self, session, image_path: str, image_id: int) -> List[Dict[str, Any]]:
         """
-        ONNX single-image stub. Implement preprocess->session.run->postprocess to get real boxes.
-        Currently returns an empty list so metrics will be near zero.
+        סטאב ל-ONNX: אם ALLOW_ONNX_STUB=1 – מוחזר ריק (מטריקות יהיו ~0).
+        למימוש אמיתי צריך: preprocess -> session.run -> postprocess לנורמליזציה ל-COCO.
         """
         _ = session
         _ = image_path
@@ -249,7 +312,7 @@ class FruitDetectionRunner(QRunnable):
     # ------------------- mapping helpers -------------------
 
     def _build_category_mapping(self, coco_gt: COCO, model_class_names: Dict[int, str]) -> Dict[int, int]:
-        """Map model class indices to GT category_ids (single-class or by name)."""
+        """מיפוי אינדקסי כיתה של YOLO ל-category_id של GT (כיתה יחידה או לפי שם)."""
         gt_cats = coco_gt.dataset.get("categories", [])
         if not gt_cats:
             return {}
@@ -264,6 +327,7 @@ class FruitDetectionRunner(QRunnable):
             if nm in name_to_id:
                 mapping[cls_idx] = name_to_id[nm]
                 continue
+            # התאמה גמישה (contains)
             for gt_name, gt_id in name_to_id.items():
                 if gt_name in nm or nm in gt_name:
                     mapping[cls_idx] = gt_id
@@ -274,7 +338,7 @@ class FruitDetectionRunner(QRunnable):
 
     def _coco_eval(self, coco_gt: COCO, predictions: List[Dict[str, Any]],
                    processed: int, mode: str) -> Dict[str, Any]:
-        """Run COCOeval and return compact metrics for the UI."""
+        """הרצת COCOeval והחזרת מטריקות תמציתיות ל-UI."""
         tmp_path = None
         try:
             import tempfile
@@ -283,7 +347,7 @@ class FruitDetectionRunner(QRunnable):
             tmp.close()
             tmp_path = tmp.name
 
-            coco_dt = coco_gt.loadRes(tmp_path) if predictions else coco_gt.loadRes([])
+            coco_dt = coco_gt.loadRes(tmp_path)
 
             evaluator = COCOeval(coco_gt, coco_dt, iouType="bbox")
             evaluator.evaluate()
@@ -313,7 +377,8 @@ class FruitDetectionRunner(QRunnable):
     # ------------------- utils -------------------
 
     def _emit_progress(self, i: int, total: int) -> None:
-        """Emit integer progress 0..100; tiny sleep to keep UI responsive but not spammy."""
+        """פליטת התקדמות 0..100; שינה זעירה לשמירת תגובתיות ה־UI."""
         pct = int((i / max(total, 1)) * 100)
+        pct = max(0, min(100, pct))
         self.signals.progress.emit(pct)
         time.sleep(0.001)

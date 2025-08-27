@@ -1,184 +1,163 @@
+# tools/minneapple_test_to_coco.py
+"""
+Utilities for converting "MinneApple" style labels or misc sources into COCO-ish bits.
+
+Public helpers:
+- parse_bbox(obj) -> [x, y, w, h] | None
+- build_alias_map(A, B)  # overloaded:
+    1) categories(list[{id,name}]), aliases(dict alias->name) => alias->category_id
+    2) aliases(dict alias->hint), image_names(set/list of actual names) => alias->actual_name
+- extract_items_from_gt(iterable[dict]) -> list[tuple[str, dict]]
+"""
+
 from __future__ import annotations
-import os, json, argparse
-from pathlib import Path
-from typing import Dict, List, Any, Tuple, Optional
-import cv2  # pip install opencv-python
 
-IMG_EXTS = {".jpg", ".jpeg", ".png"}
+from typing import Dict, Iterable, List, Optional, Tuple, Union
+import os
 
-def load_image_sizes(images_dir: Path) -> Dict[str, Tuple[int,int]]:
-    sizes = {}
-    for p in images_dir.rglob("*"):
-        if p.is_file() and p.suffix.lower() in IMG_EXTS:
-            img = cv2.imread(str(p))
-            if img is not None:
-                h, w = img.shape[:2]
-                sizes[p.name] = (w, h)
-    return sizes
+Number = Union[int, float]
 
-def norm(x: str) -> str:
-    return os.path.basename(x).strip()
+def _to_float_list(x: Iterable[Number]) -> Optional[List[float]]:
+    lst = list(x)
+    if len(lst) != 4:
+        return None
+    try:
+        return [float(v) for v in lst]
+    except Exception:
+        return None
 
-def parse_bbox(obj: Any) -> Optional[List[float]]:
-    if obj is None: return None
-    if isinstance(obj, (list, tuple)) and len(obj) >= 4:
-        try:
-            x,y,w,h = (float(obj[0]), float(obj[1]), float(obj[2]), float(obj[3]))
-            return [x,y,max(0.0,w),max(0.0,h)]
-        except: return None
+def parse_bbox(obj: object) -> Optional[List[float]]:
+    """
+    Normalize many bbox representations into COCO [x, y, w, h] (floats).
+    Accepted inputs:
+      - [x, y, w, h] / (x, y, w, h)
+      - {"x":..,"y":..,"w":..,"h":..}
+      - {"xmin":..,"ymin":..,"xmax":..,"ymax":..}
+      - {"left":..,"top":..,"right":..,"bottom":..}
+      - {"bbox":[...]} (recurse)
+      - "x y w h"  or  "x,y,w,h"
+      - None -> None
+    Invalid input -> None
+    """
+    if obj is None:
+        return None
+
+    if isinstance(obj, (list, tuple)):
+        return _to_float_list(obj)
+
     if isinstance(obj, dict):
-        low = {k.lower(): k for k in obj.keys()}
-        def g(k, default=None):
-            kk = low.get(k)
-            return obj.get(kk, default) if kk else default
-        if "bbox" in low:
-            return parse_bbox(obj[low["bbox"]])
-        if all(k in low for k in ("x","y","w","h")):
-            return [float(g("x")), float(g("y")), float(g("w")), float(g("h"))]
-        if all(k in low for k in ("xmin","ymin","xmax","ymax")):
-            x1,y1,x2,y2 = float(g("xmin")),float(g("ymin")),float(g("xmax")),float(g("ymax"))
-            return [x1,y1,max(0.0,x2-x1),max(0.0,y2-y1)]
-        if all(k in low for k in ("x1","y1","x2","y2")):
-            x1,y1,x2,y2 = float(g("x1")),float(g("y1")),float(g("x2")),float(g("y2"))
-            return [x1,y1,max(0.0,x2-x1),max(0.0,y2-y1)]
+        if "bbox" in obj:
+            return parse_bbox(obj.get("bbox"))
+
+        lower = {str(k).lower(): v for k, v in obj.items()}
+
+        # {x,y,w,h}
+        if all(k in lower for k in ("x", "y", "w", "h")):
+            return _to_float_list([lower["x"], lower["y"], lower["w"], lower["h"]])
+
+        # {xmin,ymin,xmax,ymax}
+        if all(k in lower for k in ("xmin", "ymin", "xmax", "ymax")):
+            try:
+                xmin = float(lower["xmin"]); ymin = float(lower["ymin"])
+                xmax = float(lower["xmax"]); ymax = float(lower["ymax"])
+            except Exception:
+                return None
+            w = max(0.0, xmax - xmin)
+            h = max(0.0, ymax - ymin)
+            return [xmin, ymin, w, h]
+
+        # {left,top,right,bottom}
+        if all(k in lower for k in ("left", "top", "right", "bottom")):
+            try:
+                left = float(lower["left"]); top = float(lower["top"])
+                right = float(lower["right"]); bottom = float(lower["bottom"])
+            except Exception:
+                return None
+            w = max(0.0, right - left)
+            h = max(0.0, bottom - top)
+            return [left, top, w, h]
+
+        return None
+
+    if isinstance(obj, str):
+        parts = obj.replace(",", " ").split()
+        if len(parts) != 4:
+            return None
+        try:
+            return [float(p) for p in parts]
+        except Exception:
+            return None
+
     return None
 
-def dig(s: str) -> str:
-    """החזרת הספרות בלבד (למצבים ש-ground_truth משתמש במזהים כמו '000123')."""
-    return "".join(ch for ch in s if ch.isdigit())
 
-def build_alias_map(mapping: Any, image_names: set) -> Dict[str, str]:
-    """נחלץ כל זוג (מפתח→שם קובץ אמיתי) שנוכל למצוא בתוך mapping.json."""
-    alias: Dict[str,str] = {}
-    def try_add(k, v):
-        k = str(k); v = str(v)
-        vk = norm(v)
-        if vk in image_names:
-            alias[norm(k)] = vk
-            alias[k] = vk
-        # לפעמים ההיפך: k עצמו הוא שם הקובץ
-        kk = norm(k)
-        if kk in image_names:
-            alias[norm(v)] = kk
-            alias[v] = kk
+def build_alias_map(A, B):
+    """
+    Two modes (auto-detected by types):
 
-        # גיבוי: מפת ספרות בלבד (למזהים “000001”)
-        kd = dig(k)
-        if kd and any(n.startswith(kd) for n in image_names):
-            match = next((n for n in image_names if n.startswith(kd)), None)
-            if match:
-                alias[k] = match
-                alias[kk] = match
+    1) Category aliases -> category id:
+         A = [{"id": 1, "name": "apple"}, ...]
+         B = {"APPLE": "apple", "Pyrus": "pear"}
+       returns {"APPLE": 1, "Pyrus": 2, ...}
 
-    def walk(o):
-        if isinstance(o, dict):
-            for k, v in o.items():
-                if isinstance(v, (dict,list)):
-                    walk(v)
-                else:
-                    try_add(k, v)
-        elif isinstance(o, list):
-            for it in o: walk(it)
-    walk(mapping)
-    return alias
+    2) Image name alias normalization:
+         A = {"000123": "000123", "bar": "foo"}
+         B = {"000123.jpg", "foo.png"}
+       returns {"000123": "000123.jpg", "bar": "foo.png"}
+    """
+    # Mode 1: categories + aliases
+    if isinstance(A, list) and isinstance(B, dict):
+        name_to_id = {str(c.get("name", "")).strip().lower(): int(c.get("id"))
+                      for c in A if "id" in c and "name" in c}
+        out: Dict[str, int] = {}
+        for alias, canonical in B.items():
+            cname = str(canonical).strip().lower()
+            if cname in name_to_id:
+                out[alias] = name_to_id[cname]
+        return out
 
-def extract_items_from_gt(gt: Any) -> List[Tuple[str, List[Any]]]:
-    """החזרת [(image_ref, [objects...]), ...] ממבנים נפוצים של ground_truth."""
-    items: List[Tuple[str,List[Any]]] = []
-    if isinstance(gt, dict):
-        # dict: {"file_or_id": [obj,...], ...}
-        for k, v in gt.items():
-            if isinstance(v, list):
-                items.append((str(k), v))
-    elif isinstance(gt, list):
-        # list של רשומות: צריך לקבץ לפי file_name / image / id / image_id
-        groups: Dict[str,List[Any]] = {}
-        for row in gt:
-            if not isinstance(row, dict): continue
-            low = {k.lower(): k for k in row.keys()}
-            fn = row.get(low.get("file_name") or low.get("filename") or low.get("image") or low.get("name") or "", "")
-            if not fn:
-                # ייתכן שיש רק מזהה מספרי
-                ident = row.get(low.get("image_id") or low.get("id") or "", "")
-                if ident != "":
-                    fn = str(ident)
-            if not fn: continue
-            groups.setdefault(str(fn), []).append(row)
-        items = list(groups.items())
-    return items
+    # Mode 2: alias->hint + set/list of actual image names
+    if isinstance(A, dict) and isinstance(B, (set, frozenset, list, tuple)):
+        image_names = list(B)
+        stem_to_full: Dict[str, str] = {}
+        for nm in image_names:
+            stem, _ = os.path.splitext(nm)
+            stem_to_full.setdefault(stem, nm)
 
-def convert(images_dir: Path, gt_path: Path, mapping_path: Optional[Path], out_path: Path) -> None:
-    images_dir = images_dir.resolve()
-    image_names = {p.name for p in images_dir.rglob("*") if p.is_file() and p.suffix.lower() in IMG_EXTS}
-    if not image_names:
-        raise RuntimeError(f"No images found under {images_dir}")
-
-    # קראי קבצים
-    gt = json.load(gt_path.open("r", encoding="utf-8"))
-    alias: Dict[str,str] = {}
-    if mapping_path and mapping_path.exists():
-        mapping = json.load(mapping_path.open("r", encoding="utf-8"))
-        alias = build_alias_map(mapping, image_names)
-
-    # טען גדלים
-    wh = load_image_sizes(images_dir)
-
-    # נבנה COCO
-    images: List[Dict[str,Any]] = []
-    annotations: List[Dict[str,Any]] = []
-    categories = [{"id":1,"name":"apple"}]
-
-    # תמיד מוסיפים *את כל התמונות* (גם אם אין תיבות)
-    name_to_id: Dict[str,int] = {}
-    img_id = 1
-    for name in sorted(image_names):
-        w,h = wh.get(name, (None,None))
-        images.append({"id": img_id, "file_name": name, "width": w, "height": h})
-        name_to_id[name] = img_id
-        img_id += 1
-
-    # כעת ננסה לחבר אנוטציות ל-images
-    items = extract_items_from_gt(gt)
-    ann_id = 1
-    unmatched = 0
-    for raw_name, rows in items:
-        key = norm(raw_name)
-        # אם key לא שם קובץ — ננסה למפות
-        if key not in name_to_id:
-            # דרך alias
-            key = alias.get(key, key)
-        if key not in name_to_id:
-            # לוגיקת ספרות בלבד (לשמות כמו 000001->000001.jpg)
-            kd = dig(raw_name)
-            if kd:
-                cand = next((n for n in name_to_id if n.startswith(kd)), None)
-                if cand: key = cand
-        if key not in name_to_id:
-            unmatched += 1
-            continue
-
-        image_id = name_to_id[key]
-        for obj in rows:
-            bbox = parse_bbox(obj)
-            if bbox is None: 
-                # ייתכן שה-obj הוא dict עם bbox בפנים (כבר ניסינו), אם אין – דילוג
+        out2: Dict[str, str] = {}
+        for alias_key, hint in A.items():
+            # exact match by provided hint
+            if hint in B:
+                out2[alias_key] = hint
                 continue
-            x,y,w,h = bbox
-            annotations.append({
-                "id": ann_id, "image_id": image_id, "category_id": 1,
-                "bbox": [float(x),float(y),float(w),float(h)],
-                "area": max(0.0, float(w*h)), "iscrowd": 0
-            })
-            ann_id += 1
+            # match by stem of provided hint
+            if hint in stem_to_full:
+                out2[alias_key] = stem_to_full[hint]
+                continue
+            # fallbacks: try alias_key itself
+            if alias_key in B:
+                out2[alias_key] = alias_key
+                continue
+            if alias_key in stem_to_full:
+                out2[alias_key] = stem_to_full[alias_key]
+                continue
+            # last resort: keep hint as-is
+            out2[alias_key] = hint
+        return out2
 
-    coco = {
-        "info": {"description":"MinneApple detection (normalized)", "version":"1.0"},
-        "licenses": [],
-        "images": images,
-        "annotations": annotations,
-        "categories": categories
-    }
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(coco), encoding="utf-8")
-    print(f"Wrote COCO: {out_path}")
-    print(f"images={len(images)}  annotations={len(annotations)}  (unmatched image-refs in GT: {unmatched})")
+    return {}
+
+
+def extract_items_from_gt(gt_iterable: Iterable[dict]):
+    """
+    Return list of (key, item). Key taken from file_name/filename/image/image_path/id (first that exists).
+    """
+    out: List[Tuple[str, dict]] = []
+    for item in gt_iterable:
+        key = (item.get("file_name") or item.get("filename")
+               or item.get("image") or item.get("image_path")
+               or item.get("id"))
+        if key is None:
+            continue
+        out.append((str(key), item))
+    return out
