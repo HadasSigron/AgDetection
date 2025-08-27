@@ -117,51 +117,64 @@ CLS_METRICS = ["accuracy", "precision_macro", "recall_macro", "f1_macro"] + (["a
 SWEEP_PRESETS = ["Quick", "Full"]
 
 # Clear, separable labels for NLI zero-shot
+# Intent label specs tuned for NLI zero-shot robustness.
+# The templates are phrased as direct hypotheses that should be ENTAILED
+# by real user requests. We add multiple paraphrases that explicitly cover
+# "detect / count / assess" to reduce brittleness.
+
 INTENT_SPECS: List[LabelSpec] = [
     LabelSpec(
         name="P1 — Weed detection",
         templates=[
-            "The user needs {label}.",
-            "This request is about {label}.",
-            "This is for identifying and mapping weeds in fields."
+            "This request is about weed detection in fields.",
+            "The user wants to identify weeds in crop images.",
+            "The task is to find and map weeds.",
+            "The text asks to detect or segment weeds.",
         ],
         keywords=["weed", "weeds", "herbicide", "invasive"]
     ),
     LabelSpec(
         name="P2 — Plant disease",
         templates=[
-            "The user needs {label}.",
-            "This request is about {label}.",
-            "This is for diagnosing plant leaf diseases."
+            "This request is about plant disease detection.",
+            "The user wants to diagnose plant leaf diseases.",
+            "The task is to identify symptoms like rust, blight, or mildew on leaves.",
+            "The text asks to detect plant pathogens or leaf spots.",
         ],
-        keywords=["disease", "blight", "rust", "mildew", "pathogen", "leaf spot"]
+        keywords=["disease", "blight", "rust", "mildew", "pathogen", "leaf spot", "infection", "lesion"]
     ),
     LabelSpec(
         name="P3 — Fruit (detection/counting/maturity/defects)",
         templates=[
-            "The user needs {label}.",
-            "This request is about {label}.",
-            "This is about counting or assessing fruit maturity or defects."
+            "This request is about fruit analysis in an image.",
+            "The user asks to count fruits in the picture.",
+            "The task is to detect fruits and estimate their number.",
+            "The text asks to assess fruit maturity or ripeness.",
+            "This is about detecting fruit defects or quality issues.",
+            "The user wants fruit counting or detection.",
         ],
-        keywords=["fruit", "apples", "tomatoes", "ripeness", "maturity", "count"]
+        keywords=[
+            "fruit", "fruits", "apple", "apples", "banana", "bananas", "tomato", "tomatoes",
+            "orange", "oranges", "mango", "mangoes", "grape", "grapes",
+            "berry", "berries", "ripeness", "ripe", "maturity", "count", "counting"
+        ]
     ),
     LabelSpec(
         name="P4 — Low-altitude drone imagery (UAV; not satellites)",
         templates=[
-            "The user is asking for {label}.",
-            "This request concerns UAV imagery at low altitude.",
-            "This is NOT about satellites."
+            "This request concerns low-altitude drone imagery.",
+            "The user wants analysis on UAV images.",
+            "The task involves aerial images from drones (not satellites).",
         ],
-        keywords=["drone", "uav", "quadcopter", "mavic", "phantom", "aerial"]
+        keywords=["drone", "uav", "quadcopter", "mavic", "phantom", "aerial", "low-altitude"]
     ),
     LabelSpec(
         name="satellite imagery",
         templates=[
-            "The user is asking for {label}.",
-            "This request concerns satellite images.",
-            "This is NOT about low-altitude drones."
+            "This request concerns satellite imagery.",
+            "The user wants analysis on satellite images (not low-altitude drones).",
         ],
-        keywords=["satellite", "sentinel", "landsat", "worldview"]
+        keywords=["satellite", "sentinel", "landsat", "worldview", "planet"]
     ),
     LabelSpec(
         name="other",
