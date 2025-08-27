@@ -148,7 +148,11 @@ class MainWindow(QWidget):
         self.btn_stop.setEnabled(False)
         self.progress.setValue(100)
         self.lbl_status.setText("Finished")
-        self.log.append(f"Artifacts: {summary['artifacts']['run_dir']}")
+        # לוג בטוח אם יש artifacts
+        arts = summary.get("artifacts", {})
+        run_dir = arts.get("run_dir")
+        if run_dir:
+            self.log.append(f"Artifacts: {run_dir}")
         self.fill_table(summary)
 
     def fill_table(self, s: dict):
