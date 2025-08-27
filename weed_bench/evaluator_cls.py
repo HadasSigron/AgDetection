@@ -10,7 +10,7 @@ Simple classification evaluator for Sprint-1.
 """
 
 import os
-import json
+import glob, json
 import cv2
 import numpy as np
 from pathlib import Path
@@ -74,10 +74,36 @@ class ClassificationEvaluator:
         # load image list (filenames or paths)
         rel_paths = read_split_csv(csv_path)
         self.images = [
-            p if os.path.isabs(p) else os.path.join(images_dir, os.path.basename(p))
+            s if os.path.isabs(s := str(p)) else os.path.join(str(images_dir), os.path.basename(s))
             for p in rel_paths
         ]
         self.total = len(self.images)
+
+        # --- resume: collect already-processed image basenames from previous runs ---
+        processed = set()
+        # assume runs/ is project runs folder (adjust if you use a different root)
+        runs_root = os.path.join(os.getcwd(), "runs")
+        pattern = os.path.join(runs_root, "*", "results.jsonl")
+
+        for fp in glob.glob(pattern):
+            try:
+                with open(fp, "r", encoding="utf-8") as fh:
+                    for line in fh:
+                        try:
+                            r = json.loads(line)
+                            img = r.get("image", "")
+                            if img:
+                                processed.add(os.path.basename(img))
+                        except Exception:
+                            continue
+            except Exception:
+                continue
+
+        # filter self.images to keep only not-yet-processed files
+        if processed:
+            self.images = [p for p in self.images if os.path.basename(p) not in processed]
+            self.total = len(self.images)
+        # --- end resume snippet ---
 
         # Load CSV to detect label column and mapping
         import pandas as pd

@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+import glob
 import json
 import cv2
 import torch
@@ -43,6 +45,35 @@ class DetectionEvaluator:
             for p in rel_paths
         ]
         self.total = len(self.images)
+
+        # --- resume snippet: skip images already processed in previous runs ---
+        processed = set()
+        # assume runs/ is project runs folder (adjust if your runs folder is elsewhere)
+        # using project root relative to this file makes it more robust than os.getcwd()
+        project_root = Path(__file__).resolve().parents[1]
+        runs_root = project_root / "runs"
+        pattern = str(runs_root / "*" / "results.jsonl")
+
+        for fp in glob.glob(pattern):
+            try:
+                with open(fp, "r", encoding="utf-8") as fh:
+                    for line in fh:
+                        try:
+                            r = json.loads(line)
+                            img = r.get("image", "")
+                            if img:
+                                # store basename for compatibility with how self.images are built
+                                processed.add(os.path.basename(img))
+                        except Exception:
+                            continue
+            except Exception:
+                continue
+
+        if processed:
+            # filter to keep only images that were not processed yet
+            self.images = [p for p in self.images if os.path.basename(p) not in processed]
+            self.total = len(self.images)
+        # --- end resume snippet ---
 
         # Load YOLO model (inference-only)
         self.model = YOLO(model_path)
