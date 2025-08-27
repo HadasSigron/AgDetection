@@ -223,7 +223,8 @@ class ClassificationEvaluator:
                         probs = None
 
                 # If we have a numeric probs array, compute argmax safely
-                if probs is not None and getattr(probs, "size", lambda: 0)() > 0:
+                # treat .size as attribute (int) if present, otherwise fallback to 0
+                if probs is not None and getattr(probs, "size", 0) > 0:
                     # now probs is numpy array -> safe argmax
                     pred_id = int(np.argmax(probs))
                     pred_score = float(np.max(probs))
