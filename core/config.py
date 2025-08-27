@@ -5,9 +5,9 @@ ROOT = Path(__file__).resolve().parents[1]   # project root (e.g., P2_app)
 DATA = ROOT / "data"
 CACHE = DATA / "cache"
 SAMPLES = DATA / "samples"
-REPORTS = ROOT / "reports"                  # ← added
-WEIGHTS = ROOT / "weights"                  # ← added
-INTENT_MODEL_DIR = WEIGHTS / "xlmr-nli"     # ← added
+REPORTS = ROOT / "reports"                
+WEIGHTS = ROOT / "weights"                 
+INTENT_MODEL_DIR = WEIGHTS / "xlmr-nli"
 
 DB_PATH = CACHE / "results.sqlite"
 

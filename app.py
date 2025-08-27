@@ -91,7 +91,7 @@ class HFIntentWorker(QRunnable):
             self.signals.started.emit("Classifying (offline NLI zero-shot)…")
             clf = HFLocalIntentClassifier(
                 model_dir=self.model_dir,
-                label_specs=self.label_specs,  # ← correct argument name
+                label_specs=self.label_specs,  
                 threshold=self.threshold,
                 batch_size=self.batch_size,
                 max_length=self.max_length,
@@ -457,7 +457,7 @@ class MainWindow(QWidget):
                     self.reports.save_predictions(self.current_run_id, m["rows"])
                 if all(k in m for k in ("targets", "preds", "class_names")):
                     self.reports.save_confmat(self.current_run_id, m["targets"], m["preds"], m["class_names"])
-                self.results.append(f"📑 Saved reports to ./reports/{self.current_run_id}_*")
+                self.results.append(f" Saved reports to ./reports/{self.current_run_id}_*")
             except Exception as exc:
                 self.results.append(f"(report not saved: {exc})")
 
