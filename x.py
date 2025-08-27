@@ -1,3 +1,11 @@
-import timm, torch
-m = timm.create_model('resnet50', pretrained=True)  # מוריד weights של ImageNet
-torch.save(m.state_dict(), 'resnet50_timm_imagenet.pth')  # שומר לקובץ
+# qt_probe.py
+from PyQt6.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout
+import sys
+app = QApplication(sys.argv)
+w = QWidget()
+w.setWindowTitle("Qt Probe")
+lay = QVBoxLayout(w)
+lay.addWidget(QLabel("If you see this, Qt is fine."))
+w.resize(300, 120)
+w.show()
+sys.exit(app.exec())
