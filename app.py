@@ -35,7 +35,8 @@ from core.utils.hashing import sample_key_for
 from workers.eval_worker import EvalWorker
 from workers.sweep_worker import SweepWorker
 from core.reporting.reporter import Reporter
-
+from core.config import INTENT_MODEL_DIR 
+from pathlib import Path
 # ─────────── Metrics ──────────
 try:
     from core.metrics.classification import ClsMetrics
@@ -276,10 +277,12 @@ class MainWindow(QWidget):
             self.intent_out.setText("Tag: — | Conf: — (empty)")
             return
 
-        # Adjust model path as appropriate for your environment (must be downloaded locally).
-        model_dir = "C:/Users/user1/Documents/SoftWare/Kamatech/AgDetection/P2_app/AgDetection/weights/xlmr-nli"
+        model_dir = str(INTENT_MODEL_DIR)
+        if not Path(model_dir).exists():
+            self.intent_out.setText("Intent: model folder not found (offline).")
+            self.results.append(f"[INTENT] ERROR: model_dir does not exist: {model_dir}")
+            return
 
-        # Note: we pass LabelSpec list directly (correct API: label_specs=...)
         worker = HFIntentWorker(
             text=txt,
             model_dir=model_dir,
@@ -357,7 +360,6 @@ class MainWindow(QWidget):
         self.tbl.setItem(0, 1, QTableWidgetItem(f"{value:.4f}"))
         self.tbl.setItem(0, 2, QTableWidgetItem(str(seen)))
         self.tbl.setItem(0, 3, QTableWidgetItem(run_id))
-
     def on_run(self) -> None:
         self.results.clear()
         self._stop = False
@@ -376,14 +378,81 @@ class MainWindow(QWidget):
             model_name=model_name,
             metric_name=metric_name
         )
+
         worker.signals.progress.connect(self.progress.setValue)
-        worker.signals.resources.connect(lambda d: self.res_label.setText(f"CPU: {d['cpu']:.0f}%  |  RAM: {d['ram']:.0f}%"))
-        worker.signals.partial.connect(lambda p: self.results.append(
-            f"PARTIAL: {p['path']} → {self.idx_to_class.get(int(p['pred']), str(p['pred']))} ({p['prob']:.2f})"))
-        worker.signals.done.connect(lambda m: self.results.append(
-            f"\nDONE: {m.get('metric', metric_name)}={float(m.get('value',0.0)):.4f}"))
+        worker.signals.resources.connect(
+            lambda d: self.res_label.setText(f"CPU: {d['cpu']:.0f}%  |  RAM: {d['ram']:.0f}%")
+        )
+
+        # ------- partial: log + save per-sample to SQLite -------
+        from core.persistence.store import SampleKey
+        from core.utils.hashing import sample_key_for
+        from pathlib import Path
+
+        def on_partial(p: dict):
+            lbl = self.idx_to_class.get(int(p['pred']), str(p['pred']))
+            self.results.append(f"PARTIAL: {p['path']} → {lbl} ({p['prob']:.2f})")
+            try:
+                key = SampleKey(**sample_key_for(Path(p["path"])))
+                self.store.upsert_sample(
+                    run_id=self.current_run_id,
+                    key=key,
+                    pred_class=int(p["pred"]),
+                    prob=float(p["prob"]),
+                )
+            except Exception as exc:
+                self.results.append(f"(partial not saved: {exc})")
+
+        worker.signals.partial.connect(on_partial)
+
+        # ------- done: update table + save summary + write reports -------
+        def on_done(m: dict):
+            # 1) UI table
+            if m.get("metric") == "all":
+                # multi-metrics → fill whole table
+                self._set_metrics_table(m.get("metrics", {}), int(m.get("seen", 0)), m.get("run_id", self.current_run_id))
+            else:
+                # single metric → single row
+                self._set_single_row(
+                    str(m.get("metric", metric_name)),
+                    float(m.get("value", 0.0)),
+                    int(m.get("seen", 0)),
+                    m.get("run_id", self.current_run_id)
+                )
+
+            # 2) log
+            self.results.append(f"\nDONE: {m.get('metric', metric_name)}={float(m.get('value',0.0)):.4f}")
+
+            # 3) persist summary
+            meta = {
+                "dataset_root": str(root),
+                "model_name": model_name,
+                "metric_name": metric_name,
+                "seen": int(m.get("seen", 0)),
+                "total": int(m.get("total", 0)),
+                "classes": m.get("classes", {}),
+            }
+            try:
+                self.store.save_summary(run_id=self.current_run_id, meta=meta, metrics=m.get("metrics", {}))
+            except Exception as exc:
+                self.results.append(f"(summary not saved: {exc})")
+
+            # 4) reports (CSV/JSON/PNG) – מייצר metrics.json, predictions.csv, confmat.png
+            try:
+                self.reports.save_metrics(self.current_run_id, m)
+                if "rows" in m and isinstance(m["rows"], list):
+                    self.reports.save_predictions(self.current_run_id, m["rows"])
+                if all(k in m for k in ("targets", "preds", "class_names")):
+                    self.reports.save_confmat(self.current_run_id, m["targets"], m["preds"], m["class_names"])
+                self.results.append(f"📑 Saved reports to ./reports/{self.current_run_id}_*")
+            except Exception as exc:
+                self.results.append(f"(report not saved: {exc})")
+
+        worker.signals.done.connect(on_done)
+
         worker.signals.error.connect(lambda e: self.results.append(f"ERROR: {e}"))
         self.pool.start(worker)
+
 
     def on_stop(self) -> None:
         self._stop = True
