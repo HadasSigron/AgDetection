@@ -8,7 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 import numpy as np
 from io_utils import collect_pairs, load_image_rgb, load_mask_bool, save_mask_png
 from metrics import binary_iou
-from model_onnx import ONNXSegModel
+import model_onnx
 
 
 def short_hash(s: str) -> str:
@@ -63,7 +63,7 @@ class EvalWorker(QThread):
         self.status.emit(f"Found {total} pairs")
 
         self.status.emit("Loading ONNX model…")
-        model = ONNXSegModel(self.onnx_path)
+        model = model_onnx.ONNXSegModel(self.onnx_path)
 
         ious = []
         rows = []
