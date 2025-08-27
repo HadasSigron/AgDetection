@@ -1,5 +1,5 @@
 # ─────────────────────────────
-# 🧮 core/utils/resource_monitor.py
+#  core/utils/resource_monitor.py
 # ─────────────────────────────
 import psutil, time
 from dataclasses import dataclass

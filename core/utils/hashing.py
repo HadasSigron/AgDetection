@@ -1,5 +1,5 @@
 # ─────────────────────────────
-# 🧮 core/utils/hashing.py
+# core/utils/hashing.py
 # ─────────────────────────────
 from pathlib import Path
 import os
