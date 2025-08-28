@@ -174,26 +174,71 @@ class DetectionEvaluator:
         out = self.metric.compute()
         self._jsonl.close()
 
-        import torch
-
         def to_py(x):
-            # torch.Tensor -> python
-            if isinstance(x, torch.Tensor):
-                x = x.detach().cpu()
-                # scalar (0-dim) or single element -> return item()
-                if x.numel() == 1:
-                    return x.item()
-                # otherwise return list for UI display (e.g., per-size/per-class arrays)
-                return x.tolist()
-            # containers -> recurse
+
+            # 1) handle torch.Tensor-like (detach/cpu/numpy)
+            try:
+                import torch
+                torch_tensor_type = getattr(torch, "Tensor", None)
+            except Exception:
+                torch_tensor_type = None
+
+            # torch Tensor: convert using detach/cpu/numpy
+            if torch_tensor_type is not None and isinstance(x, torch_tensor_type):
+                try:
+                    arr = x.detach().cpu().numpy()
+                    return to_py(arr)
+                except Exception:
+                    # fallthrough to other handlers
+                    pass
+
+            # 2) objects exposing .detach().cpu().numpy() pattern (torch-like)
+            # e.g., custom wrapper that defines detach()/cpu()/numpy()
+            if hasattr(x, "detach") and callable(getattr(x, "detach")):
+                try:
+                    arr = x.detach().cpu().numpy()
+                    return to_py(arr)
+                except Exception:
+                    pass
+
+            # 3) objects exposing .numpy() (numpy-like)
+            if hasattr(x, "numpy") and callable(getattr(x, "numpy")):
+                try:
+                    arr = x.numpy()
+                    return to_py(arr)
+                except Exception:
+                    pass
+
+            # 4) numpy scalar (np.generic) -> native python number
+            try:
+                import numpy as _np
+                if isinstance(x, _np.generic):
+                    # e.g., np.float64, np.int32
+                    # use item() to get native python scalar
+                    try:
+                        return x.item()
+                    except Exception:
+                        return float(x)
+                # numpy array -> list (recursively convert elements)
+                if isinstance(x, _np.ndarray):
+                    # convert to nested python lists, then convert elements
+                    lst = x.tolist()
+                    return to_py(lst)
+            except Exception:
+                # numpy might not be available; ignore and continue
+                pass
+
+            # 5) dict/list/tuple: recurse
             if isinstance(x, dict):
                 return {k: to_py(v) for k, v in x.items()}
             if isinstance(x, (list, tuple)):
                 return [to_py(v) for v in x]
-            # best-effort float conversion, else return as-is
-            try:
-                return float(x)
-            except Exception:
-                return x
 
-        return {k: to_py(v) for k, v in out.items()}
+            # 6) fallback: plain python numeric types or others unchanged
+            return x
+
+        if isinstance(out, dict):
+            return {k: to_py(v) for k, v in out.items()}
+        else:
+            # metric.compute() might return a scalar or other type; handle gracefully
+            return to_py(out)
