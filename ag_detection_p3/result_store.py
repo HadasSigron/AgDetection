@@ -1,7 +1,4 @@
 """
-result_store.py
-~~~~~~~~~~~~~~~
-
 A tiny, dependency-free store that persists per-image predictions to disk so
 runs can be *resumed* later. Data is stored as JSON under the dataset folder.
 
