@@ -1,102 +1,109 @@
-# tests/conftest.py
 import os
 import sys
 import types
-from pathlib import Path
 import pytest
 
-# Prevent Qt from trying to open windows in tests early
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+@pytest.fixture(scope="session", autouse=True)
+def qapp():
+    """
+    Create a single QApplication for the whole test session (offscreen).
+    This speeds up tests that need Qt.
+    """
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    return app
 
-def _make_dummy_module(name, attrs=None):
-    m = types.ModuleType(name)
-    if attrs:
-        for k, v in attrs.items():
-            setattr(m, k, v)
+
+def _make_ultralytics_stub():
+    m = types.ModuleType("ultralytics")
+    class YOLO:
+        def __init__(self, *args, **kwargs):
+            self._path = args[0] if args else None
+        def predict(self, *args, **kwargs):
+            # tests will monkeypatch model instances when they need results
+            return []
+    m.YOLO = YOLO
     return m
 
-def _make_ultralytics_dummy():
-    mod = types.ModuleType("ultralytics")
-    class YOLO:
-        def __init__(self, *a, **kw):
-            pass
-        def predict(self, *a, **kw):
-            # default: empty list; tests will monkeypatch model where needed
-            return []
-    setattr(mod, "YOLO", YOLO)
-    return mod
+def _make_torch_stub():
+    m = types.ModuleType("torch")
+    class Tensor: pass
+    m.Tensor = Tensor
+    # minimal helpers used in code; keep them simple
+    m.as_tensor = lambda x, dtype=None: x
+    m.empty = lambda *shape, **kw: []
+    m.float32 = float
+    m.long = int
+    return m
 
-def _make_torchmetrics_dummy():
-    """Create minimal torchmetrics and submodules with MeanAveragePrecision stub."""
-    pkg = types.ModuleType("torchmetrics")
-    det = types.ModuleType("torchmetrics.detection")
+def _make_torchmetrics_stub():
+    # register the nested modules path used in imports:
     mean_ap_mod = types.ModuleType("torchmetrics.detection.mean_ap")
     class MeanAveragePrecision:
         def __init__(self, *a, **kw): pass
-        def update(self, *a, **kw): return None
-        def compute(self): return {"map": 0.0}
-    setattr(mean_ap_mod, "MeanAveragePrecision", MeanAveragePrecision)
-    # register submodules in sys.modules for imports like 'from torchmetrics.detection.mean_ap import MeanAveragePrecision'
-    sys.modules.setdefault("torchmetrics", pkg)
-    sys.modules.setdefault("torchmetrics.detection", det)
-    sys.modules.setdefault("torchmetrics.detection.mean_ap", mean_ap_mod)
-    setattr(pkg, "detection", det)
-    setattr(det, "mean_ap", mean_ap_mod)
-    return pkg
+        def update(self, *a, **kw): pass
+        def compute(self): return {}
+    mean_ap_mod.MeanAveragePrecision = MeanAveragePrecision
+    # place these entries so `from torchmetrics.detection.mean_ap import MeanAveragePrecision`
+    sys.modules.setdefault("torchmetrics", types.ModuleType("torchmetrics"))
+    sys.modules.setdefault("torchmetrics.detection", types.ModuleType("torchmetrics.detection"))
+    sys.modules["torchmetrics.detection.mean_ap"] = mean_ap_mod
+    return sys.modules["torchmetrics"]
 
-def _make_torch_dummy():
-    """
-    Create a tiny torch dummy module. Important: Tensor is a dedicated class
-    so isinstance checks against torch.Tensor behave correctly (won't match floats/numpy).
-    """
-    mod = types.ModuleType("torch")
-    # Create a unique Tensor class that does NOT match numpy types
-    class TorchTensor:
-        def __init__(self, data=None):
-            self._data = data
-        def detach(self): return self
-        def cpu(self): return self
-        def numpy(self): return self._data
-    setattr(mod, "Tensor", TorchTensor)
-    # minimal attributes that might be imported
-    setattr(mod, "tensor", lambda x: TorchTensor(x))
-    return mod
+def _make_cv2_stub():
+    m = types.ModuleType("cv2")
+    # default imread returns None (tests will monkeypatch to return arrays where needed)
+    m.imread = lambda *a, **kw: None
+    m.IMREAD_COLOR = 1
+    return m
 
-def _make_cv2_dummy():
-    # simple cv2 stub with imread returning None by default
-    return _make_dummy_module("cv2", {"imread": lambda *a, **k: None, "IMREAD_COLOR": 1})
+def _make_psutil_stub():
+    m = types.ModuleType("psutil")
+    class VM:
+        def __init__(self, used): self.used = used
+    m.cpu_percent = lambda interval=None: 0.0
+    m.virtual_memory = lambda : VM(used=0)
+    return m
 
-# --- Insert mocks EARLY into sys.modules so imports during collection use them ---
-# Only set defaults if not already present (don't override real installs if intentionally used)
-sys.modules.setdefault("cv2", _make_cv2_dummy())
-sys.modules.setdefault("ultralytics", _make_ultralytics_dummy())
-sys.modules.setdefault("torchmetrics", _make_torchmetrics_dummy())
-# torch dummy only if torch not installed; ensures isinstance() checks behave
-sys.modules.setdefault("torch", _make_torch_dummy())
-# also ensure tensorflow presence as harmless stub
-sys.modules.setdefault("tensorflow", _make_dummy_module("tensorflow"))
+# --- Put stubs into sys.modules. Use assignment to override installed packages.
+# If you *want* to allow real packages if installed, use setdefault instead.
+sys.modules["ultralytics"] = _make_ultralytics_stub()
+sys.modules["torch"] = _make_torch_stub()
+_sys_tm = _make_torchmetrics_stub()  # registers inner modules
+sys.modules["cv2"] = _make_cv2_stub()
+sys.modules["psutil"] = _make_psutil_stub()
+# optional harmless stubs
+sys.modules.setdefault("tensorflow", types.ModuleType("tensorflow"))
 
-# --- Fixtures (autouse) for extra protections and convenient monkeypatch access ---
-@pytest.fixture(autouse=True)
-def ensure_mocks_and_offscreen(monkeypatch):
-    """
-    Autouse fixture to ensure environment is set and to allow tests to override functions
-    using monkeypatch.setattr('cv2.imread', ...) etc.
-    """
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    # ensure sys.modules entries exist (they were set at import-time above)
-    # but allow monkeypatch to override specific attributes safely.
-    # We don't replace sys.modules here to avoid disturbing early-import behavior.
-    yield
+# 3) Provide a session-scoped QApplication fixture (single app instance)
+@pytest.fixture(scope="session", autouse=True)
+def qt_app():
+    """Create a single QApplication for all tests that need it."""
+    try:
+        from PyQt6.QtWidgets import QApplication
+    except Exception:
+        # If PyQt6 not installed and tests don't require full GUI, skip creation.
+        yield None
+        return
 
-@pytest.fixture(scope="session")
-def project_root():
-    """
-    Find project root by searching upward for a directory that contains 'weed_bench'.
-    Falls back to cwd.
-    """
-    p = Path(__file__).resolve()
-    for parent in [p] + list(p.parents):
-        if (parent / "weed_bench").is_dir():
-            return parent
-    return Path.cwd()
+    app = QApplication.instance() or QApplication([])
+    yield app
+    # don't call app.quit() — keep it until process exit
+
+# 4) Optional convenience fixture to import the main module *after* mocks exist.
+#    Tests can call import_main_module() to get a fresh import.
+import importlib
+def import_main_module():
+    # ensure fresh import
+    if "weed_bench.main" in sys.modules:
+        del sys.modules["weed_bench.main"]
+    return importlib.import_module("weed_bench.main")
+
+@pytest.fixture
+def import_main():
+    return import_main_module
+
+# 5) recommended: small timeout for hanging tests (requires pytest-timeout installed)
+# You can put `timeout = 15` in pytest.ini instead if desired.
