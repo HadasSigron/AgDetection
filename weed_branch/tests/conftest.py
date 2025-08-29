@@ -14,20 +14,20 @@ if ROOT not in sys.path:
 
 @pytest.fixture
 def tmp_dataset(tmp_path: Path):
-    """יוצר דאטה-סט דמה: 3 תמונות RGB + 3 מסכות בינאריות PNG."""
+    """Creates a dummy dataset: 3 RGB images + 3 binary PNG masks."""
     images = tmp_path / "images"
     annots = tmp_path / "annotations"
     images.mkdir(parents=True, exist_ok=True)
     annots.mkdir(parents=True, exist_ok=True)
 
-    # ניצור 3 תמונות 64x64: ריבוע לבן על שחור במקום שונה בכל תמונה
+    # Create 3 images of size 64x64: a white square on black, at different positions in each image
     for i in range(1, 4):
-        # תמונה
+        # Image
         arr = np.zeros((64, 64, 3), dtype=np.uint8)
         arr[8*i:8*i+16, 8*i:8*i+16, :] = 255
         Image.fromarray(arr).save(images / f"{i:03d}_image.png")
 
-        # מסכה תואמת (בינארית): 255 באזורים של הריבוע
+        # Corresponding binary mask: 255 in the square region
         mask = np.zeros((64, 64), dtype=np.uint8)
         mask[8*i:8*i+16, 8*i:8*i+16] = 255
         Image.fromarray(mask).save(annots / f"{i:03d}_annotation.png")

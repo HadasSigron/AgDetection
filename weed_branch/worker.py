@@ -16,17 +16,17 @@ import model_onnx
 def short_hash(s: str) -> str:
     return hashlib.sha1(s.encode("utf-8")).hexdigest()[:8]
 
-# ===== חשוב =====
-# אם בתיקיית המסכות שלך "הרקע לבן" והאובייקט/עשב "שחור" – צריך להפוך את המסכה,
-# כדי ש-True ייצג את האובייקט. השאירי True במצב הזה. אם ה-GT כבר בינארי True=אובייקט, שימי False.
+# ===== Important =====
+# If in your mask directory the "background is white" and the object/weed is "black" – the mask must be inverted,
+# so that True represents the object. Leave True in this case. If the GT is already binary with True=object, set False.
 INVERT_MASK = True
 
 class EvalWorker(QThread):
-    # signals ל-GUI
+    # signals to GUI
     progress = pyqtSignal(int)   # 0..100
-    status   = pyqtSignal(str)   # טקסט
+    status   = pyqtSignal(str)   # status text
     partial  = pyqtSignal(dict)  # {"index","total","image","iou"}
-    finished = pyqtSignal(dict)  # סיכום
+    finished = pyqtSignal(dict)  # summary dict
 
     def __init__(self,
                  onnx_path: str,
@@ -51,7 +51,7 @@ class EvalWorker(QThread):
 
         os.makedirs(self.out_dir, exist_ok=True)
 
-        # Resume לאותה תיקיית ריצה או יצירת חדשה
+        # Resume previous run directory or create a new one
         if resume_run_dir:
             self.run_dir = resume_run_dir
             self.run_id = os.path.basename(self.run_dir)
@@ -71,10 +71,10 @@ class EvalWorker(QThread):
     # ----- utils -----
     def _already_done_set(self) -> set:
         """
-        מזהה אילו תמונות כבר עובדו בריצה הזו:
-        - לפי per_image.csv אם קיים (שדה 'image')
-        - ואם אין CSV, לפי קבצי *_pred.png בתיקיית pred_masks
-        מחזיר סט של שמות-קובץ תמונה (basename).
+        Detect which images were already processed in this run:
+        - Based on per_image.csv if it exists (field 'image')
+        - If no CSV, based on *_pred.png files in pred_masks directory
+        Returns a set of image file basenames.
         """
         done = set()
         if os.path.isfile(self.csv_path):
@@ -88,7 +88,7 @@ class EvalWorker(QThread):
                 pass
 
         if not done:
-            # fallback: לפי קבצי הפלט
+            # fallback: based on output files
             for fn in os.listdir(self.pred_dir):
                 if fn.endswith("_pred.png"):
                     base = fn.replace("_pred.png", "")
@@ -98,7 +98,7 @@ class EvalWorker(QThread):
         return done
 
     def _write_rows_csv_append(self, rows: List[dict]) -> None:
-        """כותב/מוסיף את השורות ל-CSV, יוצר header אם צריך."""
+        """Write/append rows to CSV, create header if necessary."""
         fieldnames = [
             "image","mask","iou",
             "precision","recall","f1","dice","pixel_acc",
@@ -114,7 +114,7 @@ class EvalWorker(QThread):
                 w.writerow(r)
 
     def _compute_overall_miou_from_csv(self) -> Optional[float]:
-        """קורא את כל per_image.csv (ישן+חדש) ומחשב mIoU כולל."""
+        """Read all of per_image.csv (old+new) and compute overall mIoU."""
         if not os.path.isfile(self.csv_path):
             return None
         vals: List[float] = []
@@ -140,7 +140,7 @@ class EvalWorker(QThread):
             self.finished.emit({"ok": False, "error": "no_pairs"})
             return
 
-        # סינון פריטים שכבר חושבו בריצה הנוכחית (Resume)
+        # Filter out items already processed in this run (Resume)
         done_set = self._already_done_set()
         pairs_to_do = []
         for img_p, msk_p in all_pairs:
@@ -153,11 +153,11 @@ class EvalWorker(QThread):
         processed = 0
         stopped = False
 
-        # מודל
+        # Model
         self.status.emit("Loading ONNX model…")
         model = model_onnx.ONNXSegModel(self.onnx_path)
 
-        # מצטברים לריצה הזו
+        # Accumulators for this run
         ious_pass: List[float] = []
         TP = FP = FN = TN = 0
         infer_time_sum = 0.0
@@ -172,15 +172,15 @@ class EvalWorker(QThread):
             img = load_image_rgb(img_p)
             gt  = load_mask_bool(msk_p)
             if INVERT_MASK:
-                gt = ~gt  # הופך: שחור=אובייקט -> True
+                gt = ~gt  # invert: black=object -> True
 
-            # אינפרנס
+            # Inference
             t0 = time.time()
             pred = model.infer_mask_union(img, input_size=self.input_size, conf_th=self.conf)
             dt  = time.time() - t0
             infer_time_sum += dt
 
-            # מדדים פר-תמונה
+            # Per-image metrics
             iou = binary_iou(pred, gt)
             tp, fp, fn, tn = confusion_counts(pred, gt)
             prec, rec, f1 = precision_recall_f1(tp, fp, fn)
@@ -189,15 +189,15 @@ class EvalWorker(QThread):
             pred_area = int(pred.astype(bool).sum())
             gt_area   = int(gt.astype(bool).sum())
 
-            # צבירה
+            # Accumulate
             ious_pass.append(iou)
             TP += tp; FP += fp; FN += fn; TN += tn
 
-            # שמירת מסכה
+            # Save predicted mask
             out_name = os.path.basename(os.path.splitext(img_p)[0]) + "_pred.png"
             save_mask_png(os.path.join(self.pred_dir, out_name), pred)
 
-            # כתיבה ל-CSV (מורחב)
+            # Append row to CSV (extended)
             self._write_rows_csv_append([{
                 "image": img_p,
                 "mask": msk_p,
@@ -224,7 +224,7 @@ class EvalWorker(QThread):
             if processed % 5 == 0:
                 self.status.emit(f"Processed {processed}/{total_to_do}")
 
-        # חישובי מדדים כוללים לריצה הזו
+        # Compute aggregated metrics for this run
         miou_pass = float(np.mean(ious_pass)) if ious_pass else None
         prec, rec, f1 = precision_recall_f1(TP, FP, FN)
         dice = dice_from_counts(TP, FP, FN)
@@ -232,7 +232,7 @@ class EvalWorker(QThread):
         avg_infer_ms = (infer_time_sum / processed * 1000.0) if processed else None
         fps = (processed / infer_time_sum) if infer_time_sum > 0 else None
 
-        # mIoU כולל (כל השורות ב-CSV, ישן+חדש)
+        # Overall mIoU (all rows in CSV, old+new)
         miou_overall = self._compute_overall_miou_from_csv()
 
         summary = {
@@ -241,7 +241,7 @@ class EvalWorker(QThread):
             "elapsed_sec": round(time.time() - t_start, 2),
             "stopped": stopped,
             "progress_percent": int(processed * 100 / max(1, total_to_do)),
-            "miou": miou_overall,  # תאימות לאחור
+            "miou": miou_overall,  # backward compatibility
             "metrics": {
                 "mean_iou_overall": miou_overall,
                 "mean_iou_this_pass": miou_pass,
@@ -261,7 +261,7 @@ class EvalWorker(QThread):
             },
         }
 
-        # כתיבת summary.json
+        # Write summary.json
         try:
             with open(self.json_path, "w", encoding="utf-8") as f:
                 json.dump(summary, f, ensure_ascii=False, indent=2)

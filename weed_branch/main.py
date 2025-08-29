@@ -27,7 +27,7 @@ class MainWindow(QWidget):
         self.cancel_flag = {"cancel": False}
         self.worker: Optional[EvalWorker] = None
 
-        # נשמור run_dir אחרון כדי לאפשר Resume לאותה ריצה
+        # Keep the last run_dir to allow resume for the same run
         self.current_run_dir: Optional[str] = None
 
         root = QVBoxLayout()
@@ -40,7 +40,7 @@ class MainWindow(QWidget):
         r1.addWidget(self.btn_model); r1.addWidget(self.btn_imgs); r1.addWidget(self.btn_msks)
         root.addLayout(r1)
 
-        # row 2: params
+        # row 2: parameters
         r2 = QHBoxLayout()
         r2.addWidget(QLabel("Limit:"))
         self.sb_limit = QSpinBox(); self.sb_limit.setRange(0, 100000); self.sb_limit.setValue(30)
@@ -74,7 +74,7 @@ class MainWindow(QWidget):
         self.progress = QProgressBar(); self.progress.setRange(0, 100)
         root.addWidget(self.lbl_status); root.addWidget(self.progress)
 
-        # resources
+        # resources usage
         self.lbl_resources = QLabel("CPU: — % | RAM: — %")
         root.addWidget(self.lbl_resources)
 
@@ -177,7 +177,7 @@ class MainWindow(QWidget):
         arts = summary.get("artifacts", {})
         run_dir = arts.get("run_dir")
         if run_dir:
-            # נשמור כדי לאפשר Resume לריצה זו
+            # Save to allow resume for this run
             self.current_run_dir = run_dir
             self.log.append(f"Artifacts: {run_dir}")
 
@@ -185,7 +185,7 @@ class MainWindow(QWidget):
 
     def fill_table(self, s: dict):
         self.tbl.setRowCount(0)
-        # נציג גם את ה-metrics החדשים
+        # Show also the new metrics
         def add(k, v):
             r = self.tbl.rowCount()
             self.tbl.insertRow(r)
