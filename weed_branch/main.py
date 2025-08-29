@@ -1,13 +1,14 @@
 from __future__ import annotations
 import os, sys
 from typing import Optional
+
+import psutil
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QLabel, QProgressBar, QTextEdit, QFileDialog, QTableWidget,
-    QTableWidgetItem, QSpinBox, QDoubleSpinBox
+    QTableWidgetItem, QSpinBox, QDoubleSpinBox, QCheckBox
 )
-import psutil
 
 from worker import EvalWorker
 
@@ -16,6 +17,7 @@ class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Weed Seg Eval — ONNX")
+
         self.onnx_path: Optional[str] = None
         self.images_dir: Optional[str] = None
         self.masks_dir: Optional[str] = None
@@ -24,6 +26,9 @@ class MainWindow(QWidget):
 
         self.cancel_flag = {"cancel": False}
         self.worker: Optional[EvalWorker] = None
+
+        # נשמור run_dir אחרון כדי לאפשר Resume לאותה ריצה
+        self.current_run_dir: Optional[str] = None
 
         root = QVBoxLayout()
 
@@ -49,6 +54,11 @@ class MainWindow(QWidget):
         r2.addWidget(QLabel("Conf:"))
         self.sb_conf = QDoubleSpinBox(); self.sb_conf.setRange(0.0, 1.0); self.sb_conf.setSingleStep(0.05); self.sb_conf.setValue(0.25)
         r2.addWidget(self.sb_conf)
+
+        # Resume checkbox
+        self.chk_resume = QCheckBox("Resume (same run)")
+        self.chk_resume.setChecked(True)
+        r2.addWidget(self.chk_resume)
 
         root.addLayout(r2)
 
@@ -89,6 +99,7 @@ class MainWindow(QWidget):
         # resource timer
         t = QTimer(self); t.setInterval(500); t.timeout.connect(self.update_resources); t.start()
 
+    # ---- UI handlers ----
     def pick_model(self):
         p, _ = QFileDialog.getOpenFileName(self, "Choose ONNX model", os.getcwd(), "ONNX (*.onnx);;All files (*)")
         if p:
@@ -111,12 +122,15 @@ class MainWindow(QWidget):
         if not (self.onnx_path and self.images_dir and self.masks_dir):
             self.log.append("Please select model, images and masks first.")
             return
+
         self.cancel_flag["cancel"] = False
         self.btn_run.setEnabled(False)
         self.btn_stop.setEnabled(True)
         self.progress.setValue(0)
         self.lbl_status.setText("Running…")
         self.log.append("Starting evaluation…")
+
+        resume_dir = self.current_run_dir if self.chk_resume.isChecked() else None
 
         self.worker = EvalWorker(
             onnx_path=self.onnx_path,
@@ -127,7 +141,8 @@ class MainWindow(QWidget):
             conf=self.sb_conf.value(),
             input_w=self.sb_w.value(),
             input_h=self.sb_h.value(),
-            cancel_flag=self.cancel_flag
+            cancel_flag=self.cancel_flag,
+            resume_run_dir=resume_dir
         )
         self.worker.status.connect(lambda s: (self.lbl_status.setText(s), self.log.append(s)))
         self.worker.progress.connect(self.progress.setValue)
@@ -146,22 +161,49 @@ class MainWindow(QWidget):
     def on_finished(self, summary: dict):
         self.btn_run.setEnabled(True)
         self.btn_stop.setEnabled(False)
-        self.progress.setValue(100)
-        self.lbl_status.setText("Finished")
-        # לוג בטוח אם יש artifacts
+
+        stopped = summary.get("stopped", False)
+        p = summary.get("progress_percent")
+
+        if stopped:
+            if p is not None:
+                self.progress.setValue(p)
+            self.lbl_status.setText("Stopped")
+            self.log.append("Stopped.")
+        else:
+            self.progress.setValue(100)
+            self.lbl_status.setText("Finished")
+
         arts = summary.get("artifacts", {})
         run_dir = arts.get("run_dir")
         if run_dir:
+            # נשמור כדי לאפשר Resume לריצה זו
+            self.current_run_dir = run_dir
             self.log.append(f"Artifacts: {run_dir}")
+
         self.fill_table(summary)
 
     def fill_table(self, s: dict):
         self.tbl.setRowCount(0)
-        for k in ["run_id", "num_pairs", "miou", "elapsed_sec"]:
+        # נציג גם את ה-metrics החדשים
+        def add(k, v):
             r = self.tbl.rowCount()
             self.tbl.insertRow(r)
             self.tbl.setItem(r, 0, QTableWidgetItem(str(k)))
-            self.tbl.setItem(r, 1, QTableWidgetItem(str(s.get(k))))
+            self.tbl.setItem(r, 1, QTableWidgetItem("" if v is None else str(v)))
+        add("run_id", s.get("run_id"))
+        add("num_pairs (this pass)", s.get("num_pairs"))
+        add("mIoU overall", s.get("miou"))
+        add("elapsed_sec", s.get("elapsed_sec"))
+
+        m = s.get("metrics", {})
+        for k in [
+            "mean_iou_overall", "mean_iou_this_pass",
+            "pixel_acc_this_pass", "precision_this_pass",
+            "recall_this_pass", "f1_this_pass", "dice_this_pass",
+            "avg_infer_ms", "fps", "tp", "fp", "fn", "tn"
+        ]:
+            add(k, m.get(k))
 
     def update_resources(self):
         try:
