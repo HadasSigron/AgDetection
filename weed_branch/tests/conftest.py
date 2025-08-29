@@ -3,6 +3,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import pytest
+# tests/conftest.py
+import os, sys
+
+# Ensure weed_branch root is on sys.path
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
 
 @pytest.fixture
 def tmp_dataset(tmp_path: Path):
