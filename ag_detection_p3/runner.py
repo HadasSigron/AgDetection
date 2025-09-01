@@ -14,6 +14,10 @@ import json
 import time
 from typing import Any, Dict, List
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 from PyQt6.QtCore import QObject, pyqtSignal, QRunnable
 
 # Prevent ORT cloud provider attempts
@@ -173,7 +177,7 @@ class FruitDetectionRunner(QRunnable):
                         raise RuntimeError(f"Unknown mode: {mode}")
                 except Exception as e:
                     # Do not fail the whole run on a single image; continue, but print to console
-                    print(f"[Runner] Inference failed on image id={image_id}: {e!r}")
+                    logger.exception("[Runner] Inference failed on image id=%s", image_id)
 
                 store.save_prediction(image_id, preds_for_image)
                 done_count += 1
