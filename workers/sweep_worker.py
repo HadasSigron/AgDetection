@@ -2,6 +2,7 @@
 from __future__ import annotations
 from typing import Callable, Dict, Any, List, Iterable
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject
+from contextlib import suppress
 import uuid, csv
 from pathlib import Path
 
@@ -81,9 +82,25 @@ class SweepWorker(QRunnable):
         writer.writeheader()
         return writer
 
+
+
     def run(self) -> None:
+        """
+        Execute a sweep over all configurations.
+
+        This implementation is defensive about the `make_loader` callable:
+        it accepts any of the following returns:
+        • DataLoader
+        • (DataLoader, num_classes)
+        • (DataLoader, num_classes, <anything else>)
+
+        It also guards signal emissions in the exception path to avoid
+        'wrapped C/C++ object ... has been deleted' crashes if Qt already
+        cleaned up the underlying QObject.
+        """
         if not self.configs:
-            self.signals.error.emit("Sweep has no configurations to run.")
+            with suppress(RuntimeError):
+                self.signals.error.emit("Sweep has no configurations to run.")
             return
 
         try:
@@ -97,7 +114,8 @@ class SweepWorker(QRunnable):
 
                 for cfg in self.configs:
                     if self.stop_flag():
-                        self.signals.log.emit("Sweep stopped by user.")
+                        with suppress(RuntimeError):
+                            self.signals.log.emit("Sweep stopped by user.")
                         break
 
                     model_name = cfg["model_name"]
@@ -105,23 +123,43 @@ class SweepWorker(QRunnable):
                     tta_level = (cfg.get("tta_level") or "off").lower()
                     metric_name = cfg["metric"]
 
-                    loader, num_classes = self.make_loader(size)
-                    model   = self.make_model(num_classes, model_name, tta_level)
-                    metric  = self.make_metrics(num_classes, metric_name)
+                    # --- Flexible unpacking of make_loader(size) ---
+                    ret = self.make_loader(size)
+                    if isinstance(ret, tuple):
+                        if len(ret) >= 2:
+                            loader, num_classes = ret[0], int(ret[1])
+                        else:
+                            raise ValueError(
+                                "make_loader must return (DataLoader, num_classes) "
+                                "or at least two values."
+                            )
+                    else:
+                        loader = ret
+                        try:
+                            num_classes = len(loader.dataset.class_to_idx)
+                        except Exception as e:
+                            raise ValueError(
+                                "Could not infer num_classes from loader.dataset; "
+                                "please return it from make_loader."
+                            ) from e
+
+                    model  = self.make_model(num_classes, model_name, tta_level)
+                    metric = self.make_metrics(num_classes, metric_name)
 
                     total = len(loader.dataset)
                     seen = 0
 
                     for batch, targets, _paths in loader:
                         if self.stop_flag():
-                            self.signals.log.emit("Sweep stopped during batch loop.")
+                            with suppress(RuntimeError):
+                                self.signals.log.emit("Sweep stopped during batch loop.")
                             break
 
                         preds, probs = model.predict(batch)
                         metric.update(preds, targets)
                         seen += len(_paths)
 
-                        # resource ping (no signal to keep sweep concise)
+                        # Resource sampling (intentionally not signaled to keep sweep concise)
                         _ = self.resource_sampler()
 
                     comp = metric.compute()
@@ -149,7 +187,9 @@ class SweepWorker(QRunnable):
                         "sweep_id": self.sweep_id,
                         "csv": str(csv_path),
                     }
-                    self.signals.item_done.emit(payload)
+
+                    with suppress(RuntimeError):
+                        self.signals.item_done.emit(payload)
 
                     writer.writerow({
                         "run_id": run_id,
@@ -168,14 +208,19 @@ class SweepWorker(QRunnable):
                     fh.flush()
 
                     done_items += 1
-                    self.signals.progress.emit(int(done_items * 100 / max(1, total_items)))
+                    with suppress(RuntimeError):
+                        self.signals.progress.emit(int(done_items * 100 / max(1, total_items)))
 
-            self.signals.done.emit({
-                "sweep_id": self.sweep_id,
-                "csv": str(csv_path),
-                "total_items": total_items,
-                "done_items": done_items,
-            })
+            with suppress(RuntimeError):
+                self.signals.done.emit({
+                    "sweep_id": self.sweep_id,
+                    "csv": str(csv_path),
+                    "total_items": total_items,
+                    "done_items": done_items,
+                })
 
         except Exception as e:
-            self.signals.error.emit(str(e))
+            # Avoid crashing if Qt already deleted the QObject wrapper
+            with suppress(RuntimeError):
+                self.signals.error.emit(str(e))
+
