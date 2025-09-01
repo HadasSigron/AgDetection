@@ -1,16 +1,11 @@
-"""
-main.py
-~~~~~~~
 
-Minimal GUI for Sprint 1:
-- Buttons: Choose Model, Choose Dataset, Run, Stop, Continue
-- Progress bar
-- CPU/RAM monitoring with psutil (QTimer every 500ms)
-- Background execution via QThreadPool + FruitDetectionRunner (signals)
+import logging
 
-Run:
-  python -m ag_detection_p3.main
-"""
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s"
+)
+
 
 from __future__ import annotations
 import os
