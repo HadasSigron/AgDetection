@@ -141,7 +141,7 @@ INTENT_SPECS: List[LabelSpec] = [
             "The task is to identify symptoms like rust, blight, or mildew on leaves.",
             "The text asks to detect plant pathogens or leaf spots.",
         ],
-        keywords=["disease", "blight", "rust", "mildew", "pathogen", "leaf spot", "infection", "lesion"]
+        keywords=["disease", "blight", "rust", "mildew", "pathogen", "leaf spot", "infection", "lesion","plant disease"]
     ),
     LabelSpec(
         name="P3 — Fruit (detection/counting/maturity/defects)",
