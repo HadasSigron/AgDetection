@@ -1,0 +1,1 @@
+"""UI validators: domain/task/model/benchmark compatibility (placeholder)."""

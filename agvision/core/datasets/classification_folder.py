@@ -1,0 +1,1 @@
+"""Classification adapter (ImageFolder-like) (placeholder)."""

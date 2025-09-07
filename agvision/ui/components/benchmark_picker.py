@@ -1,0 +1,1 @@
+"""Benchmark picker: ID + Load + summary/errors (placeholder)."""
