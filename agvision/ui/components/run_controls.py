@@ -1,0 +1,1 @@
+"""Run/Stop controls; device/batch/metric preset (placeholder)."""

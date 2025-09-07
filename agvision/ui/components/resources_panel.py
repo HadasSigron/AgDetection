@@ -1,0 +1,1 @@
+"""Resources panel (CPU/RAM/GPU) (placeholder)."""
