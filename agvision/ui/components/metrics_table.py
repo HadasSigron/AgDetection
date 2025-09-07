@@ -1,0 +1,1 @@
+"""Metrics table; default=Current Benchmark; toggle=All history (placeholder)."""

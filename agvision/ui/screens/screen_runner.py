@@ -1,0 +1,1 @@
+"""Screen 2: tabs P1–P4, model upload, benchmark picker, run/stop, results table (placeholder)."""

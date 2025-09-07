@@ -1,0 +1,1 @@
+"""COCO detection adapter (use pycocotools) (placeholder)."""
