@@ -1,0 +1,1 @@
+"""Base dataset adapter with normalized loader API (placeholder)."""

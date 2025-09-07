@@ -1,0 +1,1 @@
+"""Model uploader: upload + auto-detect (placeholder)."""

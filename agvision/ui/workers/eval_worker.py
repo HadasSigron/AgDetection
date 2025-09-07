@@ -1,0 +1,1 @@
+"""QRunnable worker that calls core.runners.registry (placeholder)."""

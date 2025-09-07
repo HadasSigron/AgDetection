@@ -1,0 +1,1 @@
+"""Reporter for saving artifacts (placeholder)."""
