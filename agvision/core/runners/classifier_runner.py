@@ -1,10 +1,13 @@
 from __future__ import annotations
-import json, time
+import json
+import time
 from pathlib import Path
 from typing import Dict, Any, Tuple, List
 
 import numpy as np
-from sklearn.metrics import accuracy_score, precision_recall_fscore_support, confusion_matrix, ConfusionMatrixDisplay
+
+# Keep sklearn only for confusion matrix plotting (metrics come from our own module).
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay  # type: ignore
 
 import matplotlib
 matplotlib.use("Agg")
@@ -12,18 +15,37 @@ import matplotlib.pyplot as plt
 
 from .base import Runner
 from core.models.torchscript import TorchscriptClassifier, SimulatedClassifier
+from core.metrics.classification import compute_prf1_accuracy
 
 
 class ClassifierRunner(Runner):
     """
     Evaluate image classification models:
     - Iterates dataset -> runs inference -> collects y_true/y_pred
-    - Computes accuracy / precision / recall / F1 (macro)
+    - Computes accuracy / precision / recall / F1 (via core.metrics.classification)
     - Saves predictions.json + confusion_matrix.png
     - Supports cancel via cancel_token.is_set()
     """
 
     def run(self, dataset, config: Dict[str, Any], cancel_token) -> Tuple[Dict, Dict]:
+        """
+        Run evaluation of a classification model.
+
+        Args:
+            dataset: Normalized classification dataset adapter.
+                     Must provide: iter_samples() -> {id, path, label}, class_names() -> List[str]
+            config:  Dict with keys like:
+                     - domain, benchmark_id, out_dir
+                     - simulate (bool) OR model_path (TorchScript path)
+                     - batch_size, imgsz, device
+                     - average: "macro" | "micro" | "weighted" (optional; default "macro")
+                     - predictions_json (eval-only)
+            cancel_token: Object with is_set() -> bool, or a simple boolean.
+
+        Returns:
+            metrics:  Dict with {"accuracy","precision","recall","f1"}
+            artifacts: Paths of artifacts (predictions.json, confusion_matrix.png, etc.)
+        """
         start = time.time()
         task = "Classification"
         domain = config.get("domain", "P2")
@@ -40,7 +62,7 @@ class ClassifierRunner(Runner):
             y_true = [int(p["label"]) for p in preds]
             y_pred = [int(p["pred"]) for p in preds]
             class_names = self._get_class_names(dataset, preds)
-            metrics = self._compute_metrics(y_true, y_pred)
+            metrics = self._compute_metrics(y_true, y_pred, config)
             self._plot_cm(y_true, y_pred, class_names, cm_path)
             artifacts = {
                 "predictions_json": str(config["predictions_json"]),
@@ -86,7 +108,7 @@ class ClassifierRunner(Runner):
 
         # --- Metrics + CM ---
         class_names = getattr(dataset, "class_names", lambda: [str(i) for i in range(n_classes)])()
-        metrics = self._compute_metrics(y_true, y_pred)
+        metrics = self._compute_metrics(y_true, y_pred, config)
         self._plot_cm(y_true, y_pred, class_names, cm_path)
 
         artifacts = {
@@ -119,17 +141,21 @@ class ClassifierRunner(Runner):
         return 1000  # fallback
 
     @staticmethod
-    def _compute_metrics(y_true: List[int], y_pred: List[int]) -> Dict[str, float]:
+    def _compute_metrics(y_true: List[int], y_pred: List[int], config: Dict[str, Any]) -> Dict[str, float]:
+        """
+        Compute metrics via our internal metrics module.
+        Respects config["average"] if provided (macro/micro/weighted).
+        """
         if not y_true:
             return {"accuracy": 0.0, "precision": 0.0, "recall": 0.0, "f1": 0.0}
-        acc = float(accuracy_score(y_true, y_pred))
-        p, r, f1, _ = precision_recall_fscore_support(
-            y_true, y_pred, average="macro", zero_division=0
-        )
-        return {"accuracy": acc, "precision": float(p), "recall": float(r), "f1": float(f1)}
+        avg = str(config.get("average", "macro"))
+        return compute_prf1_accuracy(y_true, y_pred, average=avg)
 
     @staticmethod
     def _plot_cm(y_true: List[int], y_pred: List[int], class_names: List[str], out_path: Path) -> None:
+        """
+        Save a confusion matrix plot to out_path using sklearn's ConfusionMatrixDisplay for convenience.
+        """
         labels = np.arange(len(class_names))
         cm = confusion_matrix(y_true, y_pred, labels=labels)
         disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=class_names)
@@ -142,9 +168,11 @@ class ClassifierRunner(Runner):
 
     @staticmethod
     def _get_class_names(dataset, preds_json_list: List[Dict[str, Any]]) -> List[str]:
+        """
+        Try dataset.class_names(); fallback to deriving class count from predictions.
+        """
         if hasattr(dataset, "class_names"):
             return dataset.class_names()
-        # fallback: derive from preds (size of max label/pred + 1)
         max_c = 0
         for p in preds_json_list:
             max_c = max(max_c, int(p.get("label", 0)), int(p.get("pred", 0)))
@@ -152,9 +180,13 @@ class ClassifierRunner(Runner):
 
     @staticmethod
     def _flush_batch(model, batch: List[Dict[str, Any]], y_true, y_pred, out_json):
+        """
+        Run inference on a batch and append to collectors.
+        Expects model.predict_batch(paths) -> (preds: List[int], probs: Optional[List[List[float]]])
+        """
         paths = [s["path"] for s in batch]
         labels = [int(s["label"]) for s in batch]
-        preds, probs = model.predict_batch(paths)  # preds: List[int], probs: List[List[float]] or None
+        preds, probs = model.predict_batch(paths)
         y_true.extend(labels)
         y_pred.extend(preds)
         for s, pred, prob in zip(batch, preds, probs or [[]] * len(batch)):
