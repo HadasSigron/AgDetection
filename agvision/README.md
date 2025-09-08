@@ -21,13 +21,13 @@ from core.datasets.classification_folder import ClassificationFolder
 # Dataset adapter (ImageFolder-like):
 ds = ClassificationFolder(root_dir="D:/data/P2/flowers")
 
-# Config — בחרי אחד משלושה מצבים:
+# Config — choose one of three modes:
 cfg = {
   "domain": "P2",
   "benchmark_id": "flowers_v1",
-  # 1) סימולציה (לבדיקה מהירה):
+  # 1) Simulation (quick check):
   "simulate": True,
-  # 2) או מודל אמיתי (TorchScript):
+  # 2) Or a real model (TorchScript):
   # "model_path": "D:/weights/resnet50_scripted.pt",
   "batch_size": 16,
   "imgsz": 224,
