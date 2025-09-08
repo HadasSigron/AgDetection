@@ -6,8 +6,8 @@ from core.types.runner_result import RunnerResult
 @runtime_checkable
 class BaseRunner(Protocol):
     """
-    חוזה אחיד לכל ה-Runners (Classifier/Detector/Segmenter/…).
-    כל מימוש חייב להחזיר RunnerResult עם:
+    Unified contract for all Runners (Classifier/Detector/Segmenter/…).
+    Every implementation must return a RunnerResult with:
       - metrics: Dict[str, float]
       - artifacts: Dict[str, str]
     """
@@ -17,9 +17,11 @@ class BaseRunner(Protocol):
         Execute evaluation of a model on the given dataset.
 
         Args:
-            dataset: normalized dataset adapter (COCO/YOLO/VOC/masks) או Iterable פשוט בטסטים.
-            config: dict של הגדרות ריצה (model path, batch size, device, metric preset, וכו').
-            cancel_token: אובייקט עם is_set() שמאותת על ביטול ריצה.
+            dataset: normalized dataset adapter (COCO/YOLO/VOC/masks) 
+                     or a simple Iterable in tests.
+            config: dictionary of run settings (model path, batch size, device,
+                    metric preset, etc.).
+            cancel_token: object with is_set() that signals run cancellation.
 
         Returns:
             RunnerResult: {"metrics": {...}, "artifacts": {...}}
