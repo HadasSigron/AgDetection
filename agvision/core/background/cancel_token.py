@@ -4,7 +4,7 @@ import threading
 class CancelToken:
     """
     Cancelable flag/event abstraction.
-    עטיפה סביב threading.Event — בטוח לשימוש בסביבת multi-thread.
+    A wrapper around threading.Event — safe to use in a multi-thread environment.
     """
 
     def __init__(self) -> None:
@@ -12,21 +12,21 @@ class CancelToken:
 
     def set(self) -> None:
         """
-        מסמן שהריצה בוטלה.
-        ניתן לקרוא מבחוץ (למשל מתוך UI או Worker אחר).
+        Marks that the run was canceled.
+        Can be called externally (e.g., from the UI or another Worker).
         """
         self._event.set()
 
     def is_set(self) -> bool:
         """
-        מחזיר True אם הופעל ביטול.
-        יש לקרוא מתוך הלולאות/חישובים ברצים.
+        Returns True if cancellation has been triggered.
+        Should be checked inside loops/calculations within runners.
         """
         return self._event.is_set()
 
     def wait(self, timeout: float | None = None) -> bool:
         """
-        (לא חובה להשתמש) מאפשר לחכות עד שהביטול יופעל.
-        שימושי אם רוצים לחכות לביטול עם timeout.
+        (Optional) Waits until cancellation is triggered.
+        Useful if you want to block until canceled, with an optional timeout.
         """
         return self._event.wait(timeout)

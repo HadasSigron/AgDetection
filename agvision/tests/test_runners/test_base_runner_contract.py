@@ -3,10 +3,10 @@ import pytest
 
 from core.runners.base import BaseRunner
 from core.types.runner_result import RunnerResult
-from core.runners.dummy_runner import DummyRunner  # הוסיפי בהמשך גם את הרצים האמיתיים
+from core.runners.dummy_runner import DummyRunner  # later: also add the real runners
 
 
-@pytest.fixture(params=[DummyRunner])  # בהמשך: הוסיפי ClassifierRunner/DetectorRunner/SegmenterRunner
+@pytest.fixture(params=[DummyRunner])  # later: add ClassifierRunner/DetectorRunner/SegmenterRunner
 def runner_impl(request) -> BaseRunner:
     return request.param()
 
@@ -23,7 +23,7 @@ class _Cancel:
 
 
 def test_protocol_instance(runner_impl) -> None:
-    # עובד בזכות @runtime_checkable על BaseRunner
+    # works thanks to @runtime_checkable on BaseRunner
     assert isinstance(runner_impl, BaseRunner)
 
 
@@ -36,7 +36,7 @@ def test_returns_shape_and_types(runner_impl) -> None:
 
     for k, v in res["metrics"].items():
         assert isinstance(k, str)
-        assert isinstance(v, (float, int))  # int מתקבל—מומרים ל-float בשכבות אחרות אם צריך
+        assert isinstance(v, (float, int))  # int is acceptable — converted to float in other layers if needed
 
     for k, v in res["artifacts"].items():
         assert isinstance(k, str)
@@ -45,7 +45,7 @@ def test_returns_shape_and_types(runner_impl) -> None:
 
 def test_respects_cancel_token(runner_impl) -> None:
     res = runner_impl.run(dataset=[], config={}, cancel_token=_Cancel(True))
-    # גם בביטול—נדרש מבנה תקין (ייתכן ריק)
+    # even on cancel — must return a valid structure (possibly empty)
     assert "metrics" in res and "artifacts" in res
     assert isinstance(res["metrics"], dict)
     assert isinstance(res["artifacts"], dict)
