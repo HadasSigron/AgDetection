@@ -1,12 +1,12 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 from typing import Dict, Any, Tuple, List
 from pathlib import Path
 
 from .base import Runner
-from core.models.simulate import SimulatedDetector
-from core.models.yolo import YoloDetector
-from core.metrics.detection import evaluate_coco
-from core.eval.reporter import make_run_dir, save_predictions, save_summary
+from ..models.simulate import SimulatedDetector
+from ..models.yolo import YoloDetector
+from ..metrics.detection import evaluate_coco
+from ..eval.reporter import make_run_dir, save_predictions, save_summary
 
 class DetectorRunner(Runner):
     """Runner for object detection evaluation."""
