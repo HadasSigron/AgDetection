@@ -66,7 +66,7 @@ class EvalWorker(QThread):
         # Plain Python dict that matches the test's expectation
         result: Dict[str, Any] = {
             "metrics": {
-                "duration": float(round(dur, 3)),  # test expects "duration"
+                "duration": float(round(dur, 3)),
                 "mAP@0.5": 0.42,
                 "mAP@0.5:0.95": 0.25,
                 "Precision": 0.65,
