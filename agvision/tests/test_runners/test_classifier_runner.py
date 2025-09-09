@@ -6,7 +6,7 @@ import json
 import math
 import pytest
 
-from core.runners.classifier_runner import ClassifierRunner
+from agvision.core.runners.classifier_runner import ClassifierRunner
 
 
 # ---------- Helpers ----------
