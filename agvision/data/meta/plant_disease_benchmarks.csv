@@ -1,0 +1,9 @@
+name,task,annotation,metrics,license,link,has_official_eval
+PlantVillage (Mendeley),Classification,Image-level labels (38 classes),Accuracy; Macro-F1,CC0 1.0,https://data.mendeley.com/datasets/tywbtsjrjv/1,no
+PlantDoc (Classification),Classification,Image-level labels (field images),Accuracy; Macro-F1,CC BY 4.0,https://github.com/pratikkayal/PlantDoc-Dataset,no
+Plant Pathology 2020 (FGVC7),Classification,Image-level labels (apple diseases),ROC-AUC (mean),Kaggle competition terms,https://www.kaggle.com/competitions/plant-pathology-2020-fgvc7,yes
+Plant Pathology 2021 (FGVC8),Multi-label Classification,Image-level labels; multi-label,Mean F1-Score,Kaggle competition terms,https://www.kaggle.com/competitions/plant-pathology-2021-fgvc8,yes
+PlantDoc (Object Detection),Object Detection,Bounding boxes (COCO/YOLO export),mAP@0.5; mAP@[.5:.95],CC BY 4.0,https://public.roboflow.com/object-detection/plantdoc,no
+PlantSeg,Segmentation,Pixel masks (PNG); COCO annotations,mIoU; mAcc,CC BY-NC-ND 4.0,https://doi.org/10.5281/zenodo.14935094,yes
+Leaf Disease Segmentation (Kaggle),Segmentation,Pixel masks (PNG),mIoU; Dice,Unknown / Not specified,https://www.kaggle.com/datasets/fakhrealam9537/leaf-disease-segmentation-dataset,no
+Tomato Leaf Disease Detection (Kaggle),Object Detection,Bounding boxes (YOLO-style),mAP@0.5,Unknown / Not specified,https://www.kaggle.com/datasets/kpoviesistphane/tomato-leaf-disease-detection,no
