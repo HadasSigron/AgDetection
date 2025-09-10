@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 from PyQt6.QtWidgets import QApplication, QStackedWidget
 
-from ui.state.app_state import AppState
-from ui.screens.screen_task_select import TaskSelectScreen
-from ui.screens.screen_runner import RunnerScreen
+from agvision.ui.state.app_state import AppState
+from agvision.ui.screens.screen_task_select import TaskSelectScreen
+from agvision.ui.screens.screen_runner import RunnerScreen
 
 
 class App(QApplication):

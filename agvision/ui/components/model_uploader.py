@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QPushButton, QFileDialog, QCheckBox, QFormLayout, QLineEdit
 )
 
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 
 class ModelUploader(QWidget):

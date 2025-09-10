@@ -7,15 +7,15 @@ from PyQt6.QtWidgets import (
     QCheckBox, QHBoxLayout, QPushButton
 )
 
-from ui.state.app_state import AppState
-from ui.components.model_uploader import ModelUploader
-from ui.components.benchmark_picker import BenchmarkPicker
-from ui.components.run_controls import RunControls
-from ui.components.progress_panel import ProgressPanel
-from ui.components.metrics_table import MetricsTable
-from ui.workers.eval_worker import EvalWorker, WorkerSignals
-from core.background.cancel_token import CancelToken
-from ui.components.image_processing_dialog import ImageProcessingDialog
+from agvision.ui.state.app_state import AppState
+from agvision.ui.components.model_uploader import ModelUploader
+from agvision.ui.components.benchmark_picker import BenchmarkPicker
+from agvision.ui.components.run_controls import RunControls
+from agvision.ui.components.progress_panel import ProgressPanel
+from agvision.ui.components.metrics_table import MetricsTable
+from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
+from agvision.core.background.cancel_token import CancelToken
+from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 # Optional:
 # from ui.components.resources_panel import ResourcesPanel
 

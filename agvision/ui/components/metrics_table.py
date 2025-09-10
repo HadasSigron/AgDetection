@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Dict, Any, List, Literal, Optional
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem
 
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 # Default metric columns per task type; can later be driven by configs/metrics.defaults.yaml
 METRIC_COLUMNS_BY_TASK = {
