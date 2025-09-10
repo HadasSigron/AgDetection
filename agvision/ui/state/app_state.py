@@ -41,3 +41,9 @@ class AppState:
     # None means "no processing" (current phase).
     image_processing_algorithm: Optional[str] = None
     image_processing_params: Dict[str, Any] = field(default_factory=dict)
+
+    preproc = {
+        "enabled": False,
+        "algorithm": None,  # key
+        "config": {}
+    }
