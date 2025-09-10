@@ -89,7 +89,7 @@ models/
 *.hdf5
 
 # data
-data/
+data/benchmarks/
 datasets/
 *.zip
 
