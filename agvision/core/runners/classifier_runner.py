@@ -13,9 +13,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from .base import BaseRunner
-from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.models.torchscript import TorchscriptClassifier, SimulatedClassifier
-from core.metrics.classification import compute_prf1_accuracy
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.models.torchscript import TorchscriptClassifier, SimulatedClassifier
+from agvision.core.metrics.classification import compute_prf1_accuracy
 
 
 class ClassifierRunner(BaseRunner):

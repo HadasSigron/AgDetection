@@ -1,9 +1,8 @@
-# ui/workers/eval_worker.py
 from __future__ import annotations
 import time
 from typing import Dict, Any
 from PyQt6.QtCore import pyqtSignal, QThread, QObject
-from core.background.cancel_token import CancelToken
+from agvision.core.background.cancel_token import CancelToken
 
 
 class WorkerSignals(QObject):
