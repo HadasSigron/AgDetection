@@ -1,6 +1,5 @@
-# core/runners/base.py
 from typing import Dict, Any, Protocol, runtime_checkable
-from core.types.runner_result import RunnerResult
+from agvision.core.types.runner_result import RunnerResult
 
 
 @runtime_checkable
@@ -27,3 +26,4 @@ class BaseRunner(Protocol):
             RunnerResult: {"metrics": {...}, "artifacts": {...}}
         """
         ...
+Runner = BaseRunner
