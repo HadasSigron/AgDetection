@@ -109,26 +109,149 @@ def auto_grabcut_center(img_bgr: np.ndarray, expand_factor: float = 1.2, iterCou
     rh = min(h - ry, hh + 2 * ey)
     rect = (rx, ry, rw, rh)
 
+    # ---------- improved GrabCut flow: try mask-init first, then rect, with retries ----------
     mask_full = None
     used_method = None
+
+    # prepare small threshold-init mask (CLAHE + Otsu), used for GC_INIT_WITH_MASK
     try:
-        mask = np.zeros(img.shape[:2], np.uint8)
-        bgModel = np.zeros((1, 65), np.float64)
-        fgModel = np.zeros((1, 65), np.float64)
-        cv2.grabCut(img, mask, rect, bgModel, fgModel, iterCount, cv2.GC_INIT_WITH_RECT)
-        mask2 = np.where((mask == 2) | (mask == 0), 0, 1).astype("uint8")
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-        mask2 = cv2.morphologyEx(mask2, cv2.MORPH_CLOSE, kernel, iterations=1)
-        mask2 = cv2.morphologyEx(mask2, cv2.MORPH_OPEN, kernel, iterations=1)
-        if scale != 1.0:
-            mask_full = cv2.resize(mask2, (orig_w, orig_h), interpolation=cv2.INTER_NEAREST)
-        else:
-            mask_full = mask2
-        if mask_full.sum() == 0 or mask_full.sum() == mask_full.size:
-            raise RuntimeError("grabCut returned all-zero/all-one mask")
-        used_method = "grabcut"
+        gray_small = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+        # improve contrast with CLAHE (robust to different lighting)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        gray_eq = clahe.apply(gray_small)
+
+        # Otsu threshold on equalized gray
+        _, th_small = cv2.threshold(gray_eq, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+        # heuristic: if foreground looks darker than background, invert
+        fg_px = gray_small[th_small == 255]
+        bg_px = gray_small[th_small == 0]
+        if fg_px.size > 0 and bg_px.size > 0 and float(np.mean(fg_px)) < float(np.mean(bg_px)):
+            th_small = 255 - th_small
+
+        # morphological cleanup: kernel size scaled with image size (robust across resolutions)
+        ksize = max(3, min(img.shape[0] // 50, img.shape[1] // 50))
+        morph_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ksize, ksize))
+        th_small = cv2.morphologyEx(th_small, cv2.MORPH_CLOSE, morph_k, iterations=2)
+        th_small = cv2.morphologyEx(th_small, cv2.MORPH_OPEN, morph_k, iterations=1)
+
+        # distance transform -> sure foreground (core of object)
+        dist = cv2.distanceTransform((th_small > 0).astype(np.uint8), cv2.DIST_L2, 5)
+        maxd = float(dist.max()) if dist.size > 0 else 0.0
+        # threshold relative to max distance (tunable)
+        sure_fg = (dist > (0.4 * maxd)).astype(np.uint8) * 255
+
+        # sure background by dilating inverted mask (makes background confident area)
+        sure_bg = cv2.dilate((th_small == 0).astype(np.uint8), morph_k, iterations=3).astype(np.uint8) * 255
+
+        # ensure exclusivity: remove any sure_fg pixels marked by sure_bg (safety)
+        sure_fg[sure_bg == 255] = 0
+
+        # unknown region
+        unknown = cv2.subtract((th_small > 0).astype(np.uint8) * 255, sure_fg)
+
+        # build GrabCut mask: default probable background; set sure fg/bg explicitly
+        gc_mask_small = np.full(th_small.shape, cv2.GC_PR_BGD, dtype=np.uint8)
+        gc_mask_small[sure_bg == 255] = cv2.GC_BGD
+        gc_mask_small[sure_fg == 255] = cv2.GC_FGD
+        gc_mask_small[unknown == 255] = cv2.GC_PR_FGD
+
+        # debug/log counts
+        logger.debug(
+            "trimap created: sure_fg=%d, sure_bg=%d, unknown=%d",
+            int((sure_fg > 0).sum()),
+            int((sure_bg > 0).sum()),
+            int((unknown > 0).sum())
+        )
+
+        # sanity: if there's not at least one sure_fg AND one sure_bg, don't try mask-init
+        if (sure_fg > 0).sum() == 0 or (sure_bg > 0).sum() == 0:
+            logger.debug("Trimap insufficient (no sure_fg or no sure_bg) -> skipping mask-init")
+            gc_mask_small = None
+
     except Exception as e:
-        logger.warning("GrabCut failed or produced invalid mask: %s. Falling back to HSV.", e)
+        logger.debug("Failed to prepare mask-init: %s", e)
+        gc_mask_small = None
+
+    # attempt 1: try grabCut with mask-init (if available), with a small retry loop
+    attempts = 3
+    for attempt in range(attempts):
+        try:
+            bgModel = np.zeros((1, 65), np.float64)
+            fgModel = np.zeros((1, 65), np.float64)
+            if gc_mask_small is not None and gc_mask_small.sum() > 0:
+                # resize mask-init to current img size (it already matches img if created from img)
+                init_mask = gc_mask_small.copy()
+                tmp_mask = init_mask.copy()
+                cv2.grabCut(img, tmp_mask, None, bgModel, fgModel, iterCount, cv2.GC_INIT_WITH_MASK)
+                mask2 = np.where((tmp_mask == 2) | (tmp_mask == 0), 0, 1).astype('uint8')
+            else:
+                # no valid init mask -> fallback to rect-init (will be attempted below if this raises)
+                raise RuntimeError("no init mask available for GC_INIT_WITH_MASK")
+
+            # postprocess
+            kernel2 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+            mask2 = cv2.morphologyEx(mask2, cv2.MORPH_CLOSE, kernel2, iterations=1)
+            mask2 = cv2.morphologyEx(mask2, cv2.MORPH_OPEN, kernel2, iterations=1)
+
+            # scale back to original size
+            if scale != 1.0:
+                mask_full = cv2.resize(mask2, (orig_w, orig_h), interpolation=cv2.INTER_NEAREST)
+            else:
+                mask_full = mask2
+
+            if mask_full.sum() == 0 or mask_full.sum() == mask_full.size:
+                raise RuntimeError("grabCut (mask-init) produced trivial mask")
+            used_method = "grabcut_with_mask"
+            break
+        except Exception as e:
+            logger.debug("grabCut with mask-init attempt %d failed: %s", attempt + 1, e)
+            # relax mask: dilate init mask and retry
+            if gc_mask_small is not None:
+                try:
+                    gc_mask_small = cv2.dilate(gc_mask_small, morph_k, iterations=1)
+                except Exception:
+                    pass
+            # next attempt
+
+    # attempt 2: if no mask_full yet, try the rect-based GrabCut (existing behavior) with retries
+    if mask_full is None:
+        for attempt in range(attempts):
+            try:
+                mask = np.zeros(img.shape[:2], np.uint8)
+                bgModel = np.zeros((1, 65), np.float64)
+                fgModel = np.zeros((1, 65), np.float64)
+                # possibly expand rect on retries
+                try_rx, try_ry, try_rw, try_rh = rect
+                expand_try = 1.0 + 0.25 * attempt  # 1.0, 1.25, 1.5
+                ex = int((expand_try - 1.0) * try_rw / 2.0)
+                ey = int((expand_try - 1.0) * try_rh / 2.0)
+                rrx = max(0, try_rx - ex)
+                rry = max(0, try_ry - ey)
+                rrw = min(w - rrx, try_rw + 2 * ex)
+                rrh = min(h - rry, try_rh + 2 * ey)
+                cv2.grabCut(img, mask, (rrx, rry, rrw, rrh), bgModel, fgModel, iterCount + attempt * 2,
+                            cv2.GC_INIT_WITH_RECT)
+                mask2 = np.where((mask == 2) | (mask == 0), 0, 1).astype('uint8')
+                kernel2 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+                mask2 = cv2.morphologyEx(mask2, cv2.MORPH_CLOSE, kernel2, iterations=1)
+                mask2 = cv2.morphologyEx(mask2, cv2.MORPH_OPEN, kernel2, iterations=1)
+                if scale != 1.0:
+                    mask_full = cv2.resize(mask2, (orig_w, orig_h), interpolation=cv2.INTER_NEAREST)
+                else:
+                    mask_full = mask2
+                if mask_full.sum() == 0 or mask_full.sum() == mask_full.size:
+                    raise RuntimeError("grabCut (rect-init) produced trivial mask")
+                used_method = "grabcut"
+                break
+            except Exception as e:
+                logger.debug("grabCut rect-init attempt %d failed: %s", attempt + 1, e)
+                continue
+
+    # final fallback: HSV color segment
+    if mask_full is None:
+        logger.warning("All grabCut attempts failed - falling back to HSV.")
         mask_full = hsv_red_fallback(img_bgr)
         if mask_full.shape != (orig_h, orig_w):
             mask_full = cv2.resize(mask_full, (orig_w, orig_h), interpolation=cv2.INTER_NEAREST)
@@ -337,15 +460,3 @@ if _plugin is not None:
                     log.info("Registered preprocessor %s via agvision.core.preprocessors.registry.register_algorithm", reg_key)
                 except Exception as e4:
                     log.debug("Abs register_algorithm failed: %s", e4)
-                    # 4) Final fallback: older algorithms registry location (if present)
-                    try:
-                        from agvision.core.algorithms.registry import register_algorithm as ra_old
-                        try:
-                            ra_old(_plugin)
-                        except TypeError:
-                            ra_old(reg_key, _plugin)
-                        log.info("Registered preprocessor %s via agvision.core.algorithms.registry", reg_key)
-                    except Exception as e5:
-                        log.info(
-                            "SegmentCenterPreprocessor: registry not available; plugin created but not registered. Errors: %s / %s / %s / %s / %s",
-                            e1, e2, e3, e4, e5)
