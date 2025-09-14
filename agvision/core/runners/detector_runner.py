@@ -1,68 +1,127 @@
 ﻿# agvision/core/runners/detector_runner.py
 from __future__ import annotations
-from typing import Dict, Any, List
-from pathlib import Path
+
 import json
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+from agvision.core.runners.base import BaseRunner
+from agvision.core.config.schema import AppConfig, ModelFormat
+from agvision.core.types.runner_result import RunnerResult
+from agvision.core.eval.reporter import make_run_dir, save_predictions, save_summary
+from agvision.core.metrics.detection import evaluate_coco
 
-from .base import Runner
-from ..types.runner_result import RunnerResult
-from ..metrics.detection import evaluate_coco
-from ..eval.reporter import make_run_dir, save_predictions, save_summary
-
-# טעינת רישומי מודלים (אם קיימים)
+# Optional loader (existing OOP registry). If available, we use it as fallback.
 try:
-    import agvision.core.models  # noqa: F401
+    from agvision.core.models.registry import load_detector as _registry_load_detector  # noqa: F401
 except Exception:
-    pass
-from agvision.core.models.registry import load_detector
+    _registry_load_detector = None  # type: ignore[misc]
 
 
-def _image_ids_from(dataset) -> List[int]:
-    if hasattr(dataset, "image_ids"):
-        ids = dataset.image_ids()
-        return list(ids) if not isinstance(ids, list) else ids
+def _is_cancelled(token: Any | None) -> bool:
+    try:
+        return bool(token and token.is_set())
+    except Exception:
+        return bool(token)
+
+
+def _iter_images(dataset: Any) -> Iterable[Dict[str, Any]]:
     if hasattr(dataset, "iter_images"):
-        return [int(s["id"]) for s in dataset.iter_images()]
+        return dataset.iter_images()
+    if hasattr(dataset, "iter_samples"):
+        return dataset.iter_samples()  # some adapters may reuse the same shape
+    return iter(dataset)
+
+
+def _image_ids(dataset: Any) -> List[int]:
+    if hasattr(dataset, "image_ids"):
+        xs = dataset.image_ids()
+        return list(xs) if not isinstance(xs, list) else xs
     if hasattr(dataset, "coco_gt"):
         try:
             return list(dataset.coco_gt().getImgIds())
         except Exception:
-            pass
-    return []
-
-def _is_cancelled(token) -> bool:
+            return []
+    # Fallback: collect from stream
     try:
-        return bool(token.is_set())
+        return [int(s["id"]) for s in _iter_images(dataset)]
     except Exception:
-        return bool(token)
+        return []
 
-class DetectorRunner(Runner):
-    """Minimal detector runner: eval-only (JSON) OR inference via registry model."""
 
-    def run(self, dataset, config: Dict[str, Any], cancel_token) -> RunnerResult:
-        task   = "Detection"
-        domain = str(config.get("domain", "P1"))
-        bench  = str(config.get("benchmark_id", "bench01"))
+def _out_dir(cfg: AppConfig) -> Path:
+    user_out = cfg.eval.params.get("out_dir") if hasattr(cfg.eval, "params") else None
+    if user_out:
+        p = Path(str(user_out))
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+    rel = Path(make_run_dir("Detection", cfg.domain.value, cfg.benchmark_name))
+    return rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
 
-        out_dir = config.get("out_dir")
-        run_dir = Path(out_dir) if out_dir else make_run_dir(task, domain, bench)
-        run_dir.mkdir(parents=True, exist_ok=True)
 
-        # --- 1) predictions source: either JSON path (eval-only) or inference ---
+def _dynamic_detector_from_script(cfg: AppConfig):
+    """
+    Load a detection model via script plugin (models/<name>.py).
+
+    Contract for detector plugin object:
+      predict_batch(batch: List[Dict]) -> List[List[Tuple[x1,y1,x2,y2,score,cls]]]
+      Each batch item corresponds to an input image/sample.
+    """
+    from importlib.util import spec_from_file_location, module_from_spec
+    extra = dict(cfg.model.extra or {})
+    if "script_path" in extra and extra["script_path"]:
+        script_path = Path(str(extra["script_path"]))
+    else:
+        script_path = Path("models") / f"{cfg.model.name}.py"
+
+    spec = spec_from_file_location(script_path.stem, script_path.resolve())
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Failed to import detector script: {script_path}")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)  # type: ignore[arg-type]
+    entry = getattr(module, str(extra.get("entrypoint", "build")))
+    return entry(cfg)
+
+
+def _build_detector(cfg: AppConfig):
+    fmt = cfg.model.format
+    if fmt == ModelFormat.script:
+        return _dynamic_detector_from_script(cfg)
+    if _registry_load_detector is not None:
+        # Use your teammate's OOP registry if present (YOLO/…)
+        return _registry_load_detector({
+            "model_path": (cfg.model.weights or "").as_posix(),
+            "device": cfg.eval.device,
+            "imgsz": int(cfg.model.imgsz or 640),
+            "conf_threshold": float(cfg.eval.params.get("conf_threshold", 0.25)),
+            "iou_threshold": float(cfg.eval.params.get("iou_threshold", 0.45)),
+        })
+    raise NotImplementedError(f"No detector loader for format={fmt.value!r}.")
+
+
+class DetectorRunner(BaseRunner):
+    """
+    AppConfig-native detector runner.
+    Supports:
+      - Eval-only (cfg.eval.params['predictions_json'])
+      - Inference via script plugin OR existing model registry
+    """
+
+    def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
+        run_dir = _out_dir(cfg)
+        img_ids = _image_ids(dataset)
+
+        # --- predictions source ---
         preds_path: str
-        image_ids: List[int] = _image_ids_from(dataset)
-
-        if config.get("predictions_json"):  # eval-only: לא מעתיקים, בדיוק מה שהטסט מצפה
-            preds_path = str(config["predictions_json"])
+        if cfg.eval.params.get("predictions_json"):
+            preds_path = str(cfg.eval.params["predictions_json"])
         else:
-            # Inference דרך Model Registry
-            model = load_detector(config)
-            bs = int(config.get("batch_size", 1))
+            model = _build_detector(cfg)
+            bs = int(cfg.eval.batch_size or 1)
             preds_coco: List[Dict[str, Any]] = []
 
-            batch, metas = [], []
-            it = dataset.iter_images() if hasattr(dataset, "iter_images") else iter(dataset)
-            for sample in it:
+            batch: List[Dict[str, Any]] = []
+            metas: List[Dict[str, Any]] = []
+            for sample in _iter_images(dataset):
                 if _is_cancelled(cancel_token):
                     break
                 sid = int(sample["id"])
@@ -87,14 +146,17 @@ class DetectorRunner(Runner):
                             "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
                             "score": float(score),
                         })
-
             preds_path = save_predictions(run_dir, preds_coco)
 
-        # --- 2) evaluate + persist summary ---
-        metrics = evaluate_coco(dataset.coco_gt(), preds_path, image_ids)
-        save_summary(run_dir, metrics, config)
+        # --- evaluate + persist ---
+        metrics = evaluate_coco(dataset.coco_gt(), preds_path, img_ids)
+        save_summary(run_dir, metrics, {
+            "task": cfg.task.value,
+            "domain": cfg.domain.value,
+            "benchmark": cfg.benchmark_name,
+        })
 
-        return RunnerResult(
-            metrics=metrics,
-            artifacts={"predictions_json": preds_path, "run_dir": str(run_dir)},
-        )
+        return {
+            "metrics": metrics,
+            "artifacts": {"predictions_json": preds_path, "run_dir": str(run_dir)},
+        }

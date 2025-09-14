@@ -1,84 +1,61 @@
+# ui/workers/eval_worker.py
 from __future__ import annotations
-import time
-from typing import Dict, Any
-from PyQt6.QtCore import pyqtSignal, QThread, QObject
-from core.background.cancel_token import CancelToken
+
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from core.datasets.factory import build_dataset_adapter
+from core.runners.registry import get_runner
+from ui.workers.eval_worker_merge import build_appconfig
 
 
-class WorkerSignals(QObject):
+def run_once(
+    benchmark_yaml: str,
+    model_name: str,
+    overrides: Optional[Dict[str, Any]] = None,
+    cancel_token: Any | None = None,
+) -> Dict[str, Any]:
     """
-    Signals container that carries the result dict.
-    Kept separate to avoid name collision with QThread.finished (void).
+    Minimal end-to-end execution:
+      YAML -> AppConfig -> Dataset Adapter -> Runner.run()
+
+    Inputs:
+      benchmark_yaml: Path to the benchmark YAML (required).
+      model_name:     Name of the script plugin under models/<name>.py (required).
+      overrides:      Optional shallow dict to tweak 'eval', 'model', 'dataset', or 'paths'.
+      cancel_token:   Optional cooperative cancel object exposing .is_set().
+
+    Returns:
+      A dict with:
+        - 'metrics':  numeric metrics computed by the runner
+        - 'artifacts': paths to produced artifacts (e.g., predictions.json, run_dir, etc.)
+
+    Notes:
+      * This is a synchronous helper; call it from a background thread if needed.
+      * The runner and adapters are AppConfig-native and require no UI-specific knowledge.
     """
-    progress = pyqtSignal(int)
-    log = pyqtSignal(str)
-    # Use the historical PyQt object type to avoid signature issues in PyQt6:
-    finished = pyqtSignal('PyQt_PyObject')  # will carry a plain Python dict
+    # 1) Build a strongly-typed AppConfig (forces model.format='script')
+    cfg = build_appconfig(benchmark_yaml=benchmark_yaml, model_name=model_name, overrides=overrides)
 
-    def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
+    # 2) Construct the dataset adapter from cfg.dataset.kind
+    dataset = build_dataset_adapter(cfg)
 
+    # 3) Pick the runner by cfg.task (enum- or string-friendly)
+    runner = get_runner(cfg.task)
 
-class EvalWorker(QThread):
-    """
-    Background worker (MVP: simulation; later: real runners).
+    # 4) Run and collect result
+    result = runner.run(dataset, cfg, cancel_token)
 
-    NOTE:
-    - Do NOT declare a 'finished' signal here (QThread already has a parameterless 'finished').
-    - Tests listen to `worker.signals.finished`, so we emit through WorkerSignals.finished with a dict.
-    """
-    # Optional convenience signals for UI (no collision with QThread.finished)
-    progress_update = pyqtSignal(int)
-    log_update = pyqtSignal(str)
+    # 5) Persist the exact config used next to the artifacts (nice to have)
+    out_dir = result.get("artifacts", {}).get("run_dir") or result.get("artifacts", {}).get("out_dir")
+    if out_dir:
+        out_path = Path(out_dir) / "run_config.json"
+        try:
+            # AppConfig is a pydantic/dataclass-like model; prefer its JSON dump if available
+            cfg_json = cfg.model_dump_json(indent=2) if hasattr(cfg, "model_dump_json") else str(cfg)
+            out_path.write_text(cfg_json, encoding="utf-8")
+        except Exception:
+            # Never fail the run just because of config persistence
+            pass
 
-    def __init__(self, dataset: Dict[str, Any], config: Dict[str, Any], cancel: CancelToken):
-        super().__init__()
-        self.dataset = dataset
-        self.config = config
-        self.cancel = cancel
-
-        # One signals instance, parented to this thread object to prevent GC.
-        # Do NOT moveToThread; let Qt manage queued connections.
-        self.signals = WorkerSignals(parent=self)
-
-        # Bridge (optional): if UI also listens to these
-        self.signals.progress.connect(self.progress_update)
-        self.signals.log.connect(self.log_update)
-
-    def run(self) -> None:
-        steps = 50
-        self.signals.log.emit(
-            f"Starting run: task={self.config.get('taskType')} benchmark={self.dataset.get('benchmark_id')}"
-        )
-        start = time.time()
-
-        for i in range(steps + 1):
-            if self.cancel.is_set():
-                break
-            time.sleep(0.05)  # pytest monkeypatches this to no-op
-            if i % 5 == 0:
-                self.signals.log.emit(f"Processed {i}/{steps}…")
-            self.signals.progress.emit(int(i / steps * 100))
-
-        dur = time.time() - start
-
-        # Plain Python dict that matches the test's expectation
-        result: Dict[str, Any] = {
-            "metrics": {
-                "duration": float(round(dur, 3)),
-                "mAP@0.5": 0.42,
-                "mAP@0.5:0.95": 0.25,
-                "Precision": 0.65,
-                "Recall": 0.58,
-                "mIoU": 0.37,
-                "Dice/F1": 0.54,
-                "Accuracy": 0.81,
-                "F1 (macro)": 0.78,
-                "Latency (ms/img)": 12.7,
-                "Params (M)": 7.1,
-            },
-            "artifacts": {"predictions_path": None},
-        }
-
-        # Emit exactly one positional argument (the dict) over a PyQt_PyObject signal
-        self.signals.finished.emit(result)
+    return result
