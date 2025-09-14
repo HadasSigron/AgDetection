@@ -1,18 +1,44 @@
-"""Runner registry mapping task to runner classes (placeholder)."""
-from typing import Dict, Type
-from .base import Runner
+# agvision/core/runners/registry.py
+from __future__ import annotations
+
+from typing import Dict, Type, overload, Any
+from agvision.core.runners.base import Runner
+from agvision.core.config.schema import TaskType  # Enum
 from .classifier_runner import ClassifierRunner
 from .detector_runner import DetectorRunner
 from .segmenter_runner import SegmenterRunner
 
-REGISTRY: Dict[str, Type[Runner]] = {
-    "Classification": ClassifierRunner,
-    "Detection": DetectorRunner,
-    "Segmentation": SegmenterRunner,
+# Map enums → runner classes
+_REGISTRY: Dict[TaskType, Type[Runner]] = {
+    TaskType.classification: ClassifierRunner,
+    TaskType.detection:     DetectorRunner,
+    TaskType.segmentation:  SegmenterRunner,
 }
 
-def get_runner(task: str) -> Runner:
-    key = (task or "").strip().lower()
-    if key not in REGISTRY:
-        raise KeyError(f"Unknown task: {task}")
-    return REGISTRY[key]()
+@overload
+def get_runner(task: TaskType) -> Runner: ...
+@overload
+def get_runner(task: str) -> Runner: ...
+
+def get_runner(task: TaskType | str) -> Runner:
+    """
+    Return a runner instance by task key.
+
+    Accepts either a TaskType enum or a user string ("classification"/…).
+    Raises KeyError on unknown tasks.
+    """
+    if isinstance(task, str):
+        # Normalize user strings → Enum
+        key = task.strip().lower()
+        try:
+            task_enum = TaskType(key)
+        except Exception as e:
+            raise KeyError(f"Unknown task: {task!r}") from e
+    else:
+        task_enum = task
+
+    try:
+        cls = _REGISTRY[task_enum]
+    except KeyError as e:
+        raise KeyError(f"No runner registered for task={task_enum.value!r}") from e
+    return cls()  # type: ignore[return-value]
