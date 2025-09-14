@@ -6,3 +6,4 @@ Grape bunch & vine trunk (Aguiar et al.),detection (two growth stages),Pascal VO
 Fruits-360,classification (many classes & varieties),class labels; train/test split,Accuracy; F1,CC BY 4.0 (dataset),No,https://data.mendeley.com/datasets/rp73yg93n8/2
 FruitVision (fresh/rotten/formalin),quality/defect classification (fresh vs rotten vs formalin-mixed),class labels,Accuracy; F1,CC BY-NC-ND 4.0,No,https://data.mendeley.com/datasets/xkbjx8959c/2
 Alphonso Mango Ripening Stage,ripeness classification (unripe/partially ripe/ripe),class labels,Accuracy; F1,CC BY 4.0,No,https://data.mendeley.com/datasets/tyghd6gxw2/1
+

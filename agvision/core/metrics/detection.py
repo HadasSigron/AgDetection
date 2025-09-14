@@ -3,6 +3,9 @@ from typing import Dict, List
 import json
 import os
 
+from pycocotools.cocoeval import COCOeval
+
+
 def _zero_metrics() -> Dict[str, float]:
     return {
         "mAP@0.5:0.95": 0.0,
@@ -41,7 +44,6 @@ def evaluate_coco(coco_gt, predictions_json: str, img_ids: List[int] | None = No
         if "license" not in im:
             im["license"] = 0
 
-    from pycocotools.cocoeval import COCOeval
     coco_dt = coco_gt.loadRes(preds)  # pass parsed list instead of path
     ev = COCOeval(coco_gt, coco_dt, iouType="bbox")
     if img_ids:

@@ -6,7 +6,7 @@ import json
 import math
 import pytest
 
-from core.runners.classifier_runner import ClassifierRunner
+from agvision.core.runners.classifier_runner import ClassifierRunner
 
 
 # ---------- Helpers ----------
@@ -45,7 +45,7 @@ class ToyClassificationDataset:
         for i, lab in enumerate(labels, start=1):
             self._samples.append({
                 "id": i,
-                "path": str(tmp_dir / f"img_{i}.jpg"),  # files need not exist for simulate=True
+                "path": str(tmp_dir / f"img_{i}.jpg"),
                 "label": int(lab),
             })
 
@@ -66,10 +66,7 @@ class ToyClassificationDataset:
 # ---------- Tests ----------
 
 def test_simulate_run_artifacts_and_metrics(tmp_path: Path):
-    """
-    Simulated run should produce artifacts and numeric metrics in [0,1].
-    """
-    labels = [0, 1, 2, 0, 1, 2, 0, 1, 2]  # 9 samples, 3 classes
+    labels = [0, 1, 2, 0, 1, 2, 0, 1, 2]
     ds = ToyClassificationDataset(tmp_path, labels, n_classes=3)
 
     cfg = {
@@ -88,18 +85,15 @@ def test_simulate_run_artifacts_and_metrics(tmp_path: Path):
     res = ClassifierRunner().run(ds, cfg, Cancel())
     result = norm_result(res)
 
-    # Artifacts
     a = result["artifacts"]
     pred_p = Path(a["predictions_json"])
     cm_p = Path(a["confusion_matrix_png"])
     assert pred_p.exists(), "predictions.json not created"
     assert cm_p.exists(), "confusion_matrix.png not created"
 
-    # Predictions length == dataset size
     preds = read_predictions(pred_p)
     assert len(preds) == ds.size()
 
-    # Metrics sanity
     m = result["metrics"]
     for key in ("accuracy", "precision", "recall", "f1"):
         assert key in m
@@ -108,16 +102,6 @@ def test_simulate_run_artifacts_and_metrics(tmp_path: Path):
 
 
 def test_eval_only_known_values(tmp_path: Path):
-    """
-    Eval-only path: feed crafted predictions.json and verify macro metrics.
-
-    y_true = [0,1,2,2]
-    y_pred = [0,1,0,2]
-    accuracy = 0.75
-    macro precision = 5/6 ≈ 0.8333333
-    macro recall    = 5/6 ≈ 0.8333333
-    macro F1        = 7/9 ≈ 0.7777777
-    """
     class DS:
         def class_names(self): return ["class_0", "class_1", "class_2"]
 
@@ -152,10 +136,6 @@ def test_eval_only_known_values(tmp_path: Path):
 
 
 def test_cancel_midway_skips_partial_batch(tmp_path: Path):
-    """
-    Cancelling mid-run should stop before flushing a non-full batch.
-    So predictions length should be a multiple of batch_size and less than dataset size.
-    """
     labels = list(range(7))
     ds = ToyClassificationDataset(tmp_path, labels, n_classes=5)
 
@@ -189,9 +169,6 @@ def test_cancel_midway_skips_partial_batch(tmp_path: Path):
 
 
 def test_average_modes_smoke(tmp_path: Path):
-    """
-    Smoke test: runner should compute metrics for different averaging modes.
-    """
     labels = [0, 1, 0, 1, 0, 1]
     ds = ToyClassificationDataset(tmp_path, labels, n_classes=2)
 
