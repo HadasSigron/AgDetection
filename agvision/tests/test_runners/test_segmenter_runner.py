@@ -1,187 +1,337 @@
+# agvision/core/runners/segmenter_runner.py
 from __future__ import annotations
-from pathlib import Path
-from typing import Dict, Any, Iterable, List
-import json
-import math
 import os
+import time
+import logging
+from pathlib import Path
+from typing import Dict, Any, Optional, List, Tuple
+
 import numpy as np
+from PIL import Image
 
-from agvision.core.runners.segmenter_runner import SegmenterRunner
+from agvision.core.types.runner_result import ensure_runner_result  # convert & validate
 
-# ---------- Helpers ----------
+logger = logging.getLogger(__name__)
 
-def norm_result(res) -> Dict[str, Dict]:
+# ========================= helpers: io & viz =========================
+
+def ensure_folder(p: str):
+    Path(p).mkdir(parents=True, exist_ok=True)
+
+def save_mask_png(mask: np.ndarray, path: str):
+    Image.fromarray(mask.astype(np.uint8)).save(path)
+
+def make_overlay(image: np.ndarray, mask: np.ndarray, alpha=0.5):
+    if image.ndim == 2:
+        image = np.repeat(image[:, :, None], 3, axis=2)
+    img = Image.fromarray(image.astype(np.uint8)).convert("RGBA")
+    h, w = mask.shape[:2]
+    palette = [
+        (0,0,0,0),
+        (255,0,0,int(255*alpha)),
+        (0,255,0,int(255*alpha)),
+        (0,0,255,int(255*alpha)),
+        (255,255,0,int(255*alpha)),
+    ]
+    overlay = Image.new("RGBA", (w,h), (0,0,0,0))
+    mask_uint8 = mask.astype(np.uint8)
+    for cls in np.unique(mask_uint8):
+        if int(cls) == 0:
+            continue
+        color = palette[int(cls) % len(palette)]
+        cls_mask = Image.fromarray((mask_uint8 == cls).astype(np.uint8) * 255)
+        color_layer = Image.new("RGBA", (w,h), color)
+        overlay.paste(color_layer, (0,0), cls_mask)
+    blended = Image.alpha_composite(img, overlay)
+    return blended.convert("RGB")
+
+def compute_per_class_iou_and_dice_batch(gt_masks, pred_masks, n_classes: Optional[int]=None):
+    assert gt_masks.shape == pred_masks.shape
+    if n_classes is None:
+        n_classes = int(max(int(gt_masks.max()), int(pred_masks.max())) + 1)
+    eps = 1e-7
+    per_class_iou = {}
+    per_class_dice = {}
+    for c in range(n_classes):
+        gt_c = (gt_masks == c)
+        pred_c = (pred_masks == c)
+        inter = int((gt_c & pred_c).sum())
+        union = int((gt_c | pred_c).sum())
+        gt_sum = int(gt_c.sum())
+        pred_sum = int(pred_c.sum())
+        iou = 1.0 if union == 0 else inter / (union + eps)
+        dice = 1.0 if (gt_sum + pred_sum) == 0 else (2.0 * inter) / (gt_sum + pred_sum + eps)
+        per_class_iou[c] = float(iou)
+        per_class_dice[c] = float(dice)
+    mean_iou = float(np.mean(list(per_class_iou.values()))) if per_class_iou else 0.0
+    mean_dice = float(np.mean(list(per_class_dice.values()))) if per_class_dice else 0.0
+    return {"per_class_iou": per_class_iou, "per_class_dice": per_class_dice, "mean_iou": mean_iou, "mean_dice": mean_dice}
+
+def is_cancelled(cancel_token) -> bool:
+    if cancel_token is None: return False
+    if hasattr(cancel_token, "is_set") and callable(cancel_token.is_set):
+        return cancel_token.is_set()
+    if hasattr(cancel_token, "cancelled"):
+        return bool(getattr(cancel_token, "cancelled"))
+    if callable(cancel_token):
+        return bool(cancel_token())
+    return False
+
+# ========================= internal producers =========================
+# Their sole goal: pull eval-only/model-logic out of the runner (no extra files).
+
+class _SegPredictionsProducer:
+    """Produces segmentation outputs and artifacts."""
+    def produce(self, dataset, config: Dict[str, Any], cancel_token) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        raise NotImplementedError
+
+class _SegFromModelProducer(_SegPredictionsProducer):
+    """Run a model wrapper that exposes predict(batch_images) -> (B,H,W)."""
+
+    def __init__(self, model):
+        self.model = model
+
+    def _build_dataloader(self, dataset, batch_size: int):
+        if hasattr(dataset, "as_dataloader"):
+            return dataset.as_dataloader(batch_size=batch_size)
+        # fallback: simple generator
+        def gen():
+            bimgs, bmasks, bmeta = [], [], []
+            for item in dataset:
+                bimgs.append(item["image"])
+                bmasks.append(item["mask"])
+                bmeta.append(item.get("id", None))
+                if len(bimgs) >= batch_size:
+                    yield bimgs, bmasks, bmeta
+                    bimgs, bmasks, bmeta = [], [], []
+            if bimgs:
+                yield bimgs, bmasks, bmeta
+        return gen()
+
+    def produce(self, dataset, config: Dict[str, Any], cancel_token):
+        t0 = time.time()
+
+        # honor explicit out_dir; otherwise use output_root/timestamp
+        out_dir = str(config.get("out_dir", "")).strip()
+        output_root = str(config.get("output_root", "runs/segmentation"))
+        if out_dir:
+            run_dir = out_dir
+        else:
+            ts = time.strftime("%Y%m%d-%H%M%S")
+            run_dir = os.path.join(output_root, ts)
+
+        preds_dir = os.path.join(run_dir, "predicted_masks")
+        overlays_dir = os.path.join(run_dir, "overlays")
+        save_artifacts = bool(config.get("save_artifacts", True)) and not bool(config.get("no_write", False))
+        if save_artifacts:
+            ensure_folder(preds_dir); ensure_folder(overlays_dir)
+
+        batch_size = int(config.get("batch_size", 4))
+        n_classes = config.get("n_classes", None)
+
+        dataloader = self._build_dataloader(dataset, batch_size)
+
+        all_gt, all_pred = [], []
+        processed = 0
+
+        for batch in dataloader:
+            if is_cancelled(cancel_token):
+                logger.info("SegmenterRunner cancelled after %d samples", processed)
+                break
+
+            if isinstance(batch, tuple) and len(batch) == 3:
+                batch_images, batch_gt, batch_meta = batch
+            else:
+                items = batch
+                batch_images = [it["image"] for it in items]
+                batch_gt = [it["mask"] for it in items]
+                batch_meta = [it.get("id", i) for i, it in enumerate(items)]
+
+            # normalize to uint8 3-ch
+            imgs_np = np.stack([
+                (img.astype(np.uint8) if img.ndim == 3 else np.repeat(img[:, :, None], 3, axis=2).astype(np.uint8))
+                for img in batch_images
+            ], axis=0)
+
+            preds = self.model.predict(imgs_np)  # (B,H,W) int masks
+            preds = np.asarray(preds)
+            gts = np.stack([m.astype(np.uint8) for m in batch_gt], axis=0)
+
+            all_gt.append(gts); all_pred.append(preds)
+
+            if save_artifacts:
+                for i, meta in enumerate(batch_meta):
+                    sid = meta if isinstance(meta, (str,int)) else f"sample_{processed + i}"
+                    save_mask_png(preds[i], os.path.join(preds_dir, f"{sid}.png"))
+                    ov = make_overlay(imgs_np[i], preds[i])
+                    ov.save(os.path.join(overlays_dir, f"{sid}.jpg"))
+
+            processed += preds.shape[0]
+
+        if len(all_gt) == 0:
+            # metrics must be numeric-only; human messages go to artifacts
+            duration = time.time() - t0
+            metrics = {
+                "n_samples": 0,
+                "mean_iou": 0.0,
+                "mean_dice": 0.0,
+                "duration_sec": float(duration),
+            }
+            artifacts = {
+                "run_dir": (run_dir if save_artifacts else None),
+                "predicted_masks_dir": (preds_dir if save_artifacts else None),
+                "overlays_dir": (overlays_dir if save_artifacts else None),
+                "error": "no samples processed",
+            }
+            return metrics, artifacts
+
+        gt_arr = np.concatenate(all_gt, axis=0)
+        pred_arr = np.concatenate(all_pred, axis=0)
+
+        # prefer core.metrics.segmentation if available
+        try:
+            from agvision.core.metrics import segmentation as seg_metrics  # type: ignore
+            compute_fn = getattr(seg_metrics, "compute_segmentation_metrics", None) or getattr(seg_metrics, "evaluate", None)
+            if compute_fn:
+                metric_res = compute_fn(gt_arr, pred_arr, n_classes=n_classes)
+            else:
+                metric_res = compute_per_class_iou_and_dice_batch(gt_arr, pred_arr, n_classes=n_classes)
+        except Exception:
+            metric_res = compute_per_class_iou_and_dice_batch(gt_arr, pred_arr, n_classes=n_classes)
+
+        duration = time.time() - t0
+        metrics = {
+            "n_samples": int(gt_arr.shape[0]),
+            "duration_sec": float(duration),
+            **metric_res,
+        }
+        artifacts = {
+            "run_dir": (run_dir if save_artifacts else None),
+            "predicted_masks_dir": (preds_dir if save_artifacts else None),
+            "overlays_dir": (overlays_dir if save_artifacts else None),
+        }
+        return metrics, artifacts
+
+class _SegFromDirProducer(_SegPredictionsProducer):
     """
-    Normalize runner result to a dict with keys 'metrics' and 'artifacts'.
-    Supports both tuple (metrics, artifacts) and dict {'metrics','artifacts'}.
+    Eval-only mode: use existing predicted masks on disk instead of a model.
+    Expect config['pred_masks_dir'] with PNGs named by sample id (e.g., <id>.png).
     """
-    if isinstance(res, tuple) and len(res) == 2:
-        metrics, artifacts = res
-        return {"metrics": metrics, "artifacts": artifacts}
-    if isinstance(res, dict) and "metrics" in res and "artifacts" in res:
-        return res
-    raise AssertionError("Unexpected runner result type. Expected tuple or dict with 'metrics'/'artifacts'.")
+    def produce(self, dataset, config: Dict[str, Any], cancel_token):
+        pred_dir = str(config["pred_masks_dir"]).strip()
+        if not pred_dir or not os.path.isdir(pred_dir):
+            metrics = {"n_samples": 0, "mean_iou": 0.0, "mean_dice": 0.0}
+            artifacts = {"run_dir": None, "error": "pred_masks_dir missing"}
+            return metrics, artifacts
 
-def count_pngs(folder: str) -> int:
-    if not os.path.isdir(folder):
-        return 0
-    return len([p for p in os.listdir(folder) if p.lower().endswith(".png")])
+        output_root = str(config.get("output_root", "runs/segmentation_evalonly"))
+        save_artifacts = bool(config.get("save_artifacts", True)) and not bool(config.get("no_write", False))
 
-# ---------- Toy dataset / models ----------
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        run_dir = os.path.join(output_root, ts)
+        overlays_dir = os.path.join(run_dir, "overlays")
+        if save_artifacts:
+            ensure_folder(overlays_dir)
 
-class ToySegmentationDataset:
+        all_gt, all_pred = [], []
+        processed = 0
+
+        # minimal iterator: dataset expected to yield dicts with keys: image, mask, id
+        iterator = dataset.as_dataloader(batch_size=1) if hasattr(dataset, "as_dataloader") else dataset
+        for item in iterator:
+            if is_cancelled(cancel_token):
+                break
+            if isinstance(item, tuple) and len(item) == 3:
+                imgs, gts, metas = item
+                img = imgs[0]; gt = gts[0]; sid = metas[0]
+            else:
+                img = item["image"]; gt = item["mask"]; sid = item.get("id", processed)
+
+            pred_path = os.path.join(pred_dir, f"{sid}.png")
+            if not os.path.exists(pred_path):
+                # skip missing pred; keep shapes aligned by continuing without append
+                continue
+
+            pred = np.array(Image.open(pred_path)).astype(np.uint8)
+            all_gt.append(gt.astype(np.uint8)[None, ...])
+            all_pred.append(pred[None, ...])
+
+            if save_artifacts:
+                ov = make_overlay(img, pred)
+                ov.save(os.path.join(overlays_dir, f"{sid}.jpg"))
+
+            processed += 1
+
+        if len(all_gt) == 0:
+            metrics = {"n_samples": 0, "mean_iou": 0.0, "mean_dice": 0.0}
+            artifacts = {"run_dir": (run_dir if save_artifacts else None), "error": "no matched predictions"}
+            return metrics, artifacts
+
+        gt_arr = np.concatenate(all_gt, axis=0)
+        pred_arr = np.concatenate(all_pred, axis=0)
+
+        try:
+            from agvision.core.metrics import segmentation as seg_metrics  # type: ignore
+            compute_fn = getattr(seg_metrics, "compute_segmentation_metrics", None) or getattr(seg_metrics, "evaluate", None)
+            if compute_fn:
+                metric_res = compute_fn(gt_arr, pred_arr, n_classes=config.get("n_classes"))
+            else:
+                metric_res = compute_per_class_iou_and_dice_batch(gt_arr, pred_arr, n_classes=config.get("n_classes"))
+        except Exception:
+            metric_res = compute_per_class_iou_and_dice_batch(gt_arr, pred_arr, n_classes=config.get("n_classes"))
+
+        metrics = {"n_samples": int(gt_arr.shape[0]), **metric_res}
+        artifacts = {"run_dir": (run_dir if save_artifacts else None), "overlays_dir": (overlays_dir if save_artifacts else None)}
+        return metrics, artifacts
+
+# ========================= small loader facade =========================
+
+def _load_segmenter_from_config(config: Dict[str, Any]):
     """
-    Minimal in-memory segmentation adapter for tests.
-    Yields dicts {'id','image','mask'}.
+    Try to load a segmenter via Model Registry if available; otherwise
+    accept a user-provided wrapper in config['model'] that exposes .predict(batch)->(B,H,W).
     """
-    def __init__(self, n: int, h: int = 16, w: int = 16):
-        self._items = []
-        for i in range(n):
-            # image arbitrary (uint8 HxWx3)
-            img = np.zeros((h, w, 3), dtype=np.uint8)
-            # create a small square mask that moves with i
-            mask = np.zeros((h, w), dtype=np.uint8)
-            x0 = (i * 2) % (w - 4)
-            y0 = (i * 2) % (h - 4)
-            mask[y0 : y0 + 4, x0 : x0 + 4] = 1
-            self._items.append({"id": f"img{i}", "image": img, "mask": mask})
+    # Try model registry if present
+    try:
+        import agvision.core.models as _models  # noqa: F401
+        from agvision.core.models import registry as _reg  # type: ignore
+        loader = getattr(_reg, "load_segmenter", None)
+        if callable(loader):
+            return loader(config)
+    except Exception:
+        pass
 
-    def __iter__(self) -> Iterable[Dict[str, Any]]:
-        for s in self._items:
-            yield s
+    # Fallback: accept provided wrapper with .predict
+    if "model" in config and hasattr(config["model"], "predict"):
+        return config["model"]
 
-    def size(self) -> int:
-        return len(self._items)
+    # As a last resort, allow a factory function in config
+    if callable(config.get("model_factory")):
+        return config["model_factory"](config)
 
-class IdentitySegmenter:
-    """Predict exactly the ground-truth mask if present in input (for tests)."""
-    def predict(self, images):
-        # images here are arrays; for the identity we return zero masks of proper shape
-        preds = []
-        for img in images:
-            h, w = img.shape[0], img.shape[1]
-            # simple rule: return zeros (used in some tests) or a shape-appropriate array
-            preds.append(np.zeros((h, w), dtype=np.uint8))
-        return np.stack(preds, axis=0)
+    raise RuntimeError("Please provide a segmenter model wrapper (config['model']) "
+                       "or implement models.registry.load_segmenter(config).")
 
-class ModelFromGT:
-    """Test model that returns a pre-specified list of masks in sequence across predict calls."""
-    def __init__(self, masks_list):
-        # store masks as uint8 arrays
-        self._masks = [m.astype(np.uint8) for m in masks_list]
-        self._pos = 0
+def _build_seg_producer(config: Dict[str, Any]) -> _SegPredictionsProducer:
+    if config.get("pred_masks_dir"):
+        return _SegFromDirProducer()
+    model = _load_segmenter_from_config(config)
+    return _SegFromModelProducer(model)
 
-    def predict(self, images):
-        # Return masks in order, advancing internal index so batches align with dataset order.
-        out = []
-        B = len(images)
-        for i in range(B):
-            out.append(self._masks[self._pos % len(self._masks)])
-            self._pos += 1
-        return np.stack(out, axis=0)
+# ========================= public runner =========================
 
-# ---------- Tests ----------
-
-def test_simulate_run_artifacts_and_metrics(tmp_path: Path):
+class SegmenterRunner:
     """
-    If model predicts exactly the GT masks, IoU and Dice should be 1.0 for all classes.
-    Also ensure artifacts (predicted masks + overlays) are created.
+    Segmentation runner (no ifs inside):
+    - Inline producers handle 'eval-only' (pred_masks_dir) or model inference.
+    - Model loading prefers Model Registry if it exposes load_segmenter(config),
+      otherwise uses config['model'] wrapper that implements .predict(batch)->(B,H,W).
     """
-    ds = ToySegmentationDataset(n=3, h=16, w=16)
-    # Create a model that reproduces GT: build masks from dataset
-    gt_masks = [item["mask"] for item in ds]
-    model = ModelFromGT(gt_masks)
+    def __init__(self):
+        pass
 
-    runner = SegmenterRunner()
-    cfg = {"model": model, "device": "cpu", "batch_size": 2, "output_root": str(tmp_path / "runs")}
-    class Cancel:
-        def is_set(self): return False
-
-    res = runner.run(ds, cfg, Cancel())
-    result = norm_result(res)
-
-    metrics = result["metrics"]
-    artifacts = result["artifacts"]
-
-    assert metrics["n_samples"] == ds.size()
-    # mean metrics should be perfect
-    assert math.isclose(metrics["mean_iou"], 1.0, rel_tol=1e-6)
-    assert math.isclose(metrics["mean_dice"], 1.0, rel_tol=1e-6)
-    # artifact dirs exist and contain same number of pngs as samples
-    pred_dir = artifacts["predicted_masks_dir"]
-    ov_dir = artifacts["overlays_dir"]
-    assert os.path.isdir(pred_dir)
-    assert os.path.isdir(ov_dir)
-    assert count_pngs(pred_dir) == ds.size()
-    # overlays saved as jpg (runner uses .jpg); check overlay files exist
-    assert len([f for f in os.listdir(ov_dir) if f.lower().endswith(".jpg")]) == ds.size()
-
-def test_eval_known_values_single_image(tmp_path: Path):
-    """
-    Test known IoU/Dice values for a single small image (2x2) with two classes (0,1).
-    Uses one sample where we can compute IoU/Dice manually and compare.
-    """
-    # Ground truth and prediction as in the analysis:
-    # GT = [[0,1],
-    #       [1,0]]
-    # P  = [[0,1],
-    #       [0,0]]
-    gt = np.array([[0,1],[1,0]], dtype=np.uint8)
-    pred = np.array([[0,1],[0,0]], dtype=np.uint8)
-
-    # create dataset with single item; image dummy 2x2x3
-    img = np.zeros((2,2,3), dtype=np.uint8)
-    ds = [{"id": "one", "image": img, "mask": gt}]
-
-    model = ModelFromGT([pred])  # will return pred for the single item
-
-    runner = SegmenterRunner()
-    cfg = {"model": model, "device": "cpu", "batch_size": 1, "output_root": str(tmp_path / "runs")}
-    class Cancel:
-        def is_set(self): return False
-
-    res = runner.run(ds, cfg, Cancel())
-    result = norm_result(res)
-    metrics = result["metrics"]
-
-    # expected per-class calculations (from reasoning):
-    # class0: IoU = 2/3, Dice = 0.8
-    # class1: IoU = 1/2, Dice = 2/3
-    expected_mean_iou = (2.0/3.0 + 0.5) / 2.0
-    expected_mean_dice = (0.8 + (2.0/3.0)) / 2.0
-
-    assert math.isclose(metrics["mean_iou"], expected_mean_iou, rel_tol=1e-6, abs_tol=1e-8)
-    assert math.isclose(metrics["mean_dice"], expected_mean_dice, rel_tol=1e-6, abs_tol=1e-8)
-
-def test_cancel_midway_skips_partial_batch(tmp_path: Path):
-    """
-    Cancelling mid-run should stop before flushing a non-full batch.
-    So saved predicted masks should be >0, < dataset size and a multiple of batch_size.
-    """
-    n = 7
-    bs = 3
-    ds = ToySegmentationDataset(n=n, h=8, w=8)
-    # Use a trivial model returning zeros masks (predictable)
-    model = IdentitySegmenter()
-    runner = SegmenterRunner()
-    cfg = {"model": model, "device": "cpu", "batch_size": bs, "output_root": str(tmp_path / "runs")}
-
-    class Cancel:
-        def __init__(self, allowed_checks: int):
-            self.calls = 0
-            self.allowed = allowed_checks
-        def is_set(self):
-            self.calls += 1
-            return self.calls > self.allowed
-
-    # allowed_checks tuned so that cancellation happens mid-run (after some batches)
-    # with bs=3 and n=7 there are 3 loop iterations (3,3,1) — use 2 so cancel occurs before the partial batch
-    res = runner.run(ds, cfg, Cancel(allowed_checks=2))
-    result = norm_result(res)
-    artifacts = result["artifacts"]
-    pred_dir = artifacts["predicted_masks_dir"]
-    # count saved masks
-    saved = count_pngs(pred_dir)
-    assert saved > 0
-    assert saved < n
-    assert saved % bs == 0
+    def run(self, dataset, config: Dict[str, Any], cancel_token=None):
+        producer = _build_seg_producer(config)
+        metrics, artifacts = producer.produce(dataset, config, cancel_token)
+        # Normalize to RunnerResult dict
+        return ensure_runner_result({"metrics": metrics, "artifacts": artifacts})
