@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Dict, List
-
+import json
 from agvision.core.runners.base import BaseRunner
 from agvision.core.config.schema import AppConfig, ModelFormat
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
