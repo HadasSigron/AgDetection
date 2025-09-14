@@ -1,7 +1,5 @@
 """TorchScript classifier wrapper (placeholder)."""
 
-
-
 from __future__ import annotations
 from typing import List, Tuple, Optional
 from pathlib import Path

@@ -12,6 +12,7 @@ REGISTRY: Dict[str, Type[Runner]] = {
 }
 
 def get_runner(task: str) -> Runner:
-    if task not in REGISTRY:
+    key = (task or "").strip().lower()
+    if key not in REGISTRY:
         raise KeyError(f"Unknown task: {task}")
-    return REGISTRY[task]()
+    return REGISTRY[key]()

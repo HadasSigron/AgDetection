@@ -4,25 +4,25 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-
 # Import works whether tests run from repo root or from inside agvision/
 try:
-    from core.runners.detector_runner import DetectorRunner
-    from core.datasets.coco_detection import COCODetectionAdapter
-except ModuleNotFoundError:
     from agvision.core.runners.detector_runner import DetectorRunner
     from agvision.core.datasets.coco_detection import COCODetectionAdapter
+except ModuleNotFoundError:
+    from core.runners.detector_runner import DetectorRunner
+    from core.datasets.coco_detection import COCODetectionAdapter
 
 
+def norm_result(res):
+    if isinstance(res, tuple) and len(res) == 2:
+        m, a = res
+        return {"metrics": m, "artifacts": a}
+    if isinstance(res, dict) and "metrics" in res and "artifacts" in res:
+        return res
+    raise AssertionError("Unexpected runner result; expected tuple or dict with 'metrics'/'artifacts'.")
 
 
 def _make_mini_coco(root: Path) -> tuple[str, str]:
-    """
-    Create a tiny COCO dataset structure under `root`:
-    - images/ (with valid JPEG files)
-    - annotations.json (images/categories/annotations)
-    Returns: (images_dir, annotations_json) as strings.
-    """
     images_dir = root / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
     ann_json = root / "annotations.json"
@@ -46,7 +46,6 @@ def _make_mini_coco(root: Path) -> tuple[str, str]:
     }
     ann_json.write_text(json.dumps(ann), encoding="utf-8")
 
-    # create small valid JPEGs (solid color)
     def _write_jpeg(p: Path, size=(640, 480), color=(0, 0, 0)):
         img = Image.new("RGB", size, color)
         img.save(p, format="JPEG", quality=85)
@@ -67,11 +66,6 @@ class _CancelImmediately:
 
 
 def test_simulate_smoke(tmp_path: Path):
-    """
-    End-to-end simulate mode:
-    - run DetectorRunner with SimulatedDetector
-    - expect predictions.json + COCO metrics
-    """
     images_dir, ann_json = _make_mini_coco(tmp_path / "mini_coco")
     ds = COCODetectionAdapter(images_dir, ann_json)
 
@@ -83,7 +77,11 @@ def test_simulate_smoke(tmp_path: Path):
         "out_dir": None,  # let runner create runs/... structure
     }
 
-    metrics, artifacts = DetectorRunner().run(ds, cfg, _CancelNever())
+    res = DetectorRunner().run(ds, cfg, _CancelNever())
+    result = norm_result(res)
+    artifacts = result["artifacts"]
+    metrics = result["metrics"]
+
     assert "predictions_json" in artifacts
     assert Path(artifacts["predictions_json"]).exists()
     for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
@@ -91,11 +89,6 @@ def test_simulate_smoke(tmp_path: Path):
 
 
 def test_eval_only(tmp_path: Path):
-    """
-    Eval-only mode:
-    - provide ready-made predictions.json in COCO format
-    - runner skips inference, computes COCO metrics only
-    """
     images_dir, ann_json = _make_mini_coco(tmp_path / "mini_coco")
     ds = COCODetectionAdapter(images_dir, ann_json)
 
@@ -113,23 +106,33 @@ def test_eval_only(tmp_path: Path):
         "out_dir": str(tmp_path / "run_out"),
     }
 
-    metrics, artifacts = DetectorRunner().run(ds, cfg, _CancelNever())
-    assert artifacts["predictions_json"] == str(preds_path)
+    res = DetectorRunner().run(ds, cfg, _CancelNever())
+    result = norm_result(res)
+    artifacts = result["artifacts"]
+    metrics = result["metrics"]
+
+    out_p = Path(artifacts["predictions_json"])
+    assert out_p.exists()
+    # ואפשר גם לוודא שהתוכן באמת זהה
+    
+    orig = json.loads(Path(preds_path).read_text(encoding="utf-8"))
+    copy = json.loads(out_p.read_text(encoding="utf-8"))
+    assert copy == orig
+
     for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
         assert k in metrics
 
 
 def test_cancel_early(tmp_path: Path):
-    """
-    Cancel behavior:
-    - cancel_token.is_set() returns True immediately
-    - runner should handle gracefully and still output artifacts/metrics
-    """
     images_dir, ann_json = _make_mini_coco(tmp_path / "mini_coco")
     ds = COCODetectionAdapter(images_dir, ann_json)
     cfg = {"domain": "P3", "benchmark_id": "bench01", "simulate": True, "batch_size": 1}
 
-    metrics, artifacts = DetectorRunner().run(ds, cfg, _CancelImmediately())
+    res = DetectorRunner().run(ds, cfg, _CancelImmediately())
+    result = norm_result(res)
+    artifacts = result["artifacts"]
+    metrics = result["metrics"]
+
     assert "predictions_json" in artifacts
     for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
         assert k in metrics
@@ -138,10 +141,6 @@ def test_cancel_early(tmp_path: Path):
 @pytest.mark.skipif("YOLO_WEIGHTS" not in __import__("os").environ,
                     reason="Set YOLO_WEIGHTS env var to run this test")
 def test_yolo_optional(tmp_path: Path):
-    """
-    Optional YOLO test:
-    - runs only if YOLO_WEIGHTS env var is provided (path to .pt)
-    """
     import os
     weights = os.environ["YOLO_WEIGHTS"]
 
@@ -151,7 +150,7 @@ def test_yolo_optional(tmp_path: Path):
     cfg = {
         "domain": "P3",
         "benchmark_id": "bench01",
-        "model_path": weights,     # e.g., C:\weights\yolov8n.pt
+        "model_path": weights,     # e.g., /weights/yolov8n.pt
         "conf_threshold": 0.25,
         "iou_threshold": 0.45,
         "imgsz": 640,
@@ -159,7 +158,11 @@ def test_yolo_optional(tmp_path: Path):
         "out_dir": None,
     }
 
-    metrics, artifacts = DetectorRunner().run(ds, cfg, _CancelNever())
+    res = DetectorRunner().run(ds, cfg, _CancelNever())
+    result = norm_result(res)
+    artifacts = result["artifacts"]
+    metrics = result["metrics"]
+
     assert Path(artifacts["predictions_json"]).exists()
     for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
         assert k in metrics
