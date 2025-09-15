@@ -19,6 +19,12 @@ from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 # Optional:
 # from ui.components.resources_panel import ResourcesPanel
 
+from PyQt6.QtCore import QThreadPool
+import threading
+import os
+import cv2
+from agvision.ui.workers.preproc_worker import PreprocWorker   # וורקר ה-preproc שלך
+from agvision.core.preprocessors.registry import get_algorithm   # לקבל את האלגוריתם
 
 class RunnerScreen(QWidget):
     """
@@ -43,6 +49,8 @@ class RunnerScreen(QWidget):
         self.worker: Optional[EvalWorker] = None
         self.signals: Optional[WorkerSignals] = None
         self._build()
+        self._preproc_cancel_event: Optional[threading.Event] = None
+        self._preproc_worker = None
 
     def _build(self) -> None:
         layout = QVBoxLayout(self)
@@ -171,30 +179,15 @@ class RunnerScreen(QWidget):
             return False
         return True
 
-    def _on_run(self) -> None:
-        if not self._require_ready():
-            return
-        if self.worker is not None:
-            QMessageBox.information(self, "Run in progress", "A run is already active.")
-            return
-
-        # Reset outputs
-        self.progress_panel.reset()
-
-        # Build dataset/config placeholders
-        dataset = {"benchmark_id": self.state.benchmark_id, "domain": self.state.domain}
-        config = {
-            "taskType": self.state.taskType,
-            "device": self.state.device,
-            "batch_size": self.state.batch_size,
-            "metric_preset": self.state.metric_preset,
-            # Image-processing hook (stub). None means "no processing".
-            "image_processing": {
-                "algorithm": self.state.image_processing_algorithm,
-                "params": dict(self.state.image_processing_params or {}),
-            },
-        }
-
+    def _start_eval_worker(self, dataset: Dict[str, Any], config: Dict[str, Any]):
+        """
+        Start the EvalWorker with a standard pattern:
+          - create CancelToken for eval,
+          - instantiate EvalWorker,
+          - connect signals,
+          - start the worker and flip UI-run state.
+        """
+        # create cancel token for eval
         self.cancel = CancelToken()
         self.worker = EvalWorker(dataset, config, self.cancel)
         self.signals = self.worker.signals
@@ -203,17 +196,196 @@ class RunnerScreen(QWidget):
         self.signals.finished.connect(self._on_finished)
         self.worker.start()
         self.run_controls.set_running(True)
+        # optional status message
+        try:
+            self.statusBar().showMessage("Running evaluation...")
+        except Exception:
+            # RunnerScreen may not have a statusBar method — ignore if absent
+            pass
 
-        # Keep the table aligned with the currently selected benchmark
-        self.metrics_table.set_current_benchmark(self.state.benchmark_id)
-        self.metrics_table.set_filter_mode(
-            "current" if self.chk_show_current_only.isChecked() else "all"
-        )
+    def _on_run(self) -> None:
+        if not self._require_ready():
+            return
+        if self.worker is not None or getattr(self, "_preproc_worker", None) is not None:
+            QMessageBox.information(self, "Run in progress", "A run is already active.")
+            return
+
+        # Reset outputs
+        self.progress_panel.reset()
+
+        # Build dataset/config placeholders (same כפי שהיה)
+        base_dataset = {"benchmark_id": self.state.benchmark_id, "domain": self.state.domain}
+        config = {
+            "taskType": self.state.taskType,
+            "device": self.state.device,
+            "batch_size": self.state.batch_size,
+            "metric_preset": self.state.metric_preset,
+            # Image-processing hook (may be None)
+            "image_processing": {
+                "algorithm": self.state.image_processing_algorithm,
+                "params": dict(self.state.image_processing_params or {}),
+                # "outputs" will be filled after preproc finishes (if any)
+            },
+        }
+
+        # If there is an image-processing algorithm selected, run preproc first
+        if self.state.image_processing_algorithm:
+            # prepare dataset to hand to preproc: here we pass the benchmark id + domain,
+            # but more commonly you'd pass actual images. Adjust _build_preproc_batch as needed.
+            preproc_batch = self._build_preproc_batch_for_algorithm()
+            if not preproc_batch:
+                QMessageBox.warning(self, "No data", "No images available for preprocessing.")
+                return
+
+            # disable run controls while preprocessing
+            self.run_controls.set_running(True)
+            try:
+                self.statusBar().showMessage("Running image preprocessing...")
+            except Exception:
+                pass
+
+            # create cancel event for preproc
+            self._preproc_cancel_event = threading.Event()
+
+            # resolve alg instance from registry (if stored as name)
+            try:
+                alg = get_algorithm(self.state.image_processing_algorithm)
+            except Exception:
+                # if state stored an instance already, allow it
+                alg = self.state.image_processing_algorithm
+
+            # create and start PreprocWorker
+            self._preproc_worker = PreprocWorker(
+                alg=alg,
+                batch=preproc_batch,
+                config=config["image_processing"].get("params", {}),
+                cancel_token=self._preproc_cancel_event,
+                throttle_ms=50
+            )
+            # connect signals
+            self._preproc_worker.signals.progress.connect(self.progress_panel.on_progress)
+            self._preproc_worker.signals.finished.connect(self._on_preproc_finished)
+            self._preproc_worker.signals.error.connect(self._on_preproc_error)
+
+            # start in thread pool
+            QThreadPool.globalInstance().start(self._preproc_worker)
+            return
+
+        # Otherwise — no preproc requested; start eval directly
+        self._start_eval_worker(base_dataset, config)
+
+    def _build_preproc_batch_for_algorithm(self):
+        """
+        Build the batch that the preproc algorithm expects.
+        Currently: read selected images (paths) and return list of dicts with id,image,meta.
+        You may change this to match your dataset source.
+        """
+        paths = getattr(self, "get_selected_image_paths", lambda: [])()
+        if not paths:
+            QMessageBox.warning(self, "No images", "No selected image paths available for preprocessing.")
+            return []
+        batch = []
+        for i, p in enumerate(paths):
+            img = cv2.imread(p)
+            if img is None:
+                continue
+            batch.append({"id": os.path.basename(p), "image": img, "meta": {"src": p}})
+        return batch
+
+    def _on_preproc_progress(self, processed, total):
+        # forward to panel (or custom handling)
+        try:
+            self.progress_panel.on_progress(processed, total)
+        except Exception:
+            pass
+
+    def _on_preproc_error(self, tb_or_msg):
+        # preproc failed — re-enable UI and report
+        QMessageBox.critical(self, "Preprocessing error", str(tb_or_msg))
+        self.run_controls.set_running(False)
+        self._cleanup_preproc()
+
+    def _on_preproc_finished(self, preproc_result: Dict[str, Any]):
+        """
+        Called when preproc finishes. Extract output paths (or save images) and then
+        start EvalWorker with updated config.
+        """
+        # simple extraction of output paths from items
+        items = preproc_result.get("items", []) or []
+        output_paths = []
+        for it in items:
+            if it.get("output_path"):
+                output_paths.append(it["output_path"])
+                continue
+            img = it.get("output_image")
+            if img is not None:
+                # save to temp dir
+                import tempfile, uuid
+                out_dir = os.path.join(tempfile.gettempdir(), f"preproc_run_{uuid.uuid4().hex}")
+                os.makedirs(out_dir, exist_ok=True)
+                safe_id = "".join(c for c in it["id"] if c.isalnum() or c in ("_", "-"))[:64]
+                out_path = os.path.join(out_dir, f"{safe_id}.png")
+                cv2.imwrite(out_path, img)
+                output_paths.append(out_path)
+
+        # attach outputs to config and continue to eval
+        base_dataset = {"benchmark_id": self.state.benchmark_id, "domain": self.state.domain}
+        config = {
+            "taskType": self.state.taskType,
+            "device": self.state.device,
+            "batch_size": self.state.batch_size,
+            "metric_preset": self.state.metric_preset,
+            "image_processing": {
+                "algorithm": self.state.image_processing_algorithm,
+                "params": dict(self.state.image_processing_params or {}),
+                "outputs": output_paths,
+            },
+        }
+
+        # cleanup preproc state
+        self._cleanup_preproc()
+
+        # start eval worker now that preproc outputs exist
+        self._start_eval_worker(base_dataset, config)
+
+    def _cleanup_preproc(self):
+        # disconnect signals if worker exists
+        try:
+            if getattr(self, "_preproc_worker", None):
+                sigs = getattr(self._preproc_worker, "signals", None)
+                if sigs:
+                    try:
+                        sigs.progress.disconnect(self.progress_panel.on_progress)
+                    except Exception:
+                        pass
+                    try:
+                        sigs.finished.disconnect(self._on_preproc_finished)
+                    except Exception:
+                        pass
+                    try:
+                        sigs.error.disconnect(self._on_preproc_error)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+        # reset/cancel event and worker references
+        self._preproc_cancel_event = None
+        self._preproc_worker = None
 
     def _on_stop(self) -> None:
+        # stop preproc if running
+        if getattr(self, "_preproc_cancel_event", None):
+            try:
+                self._preproc_cancel_event.set()
+                self.progress_panel.on_log("\u23F9 Preprocessing stop requested…")
+            except Exception:
+                pass
+
+        # stop eval if running
         if self.worker is not None:
             self.cancel.set()
-            self.progress_panel.on_log("\u23F9 Stop requested…")
+            self.progress_panel.on_log("\u23F9 Evaluation stop requested…")
 
     def _on_finished(self, result: Dict[str, Any]) -> None:
         self.run_controls.set_running(False)
