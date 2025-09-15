@@ -6,6 +6,121 @@ from typing import Dict, List, Sequence, Tuple, Optional
 
 import numpy as np
 
+# Add to: agvision/core/metrics/classification.py
+from typing import Dict, Iterable, List, Optional
+import numpy as np
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    balanced_accuracy_score, matthews_corrcoef, roc_auc_score,
+)
+
+def _topk_accuracy_from_probs(y_true: List[int], probs: List[List[float]], k: int) -> float:
+    """
+    Compute top-k accuracy given per-class probabilities/scores.
+    Assumes probs shape = [N, C] and class ids in [0..C-1].
+    """
+    arr = np.asarray(probs, dtype=float)              # (N, C)
+    true = np.asarray(y_true, dtype=int)              # (N,)
+    if arr.ndim != 2 or arr.shape[0] != true.shape[0]:
+        raise ValueError("probs shape must be [N, C] aligned with y_true length.")
+    if k < 1 or k > arr.shape[1]:
+        raise ValueError(f"Invalid top-k={k} for C={arr.shape[1]}.")
+    # argpartition is O(N*C) and faster than full argsort; returns unordered top-k indices
+    topk = np.argpartition(arr, kth=-k, axis=1)[:, -k:]  # (N, k) class indices
+    correct = np.any(topk == true[:, None], axis=1)      # (N,)
+    return float(np.mean(correct))
+
+
+def compute_metrics_from_config(
+    y_true: List[int],
+    y_pred: List[int],
+    *,
+    probs: Optional[List[List[float]]] = None,
+    requested: Iterable[str],
+    average: str = "macro",
+    strict: bool = True,
+) -> Dict[str, float]:
+    """
+    Compute exactly the metrics requested by config.
+
+    Supported names (case-insensitive):
+      - "accuracy", "precision", "recall", "f1"
+      - "balanced_accuracy", "mcc"
+      - "top1", "top2", ..., "topK"      (requires probs)
+      - "auroc_ovr", "auroc_ovo"         (requires probs; multi-class)
+
+    Behavior:
+      * If 'strict' is True, unknown names or missing prerequisites (e.g., no 'probs'
+        for 'top5') raise KeyError/ValueError.
+      * If 'strict' is False, such metrics are silently skipped.
+
+    Notes:
+      * 'average' parameter applies to precision/recall/f1 and AUROC averaging.
+    """
+    # Base set (label-only)
+    available: Dict[str, float] = {
+        "accuracy":           float(accuracy_score(y_true, y_pred)),
+        "precision":          float(precision_score(y_true, y_pred, average=average, zero_division=0)),
+        "recall":             float(recall_score(y_true, y_pred, average=average, zero_division=0)),
+        "f1":                 float(f1_score(y_true, y_pred, average=average, zero_division=0)),
+        "balanced_accuracy":  float(balanced_accuracy_score(y_true, y_pred)),
+        "mcc":                float(matthews_corrcoef(y_true, y_pred)),
+    }
+
+    req_lower = [str(m).lower() for m in requested]
+
+    # Top-K (requires probs)
+    if any(name.startswith("top") and name[3:].isdigit() for name in req_lower):
+        if probs is None:
+            if strict:
+                raise KeyError("Requested top-k metrics but 'probs' are not available from the model.")
+        else:
+            # compute only the requested K values
+            ks = sorted({int(name[3:]) for name in req_lower if name.startswith("top") and name[3:].isdigit()})
+            for k in ks:
+                available[f"top{k}"] = _topk_accuracy_from_probs(y_true, probs, k)
+
+    # AUROC (requires probs)
+    if ("auroc_ovr" in req_lower or "auroc_ovo" in req_lower) and probs is not None:
+        y_true_arr = np.asarray(y_true, dtype=int)
+        scores = np.asarray(probs, dtype=float)  # (N, C)
+        # Binarize using all classes in scores: assumes labels are in [0..C-1]
+        C = scores.shape[1]
+        if C < 2:
+            if strict:
+                raise ValueError("AUROC requires at least 2 classes.")
+        else:
+            # one-vs-rest / one-vs-one multi-class AUROC
+            from sklearn.preprocessing import label_binarize
+            y_bin = label_binarize(y_true_arr, classes=np.arange(C))
+            if "auroc_ovr" in req_lower:
+                available["auroc_ovr"] = float(roc_auc_score(y_bin, scores, average=average, multi_class="ovr"))
+            if "auroc_ovo" in req_lower:
+                available["auroc_ovo"] = float(roc_auc_score(y_bin, scores, average=average, multi_class="ovo"))
+    elif ("auroc_ovr" in req_lower or "auroc_ovo" in req_lower) and probs is None and strict:
+        raise KeyError("Requested AUROC metrics but 'probs' are not available from the model.")
+
+    # Filter strictly to requested
+    result: Dict[str, float] = {}
+    unknown: List[str] = []
+    for name in req_lower:
+        if name in available:
+            result[name] = available[name]
+        elif name.startswith("top") and name[3:].isdigit():
+            # Computed above if probs existed; if missing here, it's an error in strict mode
+            if strict:
+                raise KeyError(f"Requested metric '{name}' could not be computed.")
+        else:
+            unknown.append(name)
+
+    if unknown and strict:
+        raise KeyError(f"Unknown metric names requested: {unknown}. "
+                       f"Supported: {sorted(list(set(list(available.keys()) + ['topK', 'auroc_ovr', 'auroc_ovo'])))}")
+
+    return result
+
+
+
 
 def _per_class_counts(y_true: np.ndarray, y_pred: np.ndarray, classes: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
