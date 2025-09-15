@@ -34,5 +34,4 @@ class BaseRunner(Protocol):
             RunnerResult: {"metrics": Dict[str, float], "artifacts": Dict[str, str]}
         """
         ...
-# Backwards-friendly alias (some code may import Runner instead of BaseRunner)
-Runner = BaseRunner
+

@@ -1,9 +1,58 @@
 from __future__ import annotations
-from typing import Dict, List
 import json
 import os
 
 from pycocotools.cocoeval import COCOeval
+# agvision/core/metrics/detection.py
+from typing import Dict, Iterable, List
+
+# assume evaluate_coco(...) already exists in this module
+
+def compute_metrics_from_config(
+    dataset: any,
+    preds_json_path: str,
+    img_ids: List[int],
+    *,
+    requested: Iterable[str],
+    strict: bool = True,
+) -> Dict[str, float]:
+    """
+    Compute detection metrics strictly as requested by config.
+
+    Implementation:
+      - Uses COCO evaluation via evaluate_coco(dataset.coco_gt(), preds_json_path, img_ids)
+      - Filters the resulting metrics dict to the requested names (case-insensitive).
+      - If 'strict' is True and a requested name is not available, raises KeyError.
+
+    Notes:
+      - This function is backend-agnostic from the runner perspective. If you later add
+        other backends (e.g., VOC), you can dispatch here instead of in the runner,
+        keeping the "metrics computation lives in metrics package" principle.
+    """
+    metrics_full: Dict[str, float] = evaluate_coco(dataset.coco_gt(), preds_json_path, img_ids)
+
+    # Build case-insensitive name map
+    key_map = {k.lower(): k for k in metrics_full.keys()}
+    req = [str(n).lower() for n in requested]
+
+    result: Dict[str, float] = {}
+    unknown: List[str] = []
+    for nm in req:
+        if nm in key_map:
+            orig = key_map[nm]
+            result[orig] = metrics_full[orig]
+        else:
+            unknown.append(nm)
+
+    if unknown and strict:
+        raise KeyError(
+            f"Unknown detection metric names requested: {unknown}. "
+            f"Available: {list(metrics_full.keys())}"
+        )
+
+    # In strict mode, return {} if nothing matched; otherwise (non-strict) fall back to full set
+    return result if result else ({} if strict else metrics_full)
+
 
 
 def _zero_metrics() -> Dict[str, float]:
