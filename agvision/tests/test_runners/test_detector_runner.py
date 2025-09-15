@@ -6,8 +6,8 @@ from PIL import Image
 
 # Import works whether tests run from repo root or from inside agvision/
 try:
-    from agvision.core.runners.detector_runner import DetectorRunner
-    from agvision.core.datasets.coco_detection import COCODetectionAdapter
+    from core.runners.detector_runner import DetectorRunner
+    from core.datasets.coco_detection import COCODetectionAdapter
 except ModuleNotFoundError:
     from core.runners.detector_runner import DetectorRunner
     from core.datasets.coco_detection import COCODetectionAdapter

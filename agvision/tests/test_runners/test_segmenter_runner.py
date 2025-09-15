@@ -9,7 +9,7 @@ from typing import Dict, Any, Optional, List, Tuple
 import numpy as np
 from PIL import Image
 
-from agvision.core.types.runner_result import ensure_runner_result  # convert & validate
+from core.types.runner_result import ensure_runner_result  # convert & validate
 
 logger = logging.getLogger(__name__)
 
