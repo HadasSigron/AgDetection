@@ -1,11 +1,4 @@
 # """PyQt application entry-point (placeholder)."""
-# def main():
-#     print("UI app placeholder. Wire PyQt, QThreadPool, and screens here.")
-
-# if __name__ == "__main__":
-#     main()
-
-
 from __future__ import annotations
 import sys
 from pathlib import Path

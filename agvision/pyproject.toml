@@ -1,19 +1,15 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agvision"
 version = "0.1.0"
-description = "Unified AgDetection application with modular runners, dataset adapters, and shared UI."
-authors = [{name="AgDetection Team"}]
+requires-python = ">=3.10"
+description = "AgVision core + UI"
 readme = "README.md"
-requires-python = ">=3.9"
-dependencies = ["numpy","pillow","scikit-learn","matplotlib","tqdm"]
 
-[project.optional-dependencies]
-onnx = ["onnxruntime>=1.17.0"]
-torch = ["torch>=2.1.0","torchvision>=0.16.0","timm>=1.0.0"]
-ui = ["PyQt6>=6.6.0"]
-server = ["fastapi>=0.111.0","uvicorn>=0.30.0","pydantic>=2.6.0"]
-dev = ["pytest>=8.0.0","pytest-cov>=4.1.0","black>=24.3.0","ruff>=0.4.0"]
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agvision*"]
+exclude = ["agvision/tests*", "agvision/runs*", "agvision/data*", "agvision/configs*", "agvision/server*"]

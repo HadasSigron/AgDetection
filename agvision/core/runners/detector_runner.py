@@ -4,15 +4,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
-from agvision.core.runners.base import BaseRunner
-from agvision.core.config.schema import AppConfig, ModelFormat
-from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.eval.reporter import make_run_dir, save_predictions, save_summary
-from agvision.core.metrics.detection import compute_metrics_from_config  # <-- like classifier runner
+from core.runners.base import BaseRunner
+from core.config.schema import AppConfig, ModelFormat
+from core.types.runner_result import RunnerResult, ensure_runner_result
+from core.eval.reporter import make_run_dir, save_predictions, save_summary
+from core.metrics.detection import compute_metrics_from_config  # <-- like classifier runner
 
 # optional registry loader
 try:
-    from agvision.core.models.registry import load_detector as _registry_load_detector  # noqa: F401
+    from core.models.registry import load_detector as _registry_load_detector  # noqa: F401
 except Exception:
     _registry_load_detector = None  # type: ignore[misc]
 

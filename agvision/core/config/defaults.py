@@ -1,5 +1,6 @@
 """Default configuration values (placeholder)."""
 
+from __future__ import annotations
 
 # core/config/defaults.py
 """
@@ -11,7 +12,6 @@ This module centralizes:
 - A small factory to create an AppConfig skeleton for the UI
 """
 
-from __future__ import annotations
 
 from typing import Dict, List
 from pathlib import Path
