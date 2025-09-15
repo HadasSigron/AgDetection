@@ -10,7 +10,6 @@ from typing import Any, Dict, Iterable, List, Optional
 from agvision.core.runners.base import BaseRunner
 from agvision.core.config.schema import AppConfig, ModelFormat
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.metrics.classification import compute_prf1_accuracy
 from agvision.core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
 from agvision.core.metrics.classification import compute_metrics_from_config
 
