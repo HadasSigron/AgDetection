@@ -1,4 +1,3 @@
-#  agvision/core/runners/segmenter_runner.py
 from __future__ import annotations
 
 import json
@@ -12,10 +11,10 @@ from PIL import Image
 
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
-from core.models.registry import load_segmenter 
+from core.models.registry import load_segmenter
 from core.types.runner_result import RunnerResult, ensure_runner_result
 from core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
-from core.metrics.segmentation import compute_metrics_from_config  # same API style as classifier
+from core.metrics.segmentation import compute_metrics_from_config
 
 
 # ------------------------------- helpers --------------------------------------
@@ -50,6 +49,7 @@ def _out_dir(cfg: AppConfig) -> Path:
     Resolve the output directory:
       1) Respect cfg.eval.params['out_dir'] if provided.
       2) Otherwise use the reporter convention under cfg.paths.runs_root.
+    Also avoids double 'runs/' and ensures the directory exists.
     """
     params = getattr(cfg.eval, "params", {}) if hasattr(cfg, "eval") else {}
     user_out = params.get("out_dir")
@@ -59,7 +59,12 @@ def _out_dir(cfg: AppConfig) -> Path:
         return p
 
     rel = Path(make_run_dir("Segmentation", cfg.domain.value, cfg.benchmark_name))
-    return rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
+    # Guard against "runs/runs/*"
+    if not rel.is_absolute() and rel.parts and rel.parts[0].lower() == "runs":
+        rel = Path(*rel.parts[1:])
+    out = rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
+    out.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def _dynamic_import(script_path: Path) -> Any:
@@ -122,18 +127,28 @@ def _load_segmenter(cfg: AppConfig) -> Any:
     fmt = cfg.model.format
 
     if fmt == ModelFormat.script:
-        return _build_segmenter_from_script(cfg)  # your existing script path logic
+        return _build_segmenter_from_script(cfg)
 
-    # Registry path (e.g., .onnx)
-    weights = (cfg.model.weights or cfg.model.path).as_posix() if getattr(cfg.model, "weights", None) else str(cfg.model.path)
+    # Registry-backed loaders (e.g., '.onnx' -> core.models.onnx_segmenter)
+    weights = (getattr(cfg.model, "weights", None) or cfg.model.path)
+    weights = Path(str(weights)).as_posix()
+
     device = (cfg.eval.device or "cpu").lower()
     imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
+
+    # Thresholds: model.* overrides eval.params.*
+    params = dict(getattr(cfg.eval, "params", {}) or {})
+    conf_thr = float(getattr(cfg.model, "conf_threshold", params.get("conf_threshold", 0.25)) or 0.25)
+    iou_thr  = float(getattr(cfg.model, "iou_threshold",  params.get("iou_threshold",  0.50)) or 0.50)
+    mask_thr = float(getattr(cfg.model, "mask_threshold", params.get("mask_threshold", 0.50)) or 0.50)
 
     return load_segmenter({
         "model_path": weights,
         "device": device,
         "imgsz": imgsz,
-        # add extra keys if your loader needs them (conf/iou thresholds, etc.)
+        "conf_threshold": conf_thr,
+        "iou_threshold": iou_thr,
+        "mask_threshold": mask_thr,
     })
 
 
@@ -150,11 +165,7 @@ def _to_uint8_mask(arr: np.ndarray) -> np.ndarray:
 def _save_mask(mask: Union[str, Path, np.ndarray, Image.Image], dst_dir: Path, stem: str) -> Path:
     """
     Persist (or reference) a predicted mask on disk and return its path.
-
-    Accepts:
-      - str/Path: treated as existing mask path (returned as-is)
-      - np.ndarray 2D/(H,W,1): saved as PNG
-      - PIL.Image.Image: saved as PNG
+    Accepts str/Path (already on disk), np.ndarray (H,W)/(H,W,1), or PIL.Image.
     """
     if isinstance(mask, (str, Path)):
         return Path(mask)
@@ -184,12 +195,12 @@ class SegmenterRunner(BaseRunner):
     AppConfig-native segmentation runner.
 
     Metrics policy:
-      - The runner computes EXACTLY the metrics listed in cfg.eval.metrics via compute_metrics_from_config.
-      - If cfg.eval.metrics is empty/missing -> ValueError (defaults must live in your defaults.py).
+      - Computes exactly the metrics listed in cfg.eval.metrics via compute_metrics_from_config.
+      - If cfg.eval.metrics is empty/missing -> ValueError (defaults live in defaults.py).
 
     Plugin flexibility:
-      - Your model may return mask file paths OR in-memory masks (np.ndarray/PIL).
-      - The runner will normalize this by saving masks when needed and writing a unified predictions.json.
+      - Model may return mask file paths OR in-memory masks (np.ndarray/PIL).
+      - Runner normalizes by saving masks when needed and writes predictions.json.
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
@@ -223,11 +234,12 @@ class SegmenterRunner(BaseRunner):
 
             requested = list(getattr(cfg.eval, "metrics", []) or [])
             if not requested:
-                raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','dice']).")
+                raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','pixel_accuracy']).")
             extra = dict(getattr(cfg.eval, "params", {}) or {})
 
+            # IMPORTANT: pass params=extra (do not unpack)
             metrics = compute_metrics_from_config(
-                y_true_paths, y_pred_paths, requested=requested, **extra
+                y_true_paths, y_pred_paths, requested=requested, params=extra
             )
 
             return ensure_runner_result({
@@ -263,13 +275,13 @@ class SegmenterRunner(BaseRunner):
 
         requested = list(getattr(cfg.eval, "metrics", []) or [])
         if not requested:
-            raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','dice']).")
+            raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','pixel_accuracy']).")
         extra = dict(getattr(cfg.eval, "params", {}) or {})
 
+        # IMPORTANT: pass params=extra (not **extra)
         metrics = compute_metrics_from_config(
-            y_true_paths, y_pred_paths, requested=requested, **extra
+            y_true_paths, y_pred_paths, requested=requested, params=extra
         )
-
         return ensure_runner_result({
             "metrics": metrics,
             "artifacts": {
@@ -306,6 +318,7 @@ class SegmenterRunner(BaseRunner):
             raise RuntimeError("predict/predict_batch must return one mask per input.")
 
         # normalize to file paths and collect
+        masks_dir.mkdir(parents=True, exist_ok=True)
         for s, m in zip(batch, masks):
             sid = int(s.get("id", 0))
             pred_path = _save_mask(m, masks_dir, f"{sid:08d}")  # ensures a real file path
