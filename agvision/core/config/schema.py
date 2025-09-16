@@ -49,7 +49,7 @@ class ModelFormat(str, Enum):
     onnx = "onnx"
     tensorrt = "tensorrt"
     script = "script"         # user-provided Python plugin (file + entrypoint)
-
+    pytorch = "pytorch" 
 
 # ----------------------------- Models ------------------------------------------
 
@@ -113,6 +113,7 @@ class ModelConfig(BaseModel):
 
     For 'timm' classification, put the architecture in 'name', e.g. 'resnet50'.
     For exported models (torchscript/onnx/tensorrt), put the artifact path in 'weights'.
+    For 'pytorch' checkpoints (*.pt/*.pth loaded via Python), keep 'weights' and optional 'arch/name'.
     For 'script' plugins, use 'extra' to provide script_path/entrypoint/kwargs.
     """
     format: ModelFormat = ModelFormat.timm
@@ -124,13 +125,39 @@ class ModelConfig(BaseModel):
     extra: Dict[str, Union[str, int, float, bool]] = Field(default_factory=dict)
 
     if not V2:
+        # ---- Pydantic v1 ----
         @validator("weights", pre=True)
         def _expand_weights(cls, v):
             return None if v is None else Path(str(v)).expanduser()
+
+        @validator("format", pre=True)
+        def _normalize_format_v1(cls, v):
+            mapping = {
+                "torch/pytorch": "pytorch",
+                "pytorch":       "pytorch",
+                "torch":         "pytorch",
+                "pt":            "pytorch",
+                "ts":            "torchscript",
+            }
+            s = str(v).strip().lower()
+            return mapping.get(s, s)
     else:
+        # ---- Pydantic v2 ----
         @field_validator("weights", mode="before")
         def _expand_weights(cls, v):
             return None if v is None else Path(str(v)).expanduser()
+
+        @field_validator("format", mode="before")
+        def _normalize_format(cls, v):
+            mapping = {
+                "torch/pytorch": "pytorch",
+                "pytorch":       "pytorch",
+                "torch":         "pytorch",
+                "pt":            "pytorch",
+                "ts":            "torchscript",
+            }
+            s = str(v).strip().lower()
+            return mapping.get(s, s)
 
 
 class EvalConfig(BaseModel):
