@@ -3,46 +3,51 @@ from __future__ import annotations
 from typing import Callable, Dict, Any
 from pathlib import Path
 
-# ---- simple registry by "kind" or file-extension ----
 _DETECTOR_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
 _CLASSIFIER_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
-_SEGMENTER_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}  # NEW
-
-
-# ------------------------ decorators ------------------------
+_SEGMENTER_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
 
 def register_detector(kind: str):
-    """Register a detector loader by key (e.g., 'simulate', '.pt', '.onnx')."""
     def deco(fn: Callable[[Dict[str, Any]], Any]):
         _DETECTOR_LOADERS[kind] = fn
         return fn
     return deco
 
 def register_classifier(kind: str):
-    """Register a classifier loader by key (e.g., 'simulate', '.pt', '.ts')."""
     def deco(fn: Callable[[Dict[str, Any]], Any]):
         _CLASSIFIER_LOADERS[kind] = fn
         return fn
     return deco
 
-def register_segmenter(kind: str):  # NEW
-    """Register a segmenter loader by key (e.g., 'simulate', '.onnx', '.engine')."""
+def register_segmenter(kind: str):
     def deco(fn: Callable[[Dict[str, Any]], Any]):
         _SEGMENTER_LOADERS[kind] = fn
         return fn
     return deco
 
 
-# -------------------------- loaders --------------------------
+# -------- autoload built-in plugins (so decorators run) --------
+def _autoload_builtin_plugins() -> None:
+    """
+    Import built-in model loader modules so their @register_* decorators run.
+    Keep imports inside try/except — optional dependencies may not be installed yet.
+    """
+    try:
+        from . import onnx_segmenter  # registers ".onnx"
+        _ = onnx_segmenter  # silence linters
+    except Exception as e:
+        # Don't crash on import; leave a breadcrumb in stdout for debugging.
+        print(f"[models.registry] WARN: failed to autoload onnx_segmenter: {e}")
 
+# Run once on module import
+_autoload_builtin_plugins()
+
+
+# -------------------------- loaders API --------------------------
 def load_detector(config: Dict[str, Any]) -> Any:
-    """
-    Minimal decision: simulate? else by file-extension from model_path.
-    Expected config:
-      - simulate: bool (optional)
-      - model_path: str (required unless simulate=True)
-      - device/imgsz/...: optional knobs passed to the concrete loader
-    """
+    # Safe-guard: ensure plugins loaded even if file imported in unusual order
+    _autoload_builtin_plugins()
+
     if bool(config.get("simulate", False)):
         return _DETECTOR_LOADERS["simulate"](config)
 
@@ -56,9 +61,8 @@ def load_detector(config: Dict[str, Any]) -> Any:
 
 
 def load_classifier(config: Dict[str, Any]) -> Any:
-    """
-    Same policy for classifiers.
-    """
+    _autoload_builtin_plugins()
+
     if bool(config.get("simulate", False)):
         return _CLASSIFIER_LOADERS["simulate"](config)
 
@@ -71,14 +75,9 @@ def load_classifier(config: Dict[str, Any]) -> Any:
     raise RuntimeError(f"Unsupported classifier format: {ext}. Register a loader via register_classifier().")
 
 
-def load_segmenter(config: Dict[str, Any]) -> Any:  # NEW
-    """
-    Same policy for segmenters (used by SegmenterRunner).
-    Expected config:
-      - simulate: bool (optional)
-      - model_path: str (required unless simulate=True)
-      - device/imgsz/...: optional knobs passed to the concrete loader
-    """
+def load_segmenter(config: Dict[str, Any]) -> Any:
+    _autoload_builtin_plugins()  # <--- CRITICAL
+
     if bool(config.get("simulate", False)):
         return _SEGMENTER_LOADERS["simulate"](config)
 

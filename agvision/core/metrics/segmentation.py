@@ -1,194 +1,189 @@
+# core/metrics/segmentation.py
 from __future__ import annotations
 
-
+from typing import Dict, List, Optional, Tuple, Any
+from collections import Counter
+from pathlib import Path
 
 import numpy as np
-from pathlib import Path
-from typing import Dict, List, Sequence, Optional, Union, Any
-from PIL import Image
-
-# existing import (your function above this block is assumed available):
-# from .segmentation import compute_per_class_iou_and_dice_batch
-# If this file is itself `segmentation.py`, the function is already in scope.
+import cv2
 
 
-PathLike = Union[str, Path]
+# ------------------------------ I/O helpers ----------------------------------
 
-
-def _load_mask_as_int_array(p: PathLike) -> np.ndarray:
+def _load_mask_gray(path: str | Path) -> np.ndarray:
     """
-    Load a mask image from disk as an integer numpy array (H, W).
-
-    Assumptions:
-      - The mask is a single-channel file (palette or grayscale) where pixel
-        values encode class ids in [0..255].
+    Load a single-channel mask as int32 labels.
+    Assumes masks are stored as PNG/8-bit where pixel value is the class id (0..K-1).
     """
-    img = Image.open(p)
-    # Keep palette indices if any; otherwise fall back to 8-bit grayscale.
-    if img.mode not in ("P", "L"):
-        img = img.convert("L")
-    arr = np.array(img)
-    if arr.ndim != 2:
-        raise ValueError(f"Expected 2D mask at {p!s}, got shape={arr.shape}")
-    # Use a wider integer dtype internally to avoid overflow in ops.
-    return arr.astype(np.int32, copy=False)
+    p = str(path)
+    m = cv2.imread(p, cv2.IMREAD_GRAYSCALE)
+    if m is None:
+        raise FileNotFoundError(f"Mask not found or cannot be read: {p}")
+    return m.astype(np.int32, copy=False)
 
 
-def _stack_masks(paths: Sequence[PathLike]) -> np.ndarray:
+def _most_common_shape(shapes: List[Tuple[int, int]]) -> Tuple[int, int]:
+    """Return the most frequent (H, W) shape; ties resolved by first occurrence."""
+    ctr = Counter(shapes)
+    return ctr.most_common(1)[0][0]
+
+
+def _determine_target_shape(
+    gt_paths: List[str],
+    pr_paths: List[str],
+    params: Optional[Dict[str, Any]],
+) -> Tuple[int, int]:
     """
-    Load a sequence of mask paths into an (N, H, W) integer array.
-    All masks must share the same spatial shape.
+    Decide a common target (H, W) to which all masks will be resized.
+    Priority:
+      1) params['target_shape'] = [H, W]
+      2) params['resize_policy'] in {'max','min','mode'} (default: 'max')
+         - 'max'  -> (maxH, maxW)
+         - 'min'  -> (minH, minW)
+         - 'mode' -> most common shape across GT ∪ Pred
     """
-    arrays: List[np.ndarray] = []
-    H: Optional[int] = None
-    W: Optional[int] = None
+    params = params or {}
+
+    # Explicit target
+    if "target_shape" in params and params["target_shape"]:
+        H, W = [int(x) for x in params["target_shape"]]
+        return (H, W)
+
+    # Scan shapes once
+    shapes: List[Tuple[int, int]] = []
+    for p in gt_paths:
+        m = _load_mask_gray(p)
+        shapes.append((m.shape[0], m.shape[1]))
+    for p in pr_paths:
+        m = _load_mask_gray(p)
+        shapes.append((m.shape[0], m.shape[1]))
+
+    if not shapes:
+        raise ValueError("No masks found to determine a target shape.")
+
+    policy = str(params.get("resize_policy", "max")).lower()
+    if policy == "mode":
+        return _most_common_shape(shapes)
+    if policy == "min":
+        H = min(h for h, _ in shapes)
+        W = min(w for _, w in shapes)
+        return (H, W)
+
+    # default: 'max'
+    H = max(h for h, _ in shapes)
+    W = max(w for _, w in shapes)
+    return (H, W)
+
+
+def _resize_mask_nn(mask: np.ndarray, target_hw: Tuple[int, int]) -> np.ndarray:
+    """Resize a label mask using nearest-neighbor to preserve class ids."""
+    th, tw = target_hw
+    if mask.shape[:2] == (th, tw):
+        return mask
+    return cv2.resize(mask, (tw, th), interpolation=cv2.INTER_NEAREST)
+
+
+def _stack_masks(
+    paths: List[str],
+    target_hw: Tuple[int, int],
+) -> np.ndarray:
+    """
+    Read masks from paths and resize each to target_hw, then stack to (N, H, W).
+    This removes the previous constraint that all inputs must share identical shape.
+    """
+    arrs: List[np.ndarray] = []
     for p in paths:
-        a = _load_mask_as_int_array(p)
-        if H is None:
-            H, W = a.shape
-        else:
-            if a.shape != (H, W):
-                raise ValueError(
-                    f"All masks must have the same shape. Expected {(H, W)}, got {a.shape} at {p!s}"
-                )
-        arrays.append(a)
-    if not arrays:
-        return np.zeros((0, 1, 1), dtype=np.int32)
-    return np.stack(arrays, axis=0)  # (N, H, W)
+        m = _load_mask_gray(p)
+        m = _resize_mask_nn(m, target_hw)
+        arrs.append(m)
+    if not arrs:
+        raise ValueError("No masks to stack.")
+    return np.stack(arrs, axis=0)  # (N, H, W), dtype=int32
 
+
+# ------------------------------ metrics core ----------------------------------
+
+def _pixel_accuracy(gt: np.ndarray, pr: np.ndarray) -> float:
+    """
+    Pixel Accuracy = correct / total over all pixels.
+    Shapes: gt, pr -> (N, H, W) with integer labels.
+    """
+    if gt.shape != pr.shape:
+        raise ValueError(f"Shape mismatch gt={gt.shape} vs pr={pr.shape}")
+    correct = (gt == pr).sum(dtype=np.int64)
+    total = gt.size
+    return float(correct) / float(total) if total else 0.0
+
+
+def _miou(gt: np.ndarray, pr: np.ndarray, num_classes: Optional[int] = None) -> float:
+    """
+    Mean IoU across classes present.
+    num_classes:
+      - if provided, use range(0, num_classes)
+      - else, infer as max(label) + 1 across GT/PR
+    """
+    if gt.shape != pr.shape:
+        raise ValueError(f"Shape mismatch gt={gt.shape} vs pr={pr.shape}")
+
+    if num_classes is None:
+        num_classes = int(max(int(gt.max(initial=0)), int(pr.max(initial=0))) + 1)
+
+    ious: List[float] = []
+    for c in range(num_classes):
+        g = (gt == c)
+        p = (pr == c)
+        inter = (g & p).sum(dtype=np.int64)
+        union = (g | p).sum(dtype=np.int64)
+        if union > 0:
+            ious.append(float(inter) / float(union))
+    return float(np.mean(ious)) if ious else 0.0
+
+
+# ------------------------------ public API ------------------------------------
 
 def compute_metrics_from_config(
-    y_true_paths: Sequence[PathLike],
-    y_pred_paths: Sequence[PathLike],
-    *,
-    requested: Sequence[str],
-    n_classes: Optional[int] = None,
-    strict: bool = True,
-    **_: Any,
-) -> Dict[str, object]:
+    y_true_paths: List[str],
+    y_pred_paths: List[str],
+    requested: List[str],
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, float]:
     """
-    Compute exactly the segmentation metrics requested by the config, using
-    file paths to GT and prediction masks.
+    Compute segmentation metrics given lists of GT/PRED mask file paths.
 
-    Args:
-        y_true_paths: list of ground-truth mask file paths (aligned with preds)
-        y_pred_paths: list of predicted mask file paths (aligned with GT)
-        requested: list of metric names to compute (case-insensitive).
-                   Supported names and aliases:
-                     - "miou", "mean_iou"
-                     - "mdice", "mean_dice", "dice" (alias to mean_dice)
-                     - "per_class_iou"
-                     - "per_class_dice"
-        n_classes: optional explicit number of classes; if None inferred.
-        strict: if True, unknown metric names raise ValueError;
-                if False, unknown names are ignored.
+    Resizes all masks (GT and PRED) to a common shape to support datasets
+    where images/masks have different sizes across samples.
 
-    Returns:
-        dict mapping metric name -> value
-          - mean metrics are floats
-          - per-class metrics are dict[int -> float]
+    Parameters (params):
+      - target_shape: [H, W]  # explicit size to resize to (overrides all)
+      - resize_policy: 'max' | 'min' | 'mode'  # default: 'max'
+      - num_classes: int  # optional; if omitted, inferred from masks
+
+    Supported metrics in `requested`:
+      - 'pixel_accuracy'
+      - 'miou'
     """
+    params = params or {}
     if len(y_true_paths) != len(y_pred_paths):
-        raise ValueError("y_true_paths and y_pred_paths must have the same length")
+        raise ValueError(f"GT/PRED length mismatch: {len(y_true_paths)} vs {len(y_pred_paths)}")
 
-    # Load masks into integer tensors (N, H, W)
-    gt = _stack_masks(y_true_paths)
-    pr = _stack_masks(y_pred_paths)
+    # Decide a common canvas size
+    target_hw = _determine_target_shape(y_true_paths, y_pred_paths, params)
 
-    if gt.shape != pr.shape:
-        raise ValueError(f"Shape mismatch GT{gt.shape} vs Pred{pr.shape}")
+    # Read & resize stacks
+    gt_stack = _stack_masks(y_true_paths, target_hw)
+    pr_stack = _stack_masks(y_pred_paths, target_hw)
 
-    # Delegate to your existing batch metric
-    base = compute_per_class_iou_and_dice_batch(gt, pr, n_classes=n_classes)
-    # base keys: "per_class_iou", "per_class_dice", "mean_iou", "mean_dice"
+    # Prepare outputs
+    out: Dict[str, float] = {}
+    req = [str(m).lower() for m in (requested or [])]
+    ncls = params.get("num_classes", None)
+    ncls = int(ncls) if ncls is not None else None
 
-    # Normalize/alias requested names
-    name_map = {
-        "miou": "mean_iou",
-        "mean_iou": "mean_iou",
-        "dice": "mean_dice",       # alias for convenience
-        "mdice": "mean_dice",
-        "mean_dice": "mean_dice",
-        "per_class_iou": "per_class_iou",
-        "per_class_dice": "per_class_dice",
-    }
+    if "pixel_accuracy" in req or "pa" in req:
+        out["pixel_accuracy"] = _pixel_accuracy(gt_stack, pr_stack)
 
-    out: Dict[str, object] = {}
-    for raw in requested:
-        key = (raw or "").strip().lower()
-        if key not in name_map:
-            if strict:
-                raise ValueError(f"Unknown segmentation metric requested: {raw!r}")
-            continue
-        src = name_map[key]
-        out[key] = base[src]
+    if "miou" in req or "mean_iou" in req:
+        out["miou"] = _miou(gt_stack, pr_stack, num_classes=ncls)
 
     return out
-
-
-def compute_per_class_iou_and_dice_batch(
-    gt_masks: np.ndarray,
-    pred_masks: np.ndarray,
-    n_classes: Optional[int] = None,
-) -> Dict[str, object]:
-    """
-    Compute per-class IoU and Dice for batches of integer masks.
-
-    Args:
-        gt_masks: (N, H, W) integer array (class ids starting at 0)
-        pred_masks: (N, H, W) integer array
-        n_classes: optional number of classes (if None infer from data)
-
-    Returns:
-        dict with keys:
-          - "per_class_iou": {class -> float}
-          - "per_class_dice": {class -> float}
-          - "mean_iou": float
-          - "mean_dice": float
-    """
-    if gt_masks.shape != pred_masks.shape:
-        raise ValueError("gt_masks and pred_masks must have same shape")
-
-    N = gt_masks.shape[0]
-    if n_classes is None:
-        n_classes = int(max(int(gt_masks.max()), int(pred_masks.max())) + 1) if N > 0 else 1
-
-    eps = 1e-7
-    per_class_iou = {}
-    per_class_dice = {}
-
-    for c in range(n_classes):
-        gt_c = (gt_masks == c)
-        pred_c = (pred_masks == c)
-
-        inter = int(np.logical_and(gt_c, pred_c).sum())
-        union = int(np.logical_or(gt_c, pred_c).sum())
-        gt_sum = int(gt_c.sum())
-        pred_sum = int(pred_c.sum())
-
-        # IoU (Jaccard)
-        if union == 0:
-            iou = 1.0  # both empty => treat as perfect
-        else:
-            iou = float(inter) / (float(union) + eps)
-
-        # Dice (F1)
-        denom = gt_sum + pred_sum
-        if denom == 0:
-            dice = 1.0
-        else:
-            dice = (2.0 * float(inter)) / (float(denom) + eps)
-
-        per_class_iou[c] = iou
-        per_class_dice[c] = dice
-
-    # mean across classes (including background class 0 by default).
-    mean_iou = float(np.mean(list(per_class_iou.values()))) if per_class_iou else 0.0
-    mean_dice = float(np.mean(list(per_class_dice.values()))) if per_class_dice else 0.0
-
-    return {
-        "per_class_iou": per_class_iou,
-        "per_class_dice": per_class_dice,
-        "mean_iou": mean_iou,
-        "mean_dice": mean_dice,
-    }
