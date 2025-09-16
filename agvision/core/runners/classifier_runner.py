@@ -189,6 +189,7 @@ class ClassifierRunner(BaseRunner):
                 "artifacts": {
                     "predictions_json": str(pred_json_path),
                     "runtime_sec": f"{time.time() - t0:.3f}",
+                    "run_dir": str(out_dir),
                 },
             })
 
@@ -232,6 +233,7 @@ class ClassifierRunner(BaseRunner):
             "artifacts": {
                 "predictions_json": str(preds_path),
                 "runtime_sec": f"{time.time() - t0:.3f}",
+                "run_dir": str(out_dir),
             },
         })
 
