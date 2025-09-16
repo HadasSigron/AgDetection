@@ -1,4 +1,3 @@
-# ui/workers/eval_worker.py
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, Tuple
@@ -26,23 +25,7 @@ def run_once(
     """
     Minimal end-to-end execution:
       YAML -> AppConfig -> Dataset Adapter -> Runner.run()
-
-    Params
-    ------
-    benchmark_yaml : str
-        Path to the benchmark YAML (required).
-    auto_model : Dict[str, Any] | None
-        Auto-detected model dict (e.g., {"format":"onnx","path":"...","imgsz":640}).
-    model_name : str | None
-        Back-compat for 'script' plugins under models/<name>.py.
-    overrides : Dict[str, Any] | None
-        Optional shallow dict to tweak 'eval', 'model', 'dataset', or 'paths'.
-    cancel_token : Any | None
-        Optional cooperative cancel object exposing .is_set().
-
-    Returns
-    -------
-    Dict[str, Any] with 'metrics' and 'artifacts' keys.
+    Returns dict with 'task', 'benchmark', 'metrics', 'artifacts'.
     """
     cfg = build_appconfig(
         benchmark_yaml=benchmark_yaml,
@@ -64,7 +47,15 @@ def run_once(
         except Exception:
             pass
 
-    return result
+    # Normalize and attach task/benchmark for callers that need to switch UI columns
+    metrics = result.get("metrics", {}) if isinstance(result, dict) else {}
+    payload = {
+        "task": getattr(getattr(cfg, "task", None), "value", str(getattr(cfg, "task", ""))).capitalize(),
+        "benchmark": getattr(cfg, "benchmark_name", ""),
+        "metrics": metrics,
+        "artifacts": result.get("artifacts", {}) if isinstance(result, dict) else {},
+    }
+    return payload
 
 
 class WorkerSignals(QObject):
@@ -91,14 +82,7 @@ class WorkerSignals(QObject):
 class EvalWorker(QRunnable):
     """
     QRunnable that executes a model evaluation on a background thread.
-
-    Typical UI usage (YAML-based):
-        EvalWorker(
-            benchmark_yaml="configs/benchmarks/segmentation/coco8-seg-masks.yaml",
-            auto_model={"format":"onnx","path":"models/weights/yolov8n-seg.onnx","imgsz":640},
-            overrides={"eval":{"device":"cpu","batch_size":2}},
-            cancel_token=token,
-        )
+    Emits 'task' and 'benchmark' together with 'metrics' and 'artifacts'.
     """
 
     def __init__(
@@ -109,7 +93,7 @@ class EvalWorker(QRunnable):
         model_name: Optional[str] = None,
         overrides: Optional[Dict[str, Any]] = None,
 
-        # Or pre-built inputs:
+        # Or pre-built inputs (not used in YAML-mode here):
         task: Optional[str] = None,
         dataset: Any | None = None,
         config: Dict[str, Any] | Any | None = None,
@@ -132,16 +116,6 @@ class EvalWorker(QRunnable):
         self.signals = WorkerSignals()
 
     # -------------------------- helpers --------------------------
-
-    def _is_cancelled(self) -> bool:
-        """Best-effort cancellation check supporting different token shapes."""
-        try:
-            if hasattr(self.cancel_token, "is_set"):
-                return bool(self.cancel_token.is_set())
-            return bool(self.cancel_token)
-        except Exception:
-            return bool(self.cancel_token)
-
     @staticmethod
     def _normalize_result(result: Any) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """Normalize Runner result to (metrics, artifacts)."""
@@ -153,20 +127,14 @@ class EvalWorker(QRunnable):
         artifacts = getattr(result, "artifacts", {}) or {}
         return metrics, artifacts
 
-    # --------------------------- run ---------------------------
-
-    def run(self) -> None:  # executed on a worker thread
+    # ---------- run ----------
+    def run(self) -> None:
         self.signals.started.emit()
         self.signals.message.emit("[EvalWorker] Starting evaluation...")
         try:
-            if self._is_cancelled():
-                self.signals.message.emit("[EvalWorker] Cancelled before start.")
-                self.signals.finished.emit({"cancelled": True, "metrics": {}, "artifacts": {}})
-                return
-
-            # 1) Build final AppConfig from YAML + auto_model + overrides
-            if self._mode != "yaml":
-                raise ValueError("EvalWorker: YAML mode is required for this pipeline.")
+            # --- build final AppConfig ---
+            if getattr(self, "_mode", "yaml") != "yaml":
+                raise ValueError("EvalWorker: YAML mode is required.")
             cfg = build_appconfig(
                 benchmark_yaml=str(self.benchmark_yaml),
                 auto_model=(self.auto_model or None),
@@ -174,7 +142,7 @@ class EvalWorker(QRunnable):
                 overrides=self.overrides,
             )
 
-            # 2) Log exactly what will run (super helpful to catch mismatches)
+            # minimal logging
             try:
                 self.signals.message.emit(
                     "[EvalWorker] Config → "
@@ -188,127 +156,45 @@ class EvalWorker(QRunnable):
             except Exception:
                 pass
 
-
-            # ---- DEBUG: print resolved image/mask dirs, file counts, and name matching preview
-            from pathlib import Path
-
-            def _res(root, sub, default_rel=None):
-                p = Path(str(sub)) if sub is not None else (Path(str(root)) / (default_rel or ""))
-                return p if p.is_absolute() else (Path(str(root)) / p)
-
-            try:
-                root = Path(str(getattr(cfg.dataset, "root", "."))).expanduser().resolve()
-                img_dir = getattr(cfg.dataset, "img_dir", None)
-                mask_dir = getattr(cfg.dataset, "mask_dir", None)
-                img_p = _res(root, img_dir, default_rel="images")
-                msk_p = _res(root, mask_dir, default_rel="masks")
-
-                self.signals.message.emit(
-                    "[EvalWorker] Resolved paths:\n"
-                    f"  images={img_p}\n"
-                    f"  masks={msk_p}"
-                )
-
-                img_exts = ("*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif", "*.tiff")
-                if img_p.exists():
-                    img_count = sum(len(list(img_p.glob(e))) for e in img_exts)
-                else:
-                    img_count = -1
-
-                if msk_p.exists():
-                    # masks are usually PNGs; don't wrap len(...) with sum() — that's the previous bug
-                    msk_count = len(list(msk_p.glob("*.png")))
-                else:
-                    msk_count = -1
-
-                self.signals.message.emit(f"[EvalWorker] Files found: images={img_count}, masks={msk_count}")
-
-                # If we have files, check name matching (stems)
-                if img_count > 0 and msk_count > 0:
-                    # collect stems (limit to avoid huge sets)
-                    img_stems = set(p.stem for e in img_exts for p in img_p.glob(e))
-                    msk_stems = set(p.stem for p in msk_p.glob("*.png"))
-                    inter = sorted(img_stems & msk_stems)
-                    only_imgs = sorted(img_stems - msk_stems)
-                    only_msks = sorted(msk_stems - img_stems)
-
-                    self.signals.message.emit(
-                        f"[EvalWorker] Name match preview: matched={len(inter)}, "
-                        f"images_only={len(only_imgs)}, masks_only={len(only_msks)}"
-                    )
-                    if inter[:5]:
-                        self.signals.message.emit(f"[EvalWorker] First matches: {inter[:5]}")
-                    if only_imgs[:3]:
-                        self.signals.message.emit(f"[EvalWorker] Examples with image but no mask: {only_imgs[:3]}")
-                    if only_msks[:3]:
-                        self.signals.message.emit(f"[EvalWorker] Examples with mask but no image: {only_msks[:3]}")
-                else:
-                    self.signals.message.emit(
-                        "[EvalWorker] ERROR: no files found in one or both folders. "
-                        "Check YAML root/img_dir/mask_dir and file extensions."
-                    )
-            except Exception as e:
-                self.signals.message.emit(f"[EvalWorker] DEBUG path resolution failed: {e}")
-
-
-            # 3) Build dataset adapter and check it is non-empty
+            # --- dataset ---
             dataset = build_dataset_adapter(cfg)
+            n = len(dataset) if hasattr(dataset, "__len__") else 0
+            self.signals.message.emit(f"[EvalWorker] Dataset size: {n} samples.")
 
-            # count samples robustly
-            def _count(ds: Any) -> int:
-                if hasattr(ds, "__len__"):
-                    try:
-                        return int(len(ds))  # type: ignore[call-arg]
-                    except Exception:
-                        pass
-                if hasattr(ds, "iter_samples"):
-                    try:
-                        return sum(1 for _ in ds.iter_samples())
-                    except Exception:
-                        pass
-                # as a last resort try iter(ds)
-                try:
-                    return sum(1 for _ in iter(ds))
-                except Exception:
-                    return -1
-
-            n_samples = _count(dataset)
-            self.signals.message.emit(f"[EvalWorker] Dataset size: {n_samples} samples.")
-            if n_samples <= 0:
-                self.signals.message.emit(
-                    "[EvalWorker] ERROR: dataset has 0 samples. "
-                    "Check dataset.root/img_dir/mask_dir (are paths correct and accessible?)."
-                )
-                self.signals.finished.emit({"cancelled": True, "metrics": {}, "artifacts": {}})
-                return
-
-            # 4) Get the proper runner by cfg.task and run
+            # --- run ---
             runner = get_runner(cfg.task)
             self.signals.message.emit(f"[EvalWorker] Using runner: {runner.__class__.__name__}")
-            raw_result = runner.run(dataset, cfg, self.cancel_token)
+            raw = runner.run(dataset, cfg, getattr(self, "cancel_token", None))
 
-            # 5) Normalize, persist config next to artifacts if possible
-            metrics, artifacts = self._normalize_result(raw_result)
+            metrics, artifacts = self._normalize_result(raw)
+
+            # add 'duration' for the table
+            m = dict(metrics or {})
+            if "duration" not in m and artifacts.get("runtime_sec"):
+                m["duration"] = str(artifacts["runtime_sec"])
+
+            # persist run_config.json (best-effort)
             out_dir = artifacts.get("run_dir") or artifacts.get("out_dir")
             if out_dir:
-                out_path = Path(out_dir) / "run_config.json"
                 try:
-                    cfg_json = cfg.model_dump_json(indent=2) if hasattr(cfg, "model_dump_json") else str(cfg)
-                    out_path.write_text(cfg_json, encoding="utf-8")
-                    self.signals.message.emit(f"[EvalWorker] Saved run_config.json to: {out_path}")
-                except Exception as e:
-                    self.signals.message.emit(f"[EvalWorker] Failed to save run_config.json: {e}")
-            else:
-                self.signals.message.emit("[EvalWorker] WARNING: runner did not return run_dir/out_dir in artifacts.")
+                    (Path(out_dir) / "run_config.json").write_text(
+                        cfg.model_dump_json(indent=2) if hasattr(cfg, "model_dump_json") else str(cfg),
+                        encoding="utf-8"
+                    )
+                    self.signals.message.emit(f"[EvalWorker] Saved run_config.json to: {Path(out_dir) / 'run_config.json'}")
+                except Exception:
+                    pass
 
-            # 6) Emit to UI
-            self.signals.result.emit({"metrics": metrics, "artifacts": artifacts})
-            self.signals.finished.emit({"cancelled": False, "metrics": metrics, "artifacts": artifacts})
+            payload = {
+                "task": getattr(getattr(cfg, "task", None), "value", str(getattr(cfg, "task", "Unknown"))),
+                "metrics": m,
+                "artifacts": artifacts,
+                # model meta is optional; the UI can override from state if needed
+            }
+            self.signals.result.emit(payload)
+            self.signals.finished.emit(payload)
 
         except Exception:
             tb = traceback.format_exc()
             self.signals.error.emit(tb)
             self.signals.finished.emit({"cancelled": True, "error": tb})
-
-
-__all__ = ["EvalWorker", "WorkerSignals", "run_once"]
