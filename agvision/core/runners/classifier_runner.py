@@ -7,15 +7,15 @@ import importlib.util
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from agvision.core.runners.base import BaseRunner
-from agvision.core.config.schema import AppConfig, ModelFormat
-from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
-from agvision.core.metrics.classification import compute_metrics_from_config
+from core.runners.base import BaseRunner
+from core.config.schema import AppConfig, ModelFormat
+from core.types.runner_result import RunnerResult, ensure_runner_result
+from core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
+from core.metrics.classification import compute_metrics_from_config
 
 # Optional wrapper (loaded only if present)
 try:
-    from agvision.core.models.torchscript import TorchscriptClassifier  # noqa: F401
+    from core.models.torchscript import TorchscriptClassifier  # noqa: F401
 except Exception:
     TorchscriptClassifier = None  # type: ignore[misc]
 

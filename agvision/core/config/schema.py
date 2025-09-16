@@ -1,20 +1,6 @@
-"""Config schema validation (placeholder)."""
-
-# core/config/schema.py
-"""
-Schema and validation models for application configuration.
-
-This module defines strongly-typed configuration objects for:
-- Task/Domain selection
-- Dataset adapter parameters
-- Model loading parameters
-- Evaluation/runtime parameters
-- Global paths and logging
-
-It is UI/server-agnostic. Build an AppConfig and pass it to runners.
-"""
-
 from __future__ import annotations
+
+
 
 from enum import Enum
 from pathlib import Path

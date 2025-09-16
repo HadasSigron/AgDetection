@@ -3,12 +3,12 @@ from __future__ import annotations
 from typing import Any
 from pathlib import Path
 
-from agvision.core.config.schema import AppConfig
+from core.config.schema import AppConfig
 
 # Use your existing, already-working adapters (no extra layers):
-from agvision.core.datasets.classification_folder import ClassificationFolder
-from agvision.core.datasets.coco_detection import COCODetectionAdapter
-from agvision.core.datasets.masks_segmentation import MaskSegmentationFolderAdapter
+from core.datasets.classification_folder import ClassificationFolder
+from core.datasets.coco_detection import COCODetectionAdapter
+from core.datasets.masks_segmentation import MaskSegmentationFolderAdapter
 
 
 def build_dataset_adapter(cfg: AppConfig) -> Any:
