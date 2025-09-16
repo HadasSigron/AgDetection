@@ -117,3 +117,13 @@ class MetricsTable(QWidget):
 
             for col, val in enumerate(values):
                 self.table.setItem(row, col, QTableWidgetItem(str(val)))
+                
+    def set_task_type(self, task_type: str) -> None:
+        """Recompute metric columns by task and refresh the header + view."""
+        meta_cols = ["Model", "Format", "Arch", "Run time"]
+        metrics = METRIC_COLUMNS_BY_TASK.get(task_type or "Detection",
+                                            METRIC_COLUMNS_BY_TASK["Detection"])
+        self.columns = meta_cols + metrics
+        self.table.setColumnCount(len(self.columns))
+        self.table.setHorizontalHeaderLabels(self.columns)
+        self._refresh_view()  # make sure your table has this; if לא, עדכני את ציור השורות הקיימות
