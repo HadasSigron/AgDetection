@@ -33,7 +33,6 @@ def _infer_domain(yaml_path: Path, overrides: Optional[Dict[str, Any]]) -> str:
     if overrides and isinstance(overrides.get("domain"), str) and overrides["domain"]:
         return str(overrides["domain"])
 
-    # try to parse domain from folder name
     parts = [p.lower() for p in yaml_path.parts]
     candidates = {"weeds", "plant_disease", "fruit", "uav"}
     for i, p in enumerate(parts):
@@ -46,13 +45,12 @@ def _normalize_dataset_paths(dsd: Dict[str, Any]) -> None:
     """
     Ensure DatasetConfig has a 'root' and that img_dir/mask_dir/ann_file are relative to it.
 
-    Accepts inputs where img_dir/mask_dir are absolute (or long relative) paths:
+    Accepts inputs where img_dir/mask_dir/ann_file can be absolute:
     - If 'root' is missing, compute a common ancestor and rewrite subpaths relative to it.
-    - If only one dir exists, set root to its parent and make the field relative.
+    - If only one path exists, set root to its parent and make that field relative.
     """
-    # Expand early to Path
     img = dsd.get("img_dir")
-    ann = dsd.get("ann_file")
+    ann = dsd.get("ann_file") or dsd.get("annotations")  # accept alias here too
     msk = dsd.get("mask_dir")
 
     img_p = Path(str(img)).expanduser() if img else None
@@ -60,24 +58,19 @@ def _normalize_dataset_paths(dsd: Dict[str, Any]) -> None:
     msk_p = Path(str(msk)).expanduser() if msk else None
 
     if dsd.get("root"):
-        # If root already present – nothing to do
         return
 
     candidates = [p for p in (img_p, ann_p, msk_p) if p is not None]
     if not candidates:
         raise ValueError("dataset.root is missing and no img_dir/ann_file/mask_dir to infer from.")
 
-    # Compute common ancestor
-    # Use os.path.commonpath on strings to avoid issues on different drives.
     common = Path(os.path.commonpath([str(p.resolve()) for p in candidates]))
     dsd["root"] = common
 
-    # Rewrite fields as relative (when possible)
     if img_p:
         try:
             dsd["img_dir"] = img_p.resolve().relative_to(common)
         except Exception:
-            # if not under root, keep absolute (adapter should handle)
             dsd["img_dir"] = img_p
     if msk_p:
         try:
@@ -111,7 +104,8 @@ def build_appconfig(
       - benchmark_name := YAML.name (or file stem) if missing
       - domain := overrides.domain or infer from path or default
       - dataset.root inferred from img_dir/mask_dir/ann_file if missing
-      - model.path -> model.weights; default format 'script' if still missing
+      - model.path -> model.weights
+      - model.format normalized to canonical values (pytorch/onnx/torchscript/tensorrt/timm)
     """
     ypath = Path(benchmark_yaml)
     if not ypath.exists() or not ypath.is_file():
@@ -121,37 +115,54 @@ def build_appconfig(
     if not isinstance(data, dict):
         raise ValueError("Benchmark YAML must define a mapping (dict-like).")
 
-    # ---- ensure structural keys exist
+    # Ensure structural keys exist
     data.setdefault("dataset", {})
     data.setdefault("model", {})
 
-    # ---- benchmark_name
+    # benchmark_name
     if not data.get("benchmark_name"):
         data["benchmark_name"] = data.get("name") or ypath.stem
 
-    # ---- domain (before merges so overrides can still win)
+    # domain
     if not data.get("domain"):
         data["domain"] = _infer_domain(ypath, overrides)
 
-    # ---- dataset root normalization (in-place)
+    # dataset root normalization (fills dataset.root when missing)
     if isinstance(data["dataset"], dict):
-        _normalize_dataset_paths(data["dataset"])  # fills dataset.root when missing
+        _normalize_dataset_paths(data["dataset"])
 
-    # ---- merge auto-model + overrides (shallow)
+    # merge auto-model + overrides
     _shallow_merge(data, {"model": dict(auto_model or {})})
     _shallow_merge(data, overrides)
 
-    # ---- normalize model section
+    # normalize model section
     model = data["model"] or {}
     if "path" in model and "weights" not in model:
         model["weights"] = model.pop("path")
+
+    # if format still missing, default to pytorch if weights look like .pt/.pth; else 'script'
     if not model.get("format"):
-        model["format"] = "script"
+        w = str(model.get("weights", "")).lower()
+        model["format"] = "pytorch" if (w.endswith(".pt") or w.endswith(".pth")) else "script"
+
+    # canonicalize format aliases to enum-friendly values
+    fmt = str(model.get("format", "")).strip().lower()
+    alias = {
+        "torch/pytorch": "pytorch",
+        "pytorch":       "pytorch",
+        "torch":         "pytorch",
+        "pt":            "pytorch",
+        "ts":            "torchscript",
+    }
+    model["format"] = alias.get(fmt, fmt)
+
+    # back-compat: fill name for script-like plugins when provided as 'model_name'
     if model.get("format") == "script" and not model.get("name") and model_name:
         model["name"] = str(model_name)
+
     data["model"] = model
 
-    # ---- build & defaults
+    # Build & apply per-task defaults
     cfg = AppConfig(**data)
     cfg = apply_task_defaults(cfg)
     return cfg

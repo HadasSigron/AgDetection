@@ -22,11 +22,9 @@ def _normalize_kind(kind_obj: Any) -> str:
       DatasetKind.masks_segmentation -> "masks_segmentation"
       "COCO_Detection"               -> "coco_detection"
     """
-    # Enum-like (has .value)
-    if hasattr(kind_obj, "value"):
+    if hasattr(kind_obj, "value"):  # Enum-like
         return str(kind_obj.value).strip().lower()
     s = str(kind_obj).strip().lower()
-    # Defensive: if someone passed "datasetkind.xxx", strip the prefix
     if s.startswith("datasetkind."):
         s = s.split(".", 1)[1]
     return s
@@ -62,7 +60,6 @@ def build_dataset_adapter(cfg: AppConfig) -> Any:
     root = Path(str(getattr(cfg.dataset, "root", ""))).expanduser().resolve()
 
     if not root.exists():
-        # It's better to fail fast with a useful message
         raise FileNotFoundError(f"dataset.root not found: {root}")
 
     # --- Classification (ImageFolder-like) ---
@@ -72,13 +69,18 @@ def build_dataset_adapter(cfg: AppConfig) -> Any:
 
     # --- Detection (COCO) ---
     if kind in {"coco", "coco_detection"}:
-        ann_file = getattr(cfg.dataset, "ann_file", None)
+        # Prefer the canonical 'ann_file', but accept legacy 'annotations' alias as fallback
+        ann_file = getattr(cfg.dataset, "ann_file", None) or getattr(cfg.dataset, "annotations", None)
         if not ann_file:
             raise ValueError("For 'coco_detection', please provide dataset.ann_file (instances*.json).")
+
         img_dir = getattr(cfg.dataset, "img_dir", None)
 
-        ann_path = _resolve_under_root(root, ann_file)
-        images_dir = _resolve_under_root(root, img_dir, default_rel="images")
+        images_dir = _resolve_under_root(root, img_dir, default_rel="images").resolve()
+
+        ann_path = Path(str(ann_file))
+        if not ann_path.is_absolute():
+            ann_path = (root / ann_path).resolve()
 
         return COCODetectionAdapter(images_dir=str(images_dir), annotations_json=str(ann_path))
 
@@ -87,8 +89,8 @@ def build_dataset_adapter(cfg: AppConfig) -> Any:
         img_dir = getattr(cfg.dataset, "img_dir", None)
         mask_dir = getattr(cfg.dataset, "mask_dir", None)
 
-        images_dir = _resolve_under_root(root, img_dir, default_rel="images")
-        masks_dir = _resolve_under_root(root, mask_dir, default_rel="masks")
+        images_dir = _resolve_under_root(root, img_dir, default_rel="images").resolve()
+        masks_dir = _resolve_under_root(root, mask_dir, default_rel="masks").resolve()
 
         return MaskSegmentationFolderAdapter.from_folders(str(images_dir), str(masks_dir))
 
