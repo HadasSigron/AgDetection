@@ -1,7 +1,9 @@
 from __future__ import annotations
+from __future__ import annotations
 
 from typing import Optional, Dict, Any
-from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal
+from pathlib import Path
+from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
     QCheckBox, QHBoxLayout, QPushButton
@@ -163,13 +165,13 @@ class RunnerScreen(QWidget):
     # ---------------------------
 
     def _require_ready(self) -> bool:
-        if not self.state.model_file:
-            QMessageBox.warning(self, "Error", "Please upload a model first.")
-            return False
-        if not self.state.benchmark_id:
-            QMessageBox.warning(self, "Error", "Please enter and load a Benchmark ID.")
-            return False
-        return True
+            if not self.state.model_file:
+                QMessageBox.warning(self, "Error", "Please upload a model first.")
+                return False
+            if not self.state.benchmark_yaml:
+                QMessageBox.warning(self, "Error", "Please enter and load a Benchmark ID (YAML).")
+                return False
+            return True
 
     def _on_run(self) -> None:
         self.metrics_table.set_task_type(self.state.taskType or "Detection")
@@ -183,34 +185,54 @@ class RunnerScreen(QWidget):
         # Reset outputs
         self.progress_panel.reset()
 
-        # Build dataset/config placeholders
-        dataset = {"benchmark_id": self.state.benchmark_id, "domain": self.state.domain}
-        config = {
-            "taskType": self.state.taskType,
-            "device": self.state.device,
-            "batch_size": self.state.batch_size,
-            "metric_preset": self.state.metric_preset,
-            # Image-processing hook (stub). None means "no processing".
-            "image_processing": {
-                "algorithm": self.state.image_processing_algorithm,
-                "params": dict(self.state.image_processing_params or {}),
-            },
+        # Resolve benchmark YAML from state (was set by the BenchmarkPicker)
+        yaml_path = self.state.benchmark_yaml
+
+        # Build auto_model dict from AppState (normalize format to lowercase)
+        fmt = (self.state.model_format or "").strip().lower()
+        if fmt in (".onnx",):
+            fmt = "onnx"
+        auto_model = {
+            "format": fmt or "onnx",
+            "path": self.state.model_file,  # normalized to 'weights' by build_appconfig
+            "imgsz": 640,
+        }
+
+        # ---- domain mapping from tabs (P1..P4) to schema Domain enum
+        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        dom = dom_map.get(self.state.domain, "plant_disease")
+
+        # UI overrides (device/batch etc.) + domain
+        dev = (self.state.device or "Auto").strip().lower()
+        dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
+        overrides = {
+            "domain": dom,
+            "eval": {
+                "device": dev,
+                "batch_size": int(self.state.batch_size or 2),
+            }
         }
 
         self.cancel = CancelToken()
-        self.worker = EvalWorker(dataset, config, self.cancel)
+        self.worker = EvalWorker(
+            benchmark_yaml=str(yaml_path),
+            auto_model=auto_model,
+            overrides=overrides,
+            cancel_token=self.cancel,
+        )
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
-        self.signals.log.connect(self.progress_panel.on_log)
+        self.signals.message.connect(self.progress_panel.on_log)
+        self.signals.error.connect(self.progress_panel.on_log)  # <--- show tracebacks
         self.signals.finished.connect(self._on_finished)
-        self.worker.start()
-        self.run_controls.set_running(True)
 
-        # Keep the table aligned with the currently selected benchmark
+        QThreadPool.globalInstance().start(self.worker)
+
+        self.run_controls.set_running(True)
         self.metrics_table.set_current_benchmark(self.state.benchmark_id)
         self.metrics_table.set_filter_mode(
             "current" if self.chk_show_current_only.isChecked() else "all"
-        )
+       )
 
     def _on_stop(self) -> None:
         if self.worker is not None:

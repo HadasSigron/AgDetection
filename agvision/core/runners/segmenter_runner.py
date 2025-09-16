@@ -12,6 +12,7 @@ from PIL import Image
 
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
+from core.models.registry import load_segmenter 
 from core.types.runner_result import RunnerResult, ensure_runner_result
 from core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
 from core.metrics.segmentation import compute_metrics_from_config  # same API style as classifier
@@ -115,20 +116,25 @@ def _load_segmenter(cfg: AppConfig) -> Any:
     Build/Load a segmenter according to cfg.model.format.
 
     Supported:
-      - script: dynamic plugin file
-
-    Not yet wired here (raise NotImplementedError):
-      - onnx, tensorrt, torchscript, timm, etc.
+      - script: dynamic plugin file (models/<name>.py)
+      - onnx/tensorrt/...: via core.models.registry.load_segmenter()
     """
     fmt = cfg.model.format
 
     if fmt == ModelFormat.script:
-        return _build_segmenter_from_script(cfg)
+        return _build_segmenter_from_script(cfg)  # your existing script path logic
 
-    if fmt in (ModelFormat.onnx, ModelFormat.tensorrt, ModelFormat.torchscript, ModelFormat.timm):
-        raise NotImplementedError(f"Model format '{fmt.value}' is not wired yet in SegmenterRunner.")
+    # Registry path (e.g., .onnx)
+    weights = (cfg.model.weights or cfg.model.path).as_posix() if getattr(cfg.model, "weights", None) else str(cfg.model.path)
+    device = (cfg.eval.device or "cpu").lower()
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
 
-    raise ValueError(f"Unsupported model format for segmenter: {fmt.value!r}")
+    return load_segmenter({
+        "model_path": weights,
+        "device": device,
+        "imgsz": imgsz,
+        # add extra keys if your loader needs them (conf/iou thresholds, etc.)
+    })
 
 
 def _to_uint8_mask(arr: np.ndarray) -> np.ndarray:
@@ -229,6 +235,7 @@ class SegmenterRunner(BaseRunner):
                 "artifacts": {
                     "predictions_json": str(pred_json_path),
                     "runtime_sec": f"{time.time() - t0:.3f}",
+                    "run_dir": str(out_dir),
                 },
             })
 
@@ -268,6 +275,7 @@ class SegmenterRunner(BaseRunner):
             "artifacts": {
                 "predictions_json": str(preds_path),
                 "runtime_sec": f"{time.time() - t0:.3f}",
+                "run_dir": str(out_dir),
             },
         })
 
