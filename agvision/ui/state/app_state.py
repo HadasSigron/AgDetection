@@ -24,16 +24,17 @@ class AppState:
 
     # Auto-detection toggles/fields (autodetect later via core.registry.autodetect)
     model_auto: bool = True
-    model_format: Optional[str] = None
+    model_format: Optional[str] = None   # e.g., "onnx" | "torchscript" | "script"
     model_arch: Optional[str] = None
     labels_file: Optional[str] = None
 
     # Benchmark selection (populated by BenchmarkPicker)
     benchmark_id: Optional[str] = None
+    benchmark_yaml: Optional[str] = None  # <---- NEW: resolved YAML path
     benchmark_summary: Dict[str, Any] = field(default_factory=dict)
 
     # Run configuration (populated by RunControls)
-    device: str = "Auto"  # "Auto" | "CPU" | "GPU"
+    device: str = "Auto"   # "Auto" | "CPU" | "GPU"
     batch_size: int = 8
     metric_preset: str = "default"
 
