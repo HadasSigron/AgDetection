@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from typing import Dict, Type, overload, Any
-from agvision.core.runners.base import Runner
-from agvision.core.config.schema import TaskType  # Enum
+from core.runners.base import BaseRunner
+from core.config.schema import TaskType  # Enum
 from .classifier_runner import ClassifierRunner
 from .detector_runner import DetectorRunner
 from .segmenter_runner import SegmenterRunner

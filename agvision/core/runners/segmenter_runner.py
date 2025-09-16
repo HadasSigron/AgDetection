@@ -10,11 +10,11 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 import numpy as np
 from PIL import Image
 
-from agvision.core.runners.base import BaseRunner
-from agvision.core.config.schema import AppConfig, ModelFormat
-from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
-from agvision.core.metrics.segmentation import compute_metrics_from_config  # same API style as classifier
+from core.runners.base import BaseRunner
+from core.config.schema import AppConfig, ModelFormat
+from core.types.runner_result import RunnerResult, ensure_runner_result
+from core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
+from core.metrics.segmentation import compute_metrics_from_config  # same API style as classifier
 
 
 # ------------------------------- helpers --------------------------------------

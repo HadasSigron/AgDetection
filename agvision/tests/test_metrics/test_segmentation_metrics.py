@@ -2,7 +2,7 @@ from __future__ import annotations
 import numpy as np
 import math
 import pytest
-from agvision.core.metrics.segmentation import compute_per_class_iou_and_dice_batch
+from core.metrics.segmentation import compute_per_class_iou_and_dice_batch
 
 def assert_close(a, b, tol=1e-8):
     assert math.isclose(a, b, rel_tol=1e-6, abs_tol=tol)
