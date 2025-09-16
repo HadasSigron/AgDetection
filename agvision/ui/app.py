@@ -35,10 +35,12 @@ class App(QApplication):
         self.stack.setCurrentWidget(self.screen_task)
         self.stack.show()
 
-    def _go_to_runner(self):
-        # Navigate to the runner screen after task is chosen
-        self.stack.setCurrentWidget(self.screen_runner)
 
+    def _go_to_runner(self):
+        # Make sure the runner reflects the just-selected task
+        if hasattr(self.screen_runner, "on_task_changed"):
+            self.screen_runner.on_task_changed()
+        self.stack.setCurrentWidget(self.screen_runner)
 
 def main():
     # Allow running from repo root or from ui/
@@ -47,6 +49,9 @@ def main():
         sys.path.insert(0, str(repo_root))
     app = App(sys.argv)
     sys.exit(app.exec())
+
+
+
 
 
 if __name__ == "__main__":

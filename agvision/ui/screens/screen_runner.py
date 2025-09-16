@@ -172,6 +172,8 @@ class RunnerScreen(QWidget):
         return True
 
     def _on_run(self) -> None:
+        self.metrics_table.set_task_type(self.state.taskType or "Detection")
+
         if not self._require_ready():
             return
         if self.worker is not None:
@@ -229,3 +231,10 @@ class RunnerScreen(QWidget):
         # Append with benchmark_id (stored internally; not shown as a column)
         self.metrics_table.append_result(meta, metrics, benchmark_id=self.state.benchmark_id)
         self.progress_panel.on_log("\u2705 Completed.")
+
+    def on_task_changed(self) -> None:
+        """Call this after TaskSelectScreen sets state.taskType."""
+        try:
+            self.metrics_table.set_task_type(self.state.taskType or "Detection")
+        except Exception:
+            pass
