@@ -9,18 +9,18 @@ from .detector_runner import DetectorRunner
 from .segmenter_runner import SegmenterRunner
 
 # Map enums → runner classes
-_REGISTRY: Dict[TaskType, Type[Runner]] = {
+_REGISTRY: Dict[TaskType, Type[BaseRunner]] = {
     TaskType.classification: ClassifierRunner,
     TaskType.detection:     DetectorRunner,
     TaskType.segmentation:  SegmenterRunner,
 }
 
 @overload
-def get_runner(task: TaskType) -> Runner: ...
+def get_runner(task: TaskType) -> BaseRunner: ...
 @overload
-def get_runner(task: str) -> Runner: ...
+def get_runner(task: str) -> BaseRunner: ...
 
-def get_runner(task: TaskType | str) -> Runner:
+def get_runner(task: TaskType | str) -> BaseRunner:
     """
     Return a runner instance by task key.
 
