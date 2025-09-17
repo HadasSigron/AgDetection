@@ -8,21 +8,20 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 
-try:
-    from agvision.core.preprocessors.registry import list_preprocessors, get_preprocessor
-except Exception:
-    list_preprocessors = lambda: []
-    def get_preprocessor(k): raise KeyError("preprocessor registry not available")
+from agvision.core.preprocessors.registry import list_algorithms, get_algorithm
 
 
 class ImageProcessingDialog(QDialog):
     """
     Modal dialog for choosing an image-processing algorithm (preprocessor).
 
-    - Populates combo from registry on init.
-    - Renders simple config UI from algorithm.config_schema() (basic types only).
-    - Apply enabled only when a real algorithm (not None) is selected.
-    - On Apply: stores selected algorithm key and config; call selected_algorithm()/selected_config().
+    This variant imports the registry functions by their real names:
+      - list_algorithms()
+      - get_algorithm(name)
+
+    It maps the list_algorithms() output to the (key,label) shape the UI expects,
+    and then uses get_algorithm() to load the plugin object/class and read its
+    config_schema() if available.
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -75,27 +74,31 @@ class ImageProcessingDialog(QDialog):
     # ---------------------------
     def _populate_algorithms(self) -> None:
         """
-        Fill the combo with algorithms from registry.
-        Each item data is the algorithm key (string).
-        Expected registry function returns list of dicts like: {"key": "...", "label": "..."}
-        If your registry returns different shape, adapt here.
+        Fill the combo with algorithms from registry (list_algorithms).
+        list_algorithms() is expected to return a list of dicts like:
+          {"name": "...", "version": "...", "description": "..."}
+        We map that to combo items with userData == name.
         """
         try:
-            items = list_preprocessors()
+            items = list_algorithms() or []
         except Exception:
             items = []
 
+        # clear existing items except the first "None"
+        while self.combo.count() > 1:
+            self.combo.removeItem(1)
+
         # Support both shapes: list of dicts or list of strings
-        if items:
-            # remove existing 'None' entries except the first
-            # (we keep the "None" at index 0)
-            for it in items:
-                if isinstance(it, dict):
-                    key = it.get("key") or it.get("name") or it.get("label")
-                    label = it.get("label") or it.get("name") or key
-                else:
-                    key = str(it)
-                    label = key
+        for it in items:
+            if isinstance(it, dict):
+                key = it.get("name") or it.get("label") or it.get("key")
+                label = it.get("description") or it.get("label") or key
+            else:
+                key = str(it)
+                label = key
+            if key is None:
+                continue
+            if self.combo.findData(key) == -1:
                 self.combo.addItem(label, userData=key)
 
     # ---------------------------
@@ -113,16 +116,34 @@ class ImageProcessingDialog(QDialog):
             self._selected_algorithm_key = None
             return
 
-        # try to load algorithm and its schema
+        # try to load algorithm and its schema using get_algorithm(name)
         try:
-            alg = get_preprocessor(data)
+            alg = get_algorithm(data)
+            # if registry returned a class, try to instantiate (no-arg constructor)
+            if isinstance(alg, type):
+                try:
+                    alg = alg()
+                except Exception:
+                    # leave as-is; may require constructor args — then we can't read schema
+                    pass
+
             schema = {}
             try:
-                schema = alg.config_schema() or {}
+                if isinstance(alg, dict):
+                    # some registries may return metadata dicts including a schema
+                    schema = alg.get("config_schema", {}) or {}
+                else:
+                    cs = getattr(alg, "config_schema", None)
+                    if callable(cs):
+                        schema = cs() or {}
+                    elif isinstance(cs, dict):
+                        schema = cs
+                    else:
+                        schema = {}
             except Exception:
                 schema = {}
         except Exception:
-            # algorithm not found or registry missing — show disabled state
+            # algorithm not found or registry error — show disabled state
             self.config_group.setTitle("Parameters (unavailable)")
             self.config_group.setVisible(True)
             self.config_layout.addRow(QLabel("Configuration not available for selected algorithm."))
@@ -238,7 +259,7 @@ class ImageProcessingDialog(QDialog):
     # public getters for caller
     # ---------------------------
     def selected_algorithm(self) -> Optional[str]:
-        """Return the algorithm key, or None when 'None' is selected."""
+        """Return the algorithm key (name from registry), or None when 'None' is selected."""
         return self._selected_algorithm_key
 
     def selected_config(self) -> Dict[str, Any]:
