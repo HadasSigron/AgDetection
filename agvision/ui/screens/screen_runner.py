@@ -23,8 +23,8 @@ from PyQt6.QtCore import QThreadPool
 import threading
 import os
 import cv2
-from agvision.ui.workers.preproc_worker import PreprocWorker   # וורקר ה-preproc שלך
-from agvision.core.preprocessors.registry import get_algorithm   # לקבל את האלגוריתם
+from agvision.ui.workers.preproc_worker import PreprocWorker
+from agvision.core.preprocessors.registry import get_algorithm
 
 class RunnerScreen(QWidget):
     """
