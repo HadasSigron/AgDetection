@@ -142,24 +142,24 @@ class EvalWorker(QRunnable):
                 overrides=self.overrides,
             )
 
-            # minimal logging
-            try:
-                self.signals.message.emit(
-                    "[EvalWorker] Config → "
-                    f"task={getattr(cfg, 'task', '?')}, "
-                    f"benchmark={getattr(cfg, 'benchmark_name', '?')}, "
-                    f"dataset.kind={getattr(cfg.dataset, 'kind', '?')}, "
-                    f"img_dir={getattr(cfg.dataset, 'img_dir', '?')}, "
-                    f"mask_dir/ann={getattr(cfg.dataset, 'mask_dir', getattr(cfg.dataset, 'ann_file', '?'))}, "
-                    f"metrics={list(getattr(cfg.eval, 'metrics', []))}"
-                )
-            except Exception:
-                pass
-
-            # --- dataset ---
+            # --- dataset (גנרי) ---
             dataset = build_dataset_adapter(cfg)
-            n = len(dataset) if hasattr(dataset, "__len__") else 0
+
+            # לוג כללי מתוך האדאפטר (describe)
+            desc = getattr(dataset, "describe", lambda: {})()
+            if desc:
+                self.signals.message.emit("[EvalWorker] Resolved paths:")
+                for k, v in desc.items():
+                    self.signals.message.emit(f"  {k}={v}")
+
+            # בדיקת גודל
+            try:
+                n = len(dataset)
+            except Exception:
+                n = -1
             self.signals.message.emit(f"[EvalWorker] Dataset size: {n} samples.")
+            if n <= 0:
+                raise RuntimeError("Dataset is empty. Check dataset paths / matching file names / COCO instances JSON.")
 
             # --- run ---
             runner = get_runner(cfg.task)
@@ -189,7 +189,6 @@ class EvalWorker(QRunnable):
                 "task": getattr(getattr(cfg, "task", None), "value", str(getattr(cfg, "task", "Unknown"))),
                 "metrics": m,
                 "artifacts": artifacts,
-                # model meta is optional; the UI can override from state if needed
             }
             self.signals.result.emit(payload)
             self.signals.finished.emit(payload)

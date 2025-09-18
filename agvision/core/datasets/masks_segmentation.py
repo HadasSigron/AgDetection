@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Any
 
+from core.datasets.base import BaseAdapter  # << חדש: חוזה אדאפטרים
+
 # Supported image extensions (case-insensitive on Windows; we still normalize)
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 _MASK_EXT = ".png"  # masks are typically PNGs
@@ -19,7 +21,7 @@ class _SegSample:
     label: int = 0      # not used for semantic seg; kept for uniformity
 
 
-class MaskSegmentationFolderAdapter:
+class MaskSegmentationFolderAdapter(BaseAdapter):  # << חדש: יורש מ-BaseAdapter
     """
     A robust folder-based segmentation adapter.
 
@@ -35,9 +37,25 @@ class MaskSegmentationFolderAdapter:
     This keeps the runner contract simple and decoupled from directory layout.
     """
 
+    # -------- חדש: בנייה מקונפיג (Plugin-style) --------
+    @classmethod
+    def build_from_config(cls, cfg) -> "MaskSegmentationFolderAdapter":
+        """
+        Build adapter directly from AppConfig-style cfg:
+          cfg.dataset.root, img_dir, mask_dir
+        """
+        root = Path(str(cfg.dataset.root)).expanduser().resolve()
+        images_dir = (root / (getattr(cfg.dataset, "img_dir", None) or "images")).resolve()
+        masks_dir  = (root / (getattr(cfg.dataset, "mask_dir", None) or "masks")).resolve()
+        return cls(images_dir, masks_dir)
+
+    # -------- חדש: תיאור סטנדרטי ללוג של ה-Worker --------
+    def describe(self) -> Dict[str, Any]:
+        return {"images": str(self.images_dir), "masks": str(self.masks_dir)}
+
     def __init__(self, images_dir: Path, masks_dir: Path) -> None:
-        self.images_dir = images_dir
-        self.masks_dir = masks_dir
+        self.images_dir = Path(images_dir).expanduser().resolve()
+        self.masks_dir = Path(masks_dir).expanduser().resolve()
         self._samples: List[_SegSample] = []
         self._build_index()
 
