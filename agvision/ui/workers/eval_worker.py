@@ -142,9 +142,24 @@ class EvalWorker(QRunnable):
                 pass
 
             # 2) Dataset
+
             dataset = build_dataset_adapter(cfg)
-            n = len(dataset) if hasattr(dataset, "__len__") else 0
+
+            # לוג כללי מתוך האדאפטר (describe)
+            desc = getattr(dataset, "describe", lambda: {})()
+            if desc:
+                self.signals.message.emit("[EvalWorker] Resolved paths:")
+                for k, v in desc.items():
+                    self.signals.message.emit(f"  {k}={v}")
+
+            # בדיקת גודל
+            try:
+                n = len(dataset)
+            except Exception:
+                n = -1
             self.signals.message.emit(f"[EvalWorker] Dataset size: {n} samples.")
+            if n <= 0:
+                raise RuntimeError("Dataset is empty. Check dataset paths / matching file names / COCO instances JSON.")
 
             # 3) Runner
             runner = get_runner(cfg.task)
