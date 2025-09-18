@@ -23,7 +23,7 @@ eval:
   batch_size: 2
   num_workers: 2
   device: cpu
-  metrics: [miou, pixel_accuracy]
+  metrics: [mean_accuracy, pixel_accuracy]
 
 paths:
   runs_root: runs
