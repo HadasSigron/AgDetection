@@ -27,7 +27,7 @@ from .schema import (
 
 DEFAULT_METRICS: Dict[TaskType, List[str]] = {
     TaskType.classification: ["accuracy", "macro_f1"],
-    TaskType.detection: ["map50", "map5095"],     # mAP@0.5 and mAP@[.5:.95]
+    TaskType.detection:  ['mAP@0.5:0.95', 'AP@0.5'],     # mAP@0.5 and mAP@[.5:.95]
     TaskType.segmentation: ["miou", "dice"],
 }
 

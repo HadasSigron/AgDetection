@@ -8,6 +8,12 @@ from typing import Dict, Iterable, List
 
 # assume evaluate_coco(...) already exists in this module
 
+ALIASES = {
+    "map": "mAP@0.5:0.95",
+    "map5095": "mAP@0.5:0.95",
+    "map50": "AP@0.5",
+}
+
 def compute_metrics_from_config(
     dataset: any,
     preds_json_path: str,
