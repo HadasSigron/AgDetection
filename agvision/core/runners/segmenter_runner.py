@@ -13,9 +13,12 @@ from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
 from core.models.registry import load_segmenter
 from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
 from core.metrics.segmentation import compute_metrics_from_config
 
+
+
+from core.eval.store import make_run_dir
+from core.eval.reporter import save_predictions, save_summary
 
 # ------------------------------- helpers --------------------------------------
 

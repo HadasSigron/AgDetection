@@ -1,5 +1,4 @@
-﻿
-# agvision/core/runners/detector_runner.py
+﻿# agvision/core/runners/detector_runner.py
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,7 +7,8 @@ from typing import Any, Dict, Iterable, List
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
 from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.eval.reporter import make_run_dir, save_predictions, save_summary
+from core.eval.store import make_run_dir                    # << כאן השינוי
+from core.eval.reporter import save_predictions, save_summary
 from core.metrics.detection import compute_metrics_from_config  # <-- like classifier runner
 
 # optional registry loader
@@ -54,15 +54,8 @@ def _image_ids(dataset: Any) -> List[int]:
 
 
 def _out_dir(cfg: AppConfig) -> Path:
-    """Resolve run output directory (respect eval.params.out_dir, else under runs_root)."""
-    params = getattr(cfg.eval, "params", {}) or {}
-    user_out = params.get("out_dir")
-    if user_out:
-        p = Path(str(user_out))
-        p.mkdir(parents=True, exist_ok=True)
-        return p
-    rel = Path(make_run_dir("Detection", cfg.domain.value, cfg.benchmark_name))
-    return rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
+    """Resolve run output directory using store.make_run_dir(cfg)."""
+    return make_run_dir(cfg)
 
 
 def _dynamic_detector_from_script(cfg: AppConfig):

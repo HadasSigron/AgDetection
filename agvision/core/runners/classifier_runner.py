@@ -10,7 +10,8 @@ from typing import Any, Dict, Iterable, List, Optional
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
 from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.eval.reporter import make_run_dir  # runs/<task>/<domain>/<bench>/<ts>
+from core.eval.store import make_run_dir
+from core.eval.reporter import save_predictions, save_summary
 from core.metrics.classification import compute_metrics_from_config
 
 # Optional wrapper (loaded only if present)
