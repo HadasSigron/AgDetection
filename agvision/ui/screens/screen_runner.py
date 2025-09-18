@@ -181,6 +181,7 @@ class RunnerScreen(QWidget):
 
     def _on_run(self) -> None:
         # Pick a default table layout until the worker returns the real task
+        self.metrics_table.refresh_metric_keys_from_state()
         self.metrics_table.set_task_type(self.state.taskType or "Detection")
 
         if not self._require_ready():
@@ -241,6 +242,9 @@ class RunnerScreen(QWidget):
         self.metrics_table.set_filter_mode(
             "current" if self.chk_show_current_only.isChecked() else "all"
         )
+
+
+
 
     def _on_stop(self) -> None:
         if self.worker is not None:
