@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-
-
 from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional, Union
@@ -49,7 +47,7 @@ class ModelFormat(str, Enum):
     onnx = "onnx"
     tensorrt = "tensorrt"
     script = "script"         # user-provided Python plugin (file + entrypoint)
-    pytorch = "pytorch" 
+    pytorch = "pytorch"       # plain *.pt/*.pth via Python
 
 # ----------------------------- Models ------------------------------------------
 
