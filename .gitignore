@@ -81,7 +81,7 @@ Thumbs.db
 *.env
 
 # models / weights
-models/
+.models/
 *.pt
 *.pth
 *.onnx
@@ -89,10 +89,12 @@ models/
 *.hdf5
 
 # data
-datasets/
+.datasets/
 *.zip
 
 # runs / outputs / logs
 runs/
 results.jsonl
 
+agvision/data/
+!agvision/data/.gitkeep
