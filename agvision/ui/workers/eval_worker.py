@@ -142,7 +142,6 @@ class EvalWorker(QRunnable):
                 pass
 
             # 2) Dataset
-
             dataset = build_dataset_adapter(cfg)
 
             # לוג כללי מתוך האדאפטר (describe)
