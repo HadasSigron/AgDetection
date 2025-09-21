@@ -5,8 +5,8 @@ domain: segmentation
 
 dataset:
   kind: masks_segmentation
-  root: data/benchmarks/segmentation/coco8-seg-masks   
-  img_dir: images                                      
+  root:  "data/benchmarks/segmentation/coco8-seg-masks"
+  img_dir: images                                     
   mask_dir: masks
   classes: [background]
   transforms:
