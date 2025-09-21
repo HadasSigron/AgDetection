@@ -1,25 +1,19 @@
-# agvision/core/runners/classifier_runner.py
+# core/runners/classifier_runner.py
 from __future__ import annotations
 
+import os
 import json
 import time
 import importlib.util
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
+from core.models.registry import load_classifier
 from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.eval.store import make_run_dir
-from core.eval.reporter import save_predictions, save_summary
 from core.metrics.classification import compute_metrics_from_config
-
-# Optional wrapper (loaded only if present)
-try:
-    from core.models.torchscript import TorchscriptClassifier  # noqa: F401
-except Exception:
-    TorchscriptClassifier = None  # type: ignore[misc]
-
 
 # ------------------------------- helpers --------------------------------------
 
@@ -43,11 +37,63 @@ def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
     return iter(dataset)
 
 
+def _safe_str(x: object) -> str:
+    """
+    Convert enums / objects to a clean string for path segments.
+    - If x has `.value`, use it; else use str(x).
+    - Strip/replace path-unfriendly characters.
+    """
+    try:
+        val = getattr(x, "value", x)
+    except Exception:
+        val = x
+    s = str(val)
+    return s.replace(os.sep, "_").replace(":", "_").strip()
+
+
+def _task_name(_: AppConfig) -> str:
+    return "Classification"
+
+
+def _resolve_domain(cfg: AppConfig) -> str:
+    if hasattr(cfg, "domain") and cfg.domain is not None:
+        return _safe_str(cfg.domain)
+    if hasattr(cfg, "benchmark") and getattr(cfg.benchmark, "domain", None) is not None:
+        return _safe_str(cfg.benchmark.domain)
+    return "default"
+
+
+def _resolve_benchmark(cfg: AppConfig) -> str:
+    for key in ("benchmark_id", "benchmark_name"):
+        if hasattr(cfg, key) and getattr(cfg, key):
+            return _safe_str(getattr(cfg, key))
+    if hasattr(cfg, "benchmark"):
+        for key in ("id", "name"):
+            if hasattr(cfg.benchmark, key) and getattr(cfg.benchmark, key):
+                return _safe_str(getattr(cfg.benchmark, key))
+    return "benchmark"
+
+
+def _runs_root(cfg: AppConfig) -> Path:
+    try:
+        root = getattr(getattr(cfg, "outputs", None), "root_dir", None)
+        if root:
+            return Path(str(root))
+    except Exception:
+        pass
+    try:
+        root = getattr(getattr(cfg, "paths", None), "runs_root", None)
+        if root:
+            return Path(str(root))
+    except Exception:
+        pass
+    return Path("runs")
+
+
 def _out_dir(cfg: AppConfig) -> Path:
     """
-    Resolve the output directory:
-      1) Respect cfg.eval.params['out_dir'] if provided.
-      2) Otherwise use the reporter convention under cfg.paths.runs_root.
+    Create: runs/<Task>/<Domain>/<Benchmark>/<YYYYmmdd_HHMMSS>/
+    If cfg.eval.params['out_dir'] is provided, use it as-is.
     """
     params = getattr(cfg.eval, "params", {}) if hasattr(cfg, "eval") else {}
     user_out = params.get("out_dir")
@@ -56,8 +102,10 @@ def _out_dir(cfg: AppConfig) -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    rel = Path(make_run_dir("Classification", cfg.domain.value, cfg.benchmark_name))
-    return rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
+    root = _runs_root(cfg)
+    out = root / _task_name(cfg) / _resolve_domain(cfg) / _resolve_benchmark(cfg) / datetime.now().strftime("%Y%m%d_%H%M%S")
+    out.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def _dynamic_import(script_path: Path) -> Any:
@@ -101,40 +149,43 @@ def _build_classifier_from_script(cfg: AppConfig) -> Any:
             f"Entrypoint '{entry_name}' not found in {script_path}. "
             f"Expected a callable that returns a model."
         )
-    return getattr(module, entry_name)(cfg)  # pass cfg so the plugin can read device/imgsz/num_classes/etc.
+    return getattr(module, entry_name)(cfg)
 
 
 def _load_classifier(cfg: AppConfig) -> Any:
     """
-    Build/Load a classifier according to cfg.model.format.
+    Build/Load a classifier according to cfg.model.format:
 
-    Supported:
-      - script:      dynamic plugin file
-      - torchscript: TorchscriptClassifier wrapper (if available)
-
-    Not yet wired here (raise NotImplementedError):
-      - timm, onnx, tensorrt
+      - script      → dynamic plugin file (models/<name>.py)
+      - onnx/timm/… → via core.models.registry.load_classifier(opts)
     """
     fmt = cfg.model.format
 
     if fmt == ModelFormat.script:
         return _build_classifier_from_script(cfg)
 
-    if fmt == ModelFormat.torchscript:
-        if TorchscriptClassifier is None:
-            raise RuntimeError("TorchscriptClassifier wrapper is not available in this build.")
-        weights = (cfg.model.weights or "").as_posix()
-        if not weights:
-            raise ValueError("cfg.model.weights is required for format='torchscript'.")
-        device = cfg.model.device if cfg.model.device != "auto" else cfg.eval.device
-        imgsz = int(cfg.model.imgsz or cfg.dataset.input_size)
-        return TorchscriptClassifier(weights, device=device, imgsz=imgsz)
+    # Registry-backed loaders (e.g., '.onnx' -> core.models.onnx_classifier.OnnxClassifier)
+    weights = (getattr(cfg.model, "weights", None) or cfg.model.path)
+    weights = Path(str(weights)).as_posix()
 
-    if fmt in (ModelFormat.timm, ModelFormat.onnx, ModelFormat.tensorrt):
-        raise NotImplementedError(f"Model format '{fmt.value}' is not wired yet in ClassifierRunner.")
+    device = (getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu")
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 224)) or 224)
 
-    raise ValueError(f"Unsupported model format for classifier: {fmt.value!r}")
+    # Optional normalization and behavior (model.* overrides eval.params.*)
+    params = dict(getattr(cfg.eval, "params", {}) or {})
+    extra  = dict(getattr(cfg.model, "extra", {}) or {})
+    mean = tuple(extra.get("mean", params.get("mean", (0.485, 0.456, 0.406))))
+    std  = tuple(extra.get("std",  params.get("std",  (0.229, 0.224, 0.225))))
+    return_probs = bool(extra.get("return_probs", params.get("return_probs", True)))
 
+    return load_classifier({
+        "model_path": weights,
+        "device": device,
+        "imgsz": imgsz,
+        "mean": mean,
+        "std":  std,
+        "return_probs": return_probs,
+    })
 
 
 # --------------------------------- runner --------------------------------------
@@ -152,10 +203,11 @@ class ClassifierRunner(BaseRunner):
           Otherwise, build a model by cfg.model.format and run batched inference.
 
     Outputs:
-      - metrics: accuracy / precision / recall / f1 (see compute_prf1_accuracy)
+      - metrics: accuracy / precision / recall / f1 (see compute_metrics_from_config)
       - artifacts:
           * predictions_json        (per-sample predictions [+ optional probs])
           * runtime_sec             (wall-clock runtime as a string)
+          * run_dir                 (output directory created for this run)
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
@@ -170,20 +222,18 @@ class ClassifierRunner(BaseRunner):
             y_true = [int(p["label"]) for p in preds]
             y_pred = [int(p["pred"]) for p in preds]
 
-            # after building y_true/y_pred and before returning
-            avg = str(cfg.eval.params["average"])  # guaranteed by your defaults.py
-            requested = list(cfg.eval.metrics)     # guaranteed by your defaults.py
-            # try to extract probs if present in the predictions json
             probs_list = [p.get("probs") for p in preds]
             probs = None
             if probs_list and all(isinstance(pr, list) and len(pr) > 0 for pr in probs_list):
                 probs = probs_list  # type: ignore[assignment]
 
-            strict = bool(getattr(cfg.eval, "params", {}).get("metrics_strict", True))
+            avg = str(getattr(getattr(cfg, "eval", None), "params", {}).get("average", "macro"))
+            requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or ["accuracy", "precision", "recall", "f1"])
+            strict = bool(getattr(getattr(cfg, "eval", None), "params", {}).get("metrics_strict", True))
+
             metrics = compute_metrics_from_config(
                 y_true, y_pred, probs=probs, requested=requested, average=avg, strict=strict
             )
-
 
             return ensure_runner_result({
                 "metrics": metrics,
@@ -196,7 +246,8 @@ class ClassifierRunner(BaseRunner):
 
         # --------- (B) Inference ----------
         model = _load_classifier(cfg)
-        bs = int(getattr(cfg.eval, "batch_size", 16) or 16)
+        # UI batch_size groups file I/O; the backend may internally chunk to static batch if needed.
+        bs = int(getattr(getattr(cfg, "eval", None), "batch_size", 16) or 16)
 
         y_true: List[int] = []
         y_pred: List[int] = []
@@ -215,16 +266,17 @@ class ClassifierRunner(BaseRunner):
             self._flush_batch(model, batch, y_true, y_pred, all_preds)
 
         preds_path.write_text(json.dumps(all_preds, ensure_ascii=False), encoding="utf-8")
-        # after preds_path.write_text(...)
-        avg = str(cfg.eval.params["average"])
-        requested = list(cfg.eval.metrics)
-        # extract probs if the model returned them (stored in all_preds)
+
+        # Compute metrics
+        avg = str(getattr(getattr(cfg, "eval", None), "params", {}).get("average", "macro"))
+        requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or ["accuracy", "precision", "recall", "f1"])
+
         probs_list = [p.get("probs") for p in all_preds]
         probs = None
         if probs_list and all(isinstance(pr, list) and len(pr) > 0 for pr in probs_list):
             probs = probs_list  # type: ignore[assignment]
 
-        strict = bool(getattr(cfg.eval, "params", {}).get("metrics_strict", True))
+        strict = bool(getattr(getattr(cfg, "eval", None), "params", {}).get("metrics_strict", True))
         metrics = compute_metrics_from_config(
             y_true, y_pred, probs=probs, requested=requested, average=avg, strict=strict
         )
@@ -269,12 +321,13 @@ class ClassifierRunner(BaseRunner):
         y_true.extend(labels)
         y_pred.extend([int(p) for p in preds])
 
-        # Align probs list length with batch; store None if no probs provided.
-        for s, pred, prob in zip(batch, preds, (probs or [[]] * len(batch))):
+        if probs is None:
+            probs = [None] * len(batch)  # type: ignore[assignment]
+        for s, pred, prob in zip(batch, preds, probs):
             out_json.append({
                 "id": int(s.get("id", 0)),
                 "path": str(s["path"]),
                 "label": int(s["label"]),
                 "pred": int(pred),
-                "probs": (prob if prob else None),
+                "probs": (prob if prob is not None and len(prob) > 0 else None),
             })
