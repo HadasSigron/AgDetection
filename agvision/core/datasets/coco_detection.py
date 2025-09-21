@@ -6,20 +6,23 @@ from core.datasets.base import BaseAdapter
 
 class COCODetectionAdapter(BaseAdapter):
     """
-    COCO detection adapter.
+    COCO Detection dataset adapter.
 
-    חוזה ל-Runner:
-    - len(adapter) -> מספר דגימות אחרי סינון לקבצים שקיימים פיזית
-    - iter_samples() -> מחזיר מילונים אחידים: {"id": int, "path": str, "width": int?, "height": int?}
-    - describe() -> לוג ידידותי ל-UI
-    - image_ids() -> רשימת מזהי תמונות (לא חובה, אבל נוח למטריקות)
+    Contract (used by EvalWorker/Runner):
+      - class_names() -> list[str]
+      - num_classes() -> int
+      - split_exists(name: str) -> bool
+      - iter_samples(split: str = "val") -> Iterator[dict]
+      - image_count(split: str = "val") -> int
+      - describe() -> dict[str, any]
     """
+
     def __init__(self, images_dir: Path, ann_path: Path):
         self.images_dir = Path(images_dir).expanduser().resolve()
         self.ann_path = Path(ann_path).expanduser().resolve()
         self.coco = COCO(str(self.ann_path))
 
-        # סנן לרשומות שיש להן קובץ קיים בדיסק
+        # Pre-compute only ids that actually exist on disk
         ids: List[int] = []
         for im in self.coco.loadImgs(self.coco.getImgIds()):
             p = self.images_dir / im["file_name"]
@@ -27,8 +30,16 @@ class COCODetectionAdapter(BaseAdapter):
                 ids.append(int(im["id"]))
         self._ids = ids
 
+        # Cache class names (sorted by category id)
+        self._cats = {int(c["id"]): str(c["name"]) for c in self.coco.loadCats(self.coco.getCatIds())}
+
+    # ---- Factory method (expected by factory.register_dataset) ----
     @classmethod
-    def build_from_config(cls, cfg) -> "COCODetectionAdapter":
+    def from_config(cls, cfg) -> "COCODetectionAdapter":
+        """
+        Build adapter from typed AppConfig.
+        NOTE: Our factory expects a 'from_config' method (not 'build_from_config').
+        """
         root = Path(str(cfg.dataset.root)).expanduser().resolve()
         images_dir = (root / (getattr(cfg.dataset, "img_dir", None) or "images")).resolve()
 
@@ -42,17 +53,36 @@ class COCODetectionAdapter(BaseAdapter):
 
         return cls(images_dir, ann_path)
 
-    # ---------- API ל-Worker/Runner ----------
+    # Backward alias if something elsewhere still imports build_from_config
+    build_from_config = from_config
+
+    # ---------- Adapter API ----------
     def describe(self) -> Dict[str, Any]:
         return {"images": str(self.images_dir), "ann": str(self.ann_path)}
 
-    def __len__(self) -> int:
+    def class_names(self) -> list[str]:
+        # Return class names ordered by category id
+        return [self._cats[k] for k in sorted(self._cats.keys())] if self._cats else []
+
+    def num_classes(self) -> int:
+        return len(self._cats)
+
+    def split_exists(self, name: str) -> bool:
+        # COCO here is provided as a single split (we ignore 'name')
+        return True
+
+    def image_count(self, split: str = "val") -> int:
+        """EvalWorker uses this; return the number of valid images."""
         return len(self._ids)
 
-    def iter_samples(self) -> Iterator[Dict[str, Any]]:
+    def __len__(self) -> int:
+        # Kept for general Python semantics
+        return len(self._ids)
+
+    def iter_samples(self, split: str = "val") -> Iterator[Dict[str, Any]]:
         """
-        מחזיר דגימות עבור inference בפורמט אחיד:
-          {"id": <int>, "path": <str>, "width": <int?>, "height": <int?>}
+        Yield normalized samples:
+          {"id": int, "path": str, "width": int|None, "height": int|None}
         """
         if not self._ids:
             return
@@ -66,18 +96,15 @@ class COCODetectionAdapter(BaseAdapter):
                 "height": int(im["height"]) if "height" in im else None,
             }
 
-    # לא חובה, אבל עוזר למטריקות לבחור בדיוק את התמונות שהוערכו
     def image_ids(self) -> List[int]:
         return list(self._ids)
 
-    # שמור את __getitem__ הישן רק אם מקום אחר בקוד עוד משתמש בו (לא חובה ל-Runner הנוכחי)
     def __getitem__(self, idx: int):
         img_id = self._ids[idx]
         im = self.coco.loadImgs([img_id])[0]
         p = self.images_dir / im["file_name"]
         anns = self.coco.loadAnns(self.coco.getAnnIds(imgIds=[img_id]))
         return p, anns, im
-
 
     def coco_gt(self):
         """Compatibility shim for metrics code: return the ground-truth COCO object."""
