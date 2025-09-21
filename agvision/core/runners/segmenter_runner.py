@@ -50,9 +50,13 @@ def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
 def _out_dir(cfg: AppConfig) -> Path:
     """
     Resolve the output directory:
+
+    Priority:
       1) Respect cfg.eval.params['out_dir'] if provided.
-      2) Otherwise use the reporter convention under cfg.paths.runs_root.
-    Also avoids double 'runs/' and ensures the directory exists.
+      2) Try reporter.make_run_dir() with modern or legacy signatures.
+      3) Fallback to: <runs_root>/<Task>/<domain>/<benchmark>/<timestamp-like stub>
+
+    Always avoids double 'runs/' and ensures the directory exists.
     """
     params = getattr(cfg.eval, "params", {}) if hasattr(cfg, "eval") else {}
     user_out = params.get("out_dir")
@@ -61,13 +65,31 @@ def _out_dir(cfg: AppConfig) -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    rel = Path(make_run_dir("Segmentation", cfg.domain.value, cfg.benchmark_name))
-    # Guard against "runs/runs/*"
+    # ---- Try reporter.make_run_dir with multiple signatures ----
+    rel: Path | None = None
+    try:
+        # Newer API: make_run_dir(task, domain, benchmark)
+        rel = Path(make_run_dir("Segmentation", cfg.domain.value, cfg.benchmark_name))  # type: ignore[arg-type]
+    except TypeError:
+        try:
+            # Legacy API: make_run_dir() returns a relative path
+            rel = Path(make_run_dir())  # type: ignore[misc]
+        except Exception:
+            rel = None
+
+    # ---- Fallback if reporter API is not as expected ----
+    if rel is None:
+        # Minimal deterministic fallback (no real timestamp; fine for tests)
+        rel = Path("runs") / "Segmentation" / str(cfg.domain.value) / str(cfg.benchmark_name) / "test"
+
+    # Avoid "runs/runs/*" if reporter already prefixed it
     if not rel.is_absolute() and rel.parts and rel.parts[0].lower() == "runs":
         rel = Path(*rel.parts[1:])
+
     out = rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
     out.mkdir(parents=True, exist_ok=True)
     return out
+
 
 
 def _dynamic_import(script_path: Path) -> Any:

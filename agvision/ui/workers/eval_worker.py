@@ -127,7 +127,6 @@ class EvalWorker(QRunnable):
                 overrides=self.overrides,
             )
 
-
             # Log a concise summary
             try:
                 self.signals.message.emit(
@@ -190,7 +189,6 @@ class EvalWorker(QRunnable):
             # 6) Compose a single payload the UI expects
             requested_metrics = list(_safe_get(cfg, "eval", "metrics", default=[]))
             payload = {
-
                 "task": str(getattr(getattr(cfg, "task", None), "value", getattr(cfg, "task", "Unknown"))),
                 "benchmark": str(getattr(cfg, "benchmark_name", "")),
                 "requested_metrics": requested_metrics,          # RAW keys from YAML

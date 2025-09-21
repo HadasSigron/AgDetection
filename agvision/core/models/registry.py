@@ -32,12 +32,27 @@ def _autoload_builtin_plugins() -> None:
     Import built-in model loader modules so their @register_* decorators run.
     Keep imports inside try/except — optional dependencies may not be installed yet.
     """
+    # Simulators (if your project provides them) — safe if missing
     try:
-        from . import onnx_segmenter  # registers ".onnx"
-        _ = onnx_segmenter  # silence linters
+        from . import simulate  # registers "simulate" for multiple types (if implemented)
+        _ = simulate
     except Exception as e:
-        # Don't crash on import; leave a breadcrumb in stdout for debugging.
+        print(f"[models.registry] WARN: failed to autoload simulate: {e}")
+
+    # Classifier backends
+    try:
+        from . import onnx_classifier  # registers ".onnx" for classifiers
+        _ = onnx_classifier
+    except Exception as e:
+        print(f"[models.registry] WARN: failed to autoload onnx_classifier: {e}")
+
+    # Segmenter backends
+    try:
+        from . import onnx_segmenter  # registers ".onnx" for segmenters
+        _ = onnx_segmenter
+    except Exception as e:
         print(f"[models.registry] WARN: failed to autoload onnx_segmenter: {e}")
+
 
 # Run once on module import
 _autoload_builtin_plugins()
@@ -45,10 +60,9 @@ _autoload_builtin_plugins()
 
 # -------------------------- loaders API --------------------------
 def load_detector(config: Dict[str, Any]) -> Any:
-    # Safe-guard: ensure plugins loaded even if file imported in unusual order
     _autoload_builtin_plugins()
 
-    if bool(config.get("simulate", False)):
+    if bool(config.get("simulate", False)) and "simulate" in _DETECTOR_LOADERS:
         return _DETECTOR_LOADERS["simulate"](config)
 
     mp = str(config.get("model_path", "")).strip()
@@ -63,7 +77,7 @@ def load_detector(config: Dict[str, Any]) -> Any:
 def load_classifier(config: Dict[str, Any]) -> Any:
     _autoload_builtin_plugins()
 
-    if bool(config.get("simulate", False)):
+    if bool(config.get("simulate", False)) and "simulate" in _CLASSIFIER_LOADERS:
         return _CLASSIFIER_LOADERS["simulate"](config)
 
     mp = str(config.get("model_path", "")).strip()
@@ -76,9 +90,9 @@ def load_classifier(config: Dict[str, Any]) -> Any:
 
 
 def load_segmenter(config: Dict[str, Any]) -> Any:
-    _autoload_builtin_plugins()  # <--- CRITICAL
+    _autoload_builtin_plugins()
 
-    if bool(config.get("simulate", False)):
+    if bool(config.get("simulate", False)) and "simulate" in _SEGMENTER_LOADERS:
         return _SEGMENTER_LOADERS["simulate"](config)
 
     mp = str(config.get("model_path", "")).strip()
