@@ -36,6 +36,23 @@ def make_overlay(image: np.ndarray, mask: np.ndarray, alpha=0.5):
     blended = Image.alpha_composite(img, overlay)
     return blended.convert("RGB")
 
+def extract_object_from_mask(image: np.ndarray, mask: np.ndarray, background_color=(255, 255, 255)):
+    """Extract the object from image using the mask, preserving original colors of the object"""
+    if image.ndim == 2:
+        image = np.repeat(image[:, :, None], 3, axis=2)
+    
+    # Ensure mask is binary and same spatial dimensions as image
+    mask_binary = (mask > 0).astype(bool)
+    
+    # Create output with white background
+    h, w = mask_binary.shape[:2]
+    extracted = np.full((h, w, 3), background_color, dtype=np.uint8)
+    
+    # Copy original object pixels where mask is True
+    extracted[mask_binary] = image[mask_binary]
+    
+    return extracted
+
 def _score_contour_centrality(contour, img_shape):
     """Score contour based on size, position and centrality"""
     h, w = img_shape[:2]
@@ -167,9 +184,9 @@ def _validate_grabcut_rect(rect, img_shape):
 def grabcut_extract_mask(image: np.ndarray, iter_count: int = 5, rect_multiplier: float = 0.7):
     img = image.copy()
     if img.ndim == 2:
-        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
     h, w = img.shape[:2]
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
     
     # Try to find object-based rectangle first
     rect = _best_contour_rect_from_otsu(gray, expand=1.2)
@@ -206,7 +223,9 @@ def grabcut_extract_mask(image: np.ndarray, iter_count: int = 5, rect_multiplier
     fgdModel = np.zeros((1,65), np.float64)
 
     try:
-        cv2.grabCut(img, mask, rect, bgdModel, fgdModel, iterCount=iter_count, mode=cv2.GC_INIT_WITH_RECT)
+        # Convert RGB to BGR for grabCut (OpenCV expects BGR)
+        img_bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        cv2.grabCut(img_bgr, mask, rect, bgdModel, fgdModel, iterCount=iter_count, mode=cv2.GC_INIT_WITH_RECT)
         fg_mask = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 1, 0).astype(np.uint8)
         logger.info("GrabCut succeeded with rectangle: %s", rect)
     except Exception as e:
@@ -232,6 +251,8 @@ class GrabCutAlgorithm:
                 "save_mask": {"type": "boolean"},
                 "save_overlay": {"type": "boolean"},
                 "save_foreground_png": {"type": "boolean"},
+                "save_extracted_object": {"type": "boolean"},
+                "use_transparency_method": {"type": "boolean"},
                 "grabcut_iters": {"type": "integer"},
                 "rect_multiplier": {"type": "number"},
                 "overlay_alpha": {"type": "number"}
@@ -247,6 +268,7 @@ class GrabCutAlgorithm:
         save_mask = bool(config.get("save_mask", True))
         save_overlay = bool(config.get("save_overlay", True))
         save_foreground_png = bool(config.get("save_foreground_png", False))
+        save_extracted_object = bool(config.get("save_extracted_object", True))
         grabcut_iters = int(config.get("grabcut_iters", 5))
         rect_multiplier = float(config.get("rect_multiplier", 0.6))
         overlay_alpha = float(config.get("overlay_alpha", 0.5))
@@ -256,9 +278,12 @@ class GrabCutAlgorithm:
         preds_dir = os.path.join(run_dir, "predicted_masks")
         overlays_dir = os.path.join(run_dir, "overlays")
         fg_dir = os.path.join(run_dir, "foregrounds")
+        extracted_dir = os.path.join(run_dir, "extracted_objects")
         ensure_folder(preds_dir); ensure_folder(overlays_dir)
         if save_foreground_png:
             ensure_folder(fg_dir)
+        if save_extracted_object:
+            ensure_folder(extracted_dir)
 
         errors = []
         processed = 0
@@ -278,6 +303,10 @@ class GrabCutAlgorithm:
                     img_np = np.array(img.convert("RGB"))
                 else:
                     img_np = np.array(img)
+                    # Convert from BGR to RGB if this is a numpy array from OpenCV
+                    if img_np.ndim == 3 and img_np.shape[2] == 3:
+                        img_np = cv2.cvtColor(img_np, cv2.COLOR_BGR2RGB)
+                
                 if img_np.dtype != np.uint8:
                     img_np = img_np.astype(np.uint8)
 
@@ -294,6 +323,10 @@ class GrabCutAlgorithm:
                 if save_foreground_png:
                     rgba = np.dstack([img_np, (mask*255).astype(np.uint8)])
                     Image.fromarray(rgba).save(os.path.join(fg_dir, f"{sid}.png"))
+                # save extracted object
+                if save_extracted_object:
+                    extracted_obj = extract_object_from_mask(img_np, mask)
+                    Image.fromarray(extracted_obj).save(os.path.join(extracted_dir, f"{sid}.png"))
 
                 out_items.append({"id": sid, "output_image": mask, "meta": {}})
                 processed += 1
