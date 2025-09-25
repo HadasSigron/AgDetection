@@ -16,7 +16,7 @@ print("Available preprocessors:", list_algorithms())
 
 # Try to obtain the registered segment_center preprocessor.
 try:
-    pre = get_algorithm("segment_center")
+    pre = get_algorithm("grabcut")
 except KeyError:
     print("Preprocessor 'segment_center' not found in registry.")
     pre = None
@@ -50,7 +50,7 @@ if img is None:
 batch = [{"id": "smoke1", "image": img, "meta": {}}]
 
 # Configuration for the preprocessor run; these keys are preprocessor-specific.
-cfg = {"expand_factor": 1.2, "iterCount": 5, "max_resize": 800, "save_outputs": True}
+cfg = {"grabcut_iters": 5, "rect_multiplier": 1.2, "save_mask": True, "save_overlay": True}
 
 # Optional progress callback that the preprocessor may call with (processed, total).
 def progress_cb(processed, total):
