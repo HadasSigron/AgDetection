@@ -144,14 +144,14 @@ class EvalWorker(QRunnable):
             # 2) Dataset
             dataset = build_dataset_adapter(cfg)
 
-            # לוג כללי מתוך האדאפטר (describe)
+            # General log from adapter (describe)
             desc = getattr(dataset, "describe", lambda: {})()
             if desc:
                 self.signals.message.emit("[EvalWorker] Resolved paths:")
                 for k, v in desc.items():
                     self.signals.message.emit(f"  {k}={v}")
 
-            # בדיקת גודל
+            # Size check
             try:
                 n = len(dataset)
             except Exception:

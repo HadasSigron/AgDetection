@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 import cv2
 
-
 # ============================== I/O helpers ===================================
 
 def _load_mask_gray(path: str | Path) -> np.ndarray:

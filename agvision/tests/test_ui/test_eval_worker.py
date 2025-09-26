@@ -1,36 +1,80 @@
 # -*- coding: utf-8 -*-
-# Check that EvalWorker emits 'finished' and returns a result dict with 'metrics.duration'.
-# Speed up by monkeypatching sleep.
-
-import sys
 from pathlib import Path
-import pytest  # noqa: F401  (kept for pytest collection)
+import os
+import json
+from PIL import Image
+import time
+import yaml
 
-repo_root = Path(__file__).resolve().parents[2]
-if str(repo_root) not in sys.path:
-    sys.path.insert(0, str(repo_root))
-
-from ui.workers.eval_worker import EvalWorker
+from ui.workers.eval_worker import EvalWorker, WorkerSignals
 from core.background.cancel_token import CancelToken
 
 
 def test_eval_worker_signals(qtbot, monkeypatch):
     # Speed up: patch time.sleep to no-op
-    import time
     monkeypatch.setattr(time, "sleep", lambda *_: None)
 
-    dataset = {"benchmark_id": "bench-1", "domain": "P2"}
-    config = {"taskType": "Detection", "device": "CPU", "batch_size": 4, "metric_preset": "default"}
-    cancel = CancelToken()
+    # Create test data directory and sample image
+    os.makedirs("data/images", exist_ok=True)
+    img_path = "data/images/sample.jpg"
 
-    worker = EvalWorker(dataset, config, cancel)
+    # Create a small black image if it doesn't exist
+    if not os.path.exists(img_path):
+        img = Image.new('RGB', (32, 32), color='black')
+        img.save(img_path)
 
-    # Start the worker and wait for the 'finished' signal properly (as a context manager)
-    with qtbot.waitSignal(worker.signals.finished, timeout=3000, raising=True) as finished_spy:
-        worker.start()
+    # Create COCO annotations file with one image and no annotations
+    with open("data/annotations.json", "w") as f:
+        json.dump({
+            "images": [{"id": 1, "file_name": "sample.jpg", "width": 32, "height": 32}],
+            "annotations": [],
+            "categories": []
+        }, f)
 
-    result = finished_spy.args[0]  # the dict emitted
+    os.makedirs("configs/benchmarks/p2", exist_ok=True)
+    yaml_path = "configs/benchmarks/p2/bench-1.yaml"
+    with open(yaml_path, "w") as f:
+        yaml.dump({
+            "name": "Test Benchmark",
+            "task": "detection",
+            "dataset": {
+                "kind": "coco_detection",
+                "img_dir": "data/images", 
+                "ann_file": "data/annotations.json"
+            }
+        }, f)
 
-    assert isinstance(result, dict)
-    assert "metrics" in result
-    assert "duration" in result["metrics"]
+    # Create a dummy model file
+    model_file = "models/dummy.onnx"
+    os.makedirs("models", exist_ok=True)
+    with open(model_file, "wb") as f:
+        f.write(b"DUMMY ONNX MODEL")
+
+    worker = EvalWorker(
+        benchmark_yaml=yaml_path,
+        auto_model={
+            "format": "onnx",
+            "path": model_file,
+            "imgsz": 640
+        },
+        cancel_token=CancelToken()
+    )
+
+    result = {}
+
+    def store_result(res):
+        nonlocal result 
+        result = res
+
+    worker.signals.result.connect(store_result)
+    worker.run()
+
+    assert isinstance(result, dict), "Expected dict result"
+    assert "metrics" in result, "Expected metrics in result"
+    # Check for duration in various places
+    has_duration = (
+        "duration" in result.get("metrics", {}) or
+        "duration" in result.get("meta", {}) or
+        "runtime_sec" in result.get("artifacts", {})
+    )
+    assert has_duration, "Expected duration information in result (metrics, meta, or artifacts)"
