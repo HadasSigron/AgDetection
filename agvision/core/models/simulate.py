@@ -20,3 +20,4 @@ class SimulatedDetector:
                 dets.append([float(x1), float(y1), float(x2), float(y2), float(score), int(cls_id)])
             out.append(dets)
         return out
+    
