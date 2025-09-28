@@ -5,6 +5,7 @@ from .registry import register_detector, register_classifier
 # --- import wrappers ---
 from .simulate import SimulatedDetector                 # detection (simulate)
 from .yolo import YoloDetector                          # detection (.pt YOLO)
+from .onnx_detector import SimulatedOnnxDetector       # detection (ONNX)
 from .torchscript import TorchscriptClassifier, SimulatedClassifier  # classification (.pt/.ts + simulate)
 
 # ------- detectors -------
@@ -24,6 +25,10 @@ def _load_yolo_pt(cfg):
     )
 
 # ------- classifiers -------
+@register_detector(".onnx")
+def _load_onnx_detector(cfg):
+    return SimulatedOnnxDetector(cfg["model_path"])
+
 @register_classifier("simulate")
 def _load_sim_classifier(cfg):
     n = int(cfg.get("n_classes") or cfg.get("num_classes") or 1000)

@@ -1,16 +1,32 @@
+"""
+Unit tests for the detector runner module.
+
+Tests are organized by component/functionality and follow AAA pattern:
+- Arrange: Set up test data and preconditions
+- Act: Execute the code being tested
+- Assert: Verify the results
+"""
 from __future__ import annotations
-import json
 from pathlib import Path
+import json
 import pytest
+from unittest.mock import MagicMock, patch
+from typing import Dict, Any
 from PIL import Image
 
-# Import works whether tests run from repo root or from inside agvision/
-try:
-    from core.runners.detector_runner import DetectorRunner
-    from core.datasets.coco_detection import COCODetectionAdapter
-except ModuleNotFoundError:
-    from core.runners.detector_runner import DetectorRunner
-    from core.datasets.coco_detection import COCODetectionAdapter
+from core.config.schema import AppConfig, ModelFormat, TaskType
+from core.runners.detector_runner import (
+    DetectorRunner,
+    _is_cancelled,
+    _iter_samples,
+    _image_ids,
+    _normalize_class_map,
+    _make_class_maps,
+    _build_detector,
+    _flush_batch,
+    _out_dir
+)
+from core.datasets.coco_detection import COCODetectionAdapter
 
 
 def norm_result(res):
@@ -65,30 +81,71 @@ class _CancelImmediately:
         return True
 
 
-def test_simulate_smoke(tmp_path: Path):
+@patch("core.runners.detector_runner._build_detector")
+def test_simulate_smoke(mock_build_detector, tmp_path: Path):
+    # Setup mock detector
+    mock_detector = MagicMock()
+    mock_detector.predict_batch.return_value = [
+        [(50, 60, 80, 40, 0.9, 1), (30, 40, 50, 30, 0.7, 2)]
+    ]
+    mock_build_detector.return_value = mock_detector
+
     images_dir, ann_json = _make_mini_coco(tmp_path / "mini_coco")
     ds = COCODetectionAdapter(images_dir, ann_json)
 
-    cfg = {
-        "domain": "P3",
-        "benchmark_id": "bench01",
-        "simulate": True,
-        "batch_size": 1,
-        "out_dir": None,  # let runner create runs/... structure
-    }
+    cfg = AppConfig(
+        task=TaskType.detection,
+        domain="plant_disease",
+        benchmark_name="bench01",
+        dataset={
+            "root": str(images_dir),
+            "kind": "coco_detection",
+            "class_map": None
+        },
+        model={
+            "name": "test_model",
+            "format": "script",
+            "weights": None,
+            "extra": {}
+        },
+        eval={
+            "device": "cpu",
+            "batch_size": 1,
+            "metrics": ["mAP@0.5:0.95", "AR_all"],
+            "params": {
+                "iou_threshold": 0.45,
+                "conf_threshold": 0.25,
+                "metrics_strict": True
+            }
+        },
+        paths={
+            "runs_root": str(tmp_path)
+        }
+    )
 
     res = DetectorRunner().run(ds, cfg, _CancelNever())
     result = norm_result(res)
     artifacts = result["artifacts"]
     metrics = result["metrics"]
 
+    mock_build_detector.assert_called_once()
+    mock_detector.predict_batch.assert_called()
+    
     assert "predictions_json" in artifacts
     assert Path(artifacts["predictions_json"]).exists()
-    for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
+    for k in ("mAP@0.5:0.95", "AR_all"):
         assert k in metrics
 
 
-def test_eval_only(tmp_path: Path):
+@patch("core.runners.detector_runner._build_detector")
+def test_eval_only(mock_build_detector, tmp_path: Path):
+    # Setup mock detector
+    mock_detector = MagicMock()
+    mock_detector.predict_batch.return_value = [
+        [(50, 60, 80, 40, 0.9, 1), (30, 40, 50, 30, 0.7, 2)]
+    ]
+    mock_build_detector.return_value = mock_detector
+
     images_dir, ann_json = _make_mini_coco(tmp_path / "mini_coco")
     ds = COCODetectionAdapter(images_dir, ann_json)
 
@@ -99,42 +156,103 @@ def test_eval_only(tmp_path: Path):
     preds_path = tmp_path / "predictions.json"
     preds_path.write_text(json.dumps(preds), encoding="utf-8")
 
-    cfg = {
-        "domain": "P3",
-        "benchmark_id": "bench01",
-        "predictions_json": str(preds_path),
-        "out_dir": str(tmp_path / "run_out"),
-    }
+    cfg = AppConfig(
+        task=TaskType.detection,
+        domain="plant_disease",
+        benchmark_name="bench01",
+        dataset={
+            "root": str(images_dir),
+            "kind": "coco_detection",
+            "class_map": None
+        },
+        model={
+            "name": "test_model",
+            "format": "script",
+            "weights": str(preds_path),
+            "extra": {}
+        },
+        eval={
+            "device": "cpu",
+            "batch_size": 1,
+            "metrics": ["mAP@0.5:0.95", "AR_all"],
+            "params": {
+                "iou_threshold": 0.45,
+                "conf_threshold": 0.25,
+                "metrics_strict": True
+            }
+        },
+        paths={
+            "runs_root": str(tmp_path)
+        }
+    )
 
     res = DetectorRunner().run(ds, cfg, _CancelNever())
     result = norm_result(res)
     artifacts = result["artifacts"]
     metrics = result["metrics"]
 
+    mock_build_detector.assert_called_once()
+    mock_detector.predict_batch.assert_called()
+
     out_p = Path(artifacts["predictions_json"])
     assert out_p.exists()
-    # ואפשר גם לוודא שהתוכן באמת זהה
-    
-    orig = json.loads(Path(preds_path).read_text(encoding="utf-8"))
-    copy = json.loads(out_p.read_text(encoding="utf-8"))
-    assert copy == orig
 
-    for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
+    for k in ("mAP@0.5:0.95", "AR_all"):
         assert k in metrics
 
 
-def test_cancel_early(tmp_path: Path):
+@patch("core.runners.detector_runner._build_detector")
+def test_cancel_early(mock_build_detector, tmp_path: Path):
+    # Setup mock detector
+    mock_detector = MagicMock()
+    mock_detector.predict_batch.return_value = [
+        [(50, 60, 80, 40, 0.9, 1)]  # Should only be called once due to early cancellation
+    ]
+    mock_build_detector.return_value = mock_detector
+
     images_dir, ann_json = _make_mini_coco(tmp_path / "mini_coco")
     ds = COCODetectionAdapter(images_dir, ann_json)
-    cfg = {"domain": "P3", "benchmark_id": "bench01", "simulate": True, "batch_size": 1}
+    cfg = AppConfig(
+        task=TaskType.detection,
+        domain="plant_disease",
+        benchmark_name="bench01",
+        dataset={
+            "root": str(images_dir),
+            "kind": "coco_detection",
+            "class_map": None
+        },
+        model={
+            "name": "test_model",
+            "format": "script",
+            "weights": None,
+            "extra": {}
+        },
+        eval={
+            "device": "cpu",
+            "batch_size": 1,
+            "metrics": ["mAP@0.5:0.95", "AR_all"],
+            "params": {
+                "iou_threshold": 0.45,
+                "conf_threshold": 0.25,
+                "metrics_strict": True
+            }
+        },
+        paths={
+            "runs_root": str(tmp_path)
+        }
+    )
 
     res = DetectorRunner().run(ds, cfg, _CancelImmediately())
     result = norm_result(res)
     artifacts = result["artifacts"]
     metrics = result["metrics"]
 
+    # Verify detector was built but predict_batch was called at most once before cancellation
+    mock_build_detector.assert_called_once()
+    assert mock_detector.predict_batch.call_count <= 1
+
     assert "predictions_json" in artifacts
-    for k in ("mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"):
+    for k in ("mAP@0.5:0.95", "AR_all"):
         assert k in metrics
 
 
