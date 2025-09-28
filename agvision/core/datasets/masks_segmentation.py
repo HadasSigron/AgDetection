@@ -5,12 +5,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Any
 
-from core.datasets.base import BaseAdapter  # << חדש: חוזה אדאפטרים
+from core.datasets.base import BaseAdapter  # New: Adapter contract
 
 # Supported image extensions (case-insensitive on Windows; we still normalize)
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 _MASK_EXT = ".png"  # masks are typically PNGs
-
 
 @dataclass
 class _SegSample:
@@ -21,7 +20,7 @@ class _SegSample:
     label: int = 0      # not used for semantic seg; kept for uniformity
 
 
-class MaskSegmentationFolderAdapter(BaseAdapter):  # << חדש: יורש מ-BaseAdapter
+class MaskSegmentationFolderAdapter(BaseAdapter):  # New: Inherits from BaseAdapter
     """
     A robust folder-based segmentation adapter.
 
@@ -77,6 +76,7 @@ class MaskSegmentationFolderAdapter(BaseAdapter):  # << חדש: יורש מ-Base
                 "mask_path": s.mask_path,
                 "label": s.label,
             }
+
 
     # ------------------------ internals ------------------------
 

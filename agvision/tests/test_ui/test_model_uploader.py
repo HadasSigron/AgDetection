@@ -30,5 +30,6 @@ def test_model_uploader_auto_mode_updates_state(qtbot, monkeypatch, tmp_path):
     w._pick()
 
     assert state.model_file == str(fake_model)
-    assert state.model_format == "ONNX"
+    # Model format is always lowercase in the code
+    assert state.model_format == "onnx"
     assert state.model_auto is True
