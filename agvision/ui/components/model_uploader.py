@@ -89,7 +89,6 @@ class ModelUploader(QWidget):
             self.state.model_format = fmt_manual
             self.state.model_arch = (self.ed_arch.text() or None)
 
-            # אופציונלי: להציג בחזרה תווית יפה
             if fmt_manual == "pytorch":
                 self.ed_format.setText("Torch/PyTorch")
                 self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
@@ -98,11 +97,11 @@ class ModelUploader(QWidget):
     def _guess_format(suffix: str) -> Optional[str]:
         """Infer canonical format from file extension."""
         mapping = {
-            ".pt": "pytorch",      # היה "Torch/PyTorch" → עכשיו קנוני: pytorch
+            ".pt": "pytorch",     
             ".pth": "pytorch",
             ".onnx": "onnx",
             ".engine": "tensorrt",
-            # ".xml": "openvino"   # לא נתמך בסכמה אצלך, נשאיר None
+            # ".xml": "openvino"  
         }
         return mapping.get(suffix)
 
@@ -114,7 +113,7 @@ class ModelUploader(QWidget):
         if not s:
             return None
         m = {
-            "torch/pytorch": "pytorch",  # את בחרת לתמוך בפורמט pytorch רשמי
+            "torch/pytorch": "pytorch",  
             "pytorch": "pytorch",
             "torch": "pytorch",
             "pt": "pytorch",
@@ -154,7 +153,7 @@ class ModelUploader(QWidget):
             ".pth": "pytorch",
             ".onnx": "onnx",
             ".engine": "tensorrt",
-            # ".xml": "openvino"  # לא נתמך בסכמה
+            # ".xml": "openvino"  
         }
         return mapping.get(suffix)
 
@@ -165,7 +164,7 @@ class ModelUploader(QWidget):
         """
         n = name.lower()
 
-        # YOLO (v5/v8...) + אופציונלי "-seg"
+        # YOLO (v5/v8...) with optional "-seg"
         m = re.search(r"(yolov[0-9]+[nxslmxy]?)", n)
         if m:
             arch = m.group(1)
@@ -173,7 +172,7 @@ class ModelUploader(QWidget):
                 arch += "-seg"
             return arch
 
-        # backbones/architectures נפוצים
+        # Common architectures
         patterns = [
             r"(resnet\d+)",
             r"(efficientnet[-_]?b\d+)",

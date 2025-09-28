@@ -1,7 +1,7 @@
 # Verify pairing for masks_segmentation datasets
 from pathlib import Path
 
-ROOT = Path(r"data/benchmarks/segmentation/coco8-seg-masks")  # עדכני אם צריך
+ROOT = Path(r"data/benchmarks/segmentation/coco8-seg-masks") 
 IMAGES = ROOT / "images"
 MASKS  = ROOT / "masks"
 
