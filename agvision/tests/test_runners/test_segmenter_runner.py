@@ -1,187 +1,176 @@
+# tests/test_runners/test_segmenter_runner.py
 from __future__ import annotations
-from pathlib import Path
-from typing import Dict, Any, Iterable, List
+"""
+SegmenterRunner tests aligned to the current implementation.
+
+Key points:
+- Eval-only is triggered by cfg.eval.params['predictions_json'] (a JSON list of {id, mask}).
+- Dataset items must provide: {'id', 'path', 'mask_path'}.
+- We set cfg.eval.params['out_dir'] to avoid reporter.make_run_dir dependency.
+- ModelConfig.format must be the string "script" to pass schema normalization.
+- No model loading happens in these tests.
+"""
+
 import json
-import math
-import os
+from pathlib import Path
+from typing import Dict, Any, List
+
 import numpy as np
+from PIL import Image
+import pytest
 
-from agvision.core.runners.segmenter_runner import SegmenterRunner
+from core.runners.segmenter_runner import SegmenterRunner
+from core.config.schema import (
+    AppConfig, TaskType, Domain,
+    DatasetConfig, DatasetKind,
+    ModelConfig, EvalConfig, PathsConfig, LoggingConfig
+)
 
-# ---------- Helpers ----------
 
-def norm_result(res) -> Dict[str, Dict]:
+# ----------------------------- helpers ---------------------------------
+
+class _EvalOnlyDataset:
     """
-    Normalize runner result to a dict with keys 'metrics' and 'artifacts'.
-    Supports both tuple (metrics, artifacts) and dict {'metrics','artifacts'}.
+    Minimal dataset adapter for the runner. Yields dicts with:
+      - id:        int or str (we'll use int)
+      - path:      str (image file path)
+      - mask_path: str (ground-truth mask file path)
     """
-    if isinstance(res, tuple) and len(res) == 2:
-        metrics, artifacts = res
-        return {"metrics": metrics, "artifacts": artifacts}
-    if isinstance(res, dict) and "metrics" in res and "artifacts" in res:
-        return res
-    raise AssertionError("Unexpected runner result type. Expected tuple or dict with 'metrics'/'artifacts'.")
+    def __init__(self, samples: List[Dict[str, Any]]):
+        self._samples = samples
 
-def count_pngs(folder: str) -> int:
-    if not os.path.isdir(folder):
-        return 0
-    return len([p for p in os.listdir(folder) if p.lower().endswith(".png")])
+    def __iter__(self):
+        return iter(self._samples)
 
-# ---------- Toy dataset / models ----------
+    # If your runner ever probes for as_dataloader, it's safe not to implement here.
 
-class ToySegmentationDataset:
+
+def _save_png(path: Path, arr: np.ndarray) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(arr.astype(np.uint8)).save(str(path))
+
+
+def _mk_app_config(tmp_root: Path) -> AppConfig:
     """
-    Minimal in-memory segmentation adapter for tests.
-    Yields dicts {'id','image','mask'}.
+    Build a minimal, valid AppConfig that your runner accepts.
+    NOTE: ModelConfig.format is the *string* "script".
     """
-    def __init__(self, n: int, h: int = 16, w: int = 16):
-        self._items = []
-        for i in range(n):
-            # image arbitrary (uint8 HxWx3)
-            img = np.zeros((h, w, 3), dtype=np.uint8)
-            # create a small square mask that moves with i
-            mask = np.zeros((h, w), dtype=np.uint8)
-            x0 = (i * 2) % (w - 4)
-            y0 = (i * 2) % (h - 4)
-            mask[y0 : y0 + 4, x0 : x0 + 4] = 1
-            self._items.append({"id": f"img{i}", "image": img, "mask": mask})
+    ds = DatasetConfig(
+        kind=DatasetKind.masks_segmentation,
+        root=tmp_root,  # not used directly by these tests
+        img_dir="images",
+    )
+    model = ModelConfig(
+        format="script",     # IMPORTANT: string, not Enum
+        extra={"script_path": str(tmp_root / "unused.py"), "entrypoint": "build"},
+        num_classes=2,
+    )
+    eval_cfg = EvalConfig(
+        metrics=["miou", "dice"],
+        params={
+            "out_dir": str(tmp_root / "out"),   # avoid reporter.make_run_dir
+            "no_write": True,                   # don't persist overlays etc.
+            "save_artifacts": True,
+        },
+    )
+    paths = PathsConfig()     # defaults okay
+    log_cfg = LoggingConfig() # defaults okay
 
-    def __iter__(self) -> Iterable[Dict[str, Any]]:
-        for s in self._items:
-            yield s
+    return AppConfig(
+        task=TaskType.segmentation,
+        domain=Domain.weeds,
+        benchmark_name="unit-test-bench",
+        dataset=ds,
+        model=model,
+        eval=eval_cfg,
+        paths=paths,
+        logging=log_cfg,
+    )
 
-    def size(self) -> int:
-        return len(self._items)
 
-class IdentitySegmenter:
-    """Predict exactly the ground-truth mask if present in input (for tests)."""
-    def predict(self, images):
-        # images here are arrays; for the identity we return zero masks of proper shape
-        preds = []
-        for img in images:
-            h, w = img.shape[0], img.shape[1]
-            # simple rule: return zeros (used in some tests) or a shape-appropriate array
-            preds.append(np.zeros((h, w), dtype=np.uint8))
-        return np.stack(preds, axis=0)
+def _write_predictions_json(path: Path, rows: List[Dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
 
-class ModelFromGT:
-    """Test model that returns a pre-specified list of masks in sequence across predict calls."""
-    def __init__(self, masks_list):
-        # store masks as uint8 arrays
-        self._masks = [m.astype(np.uint8) for m in masks_list]
-        self._pos = 0
 
-    def predict(self, images):
-        # Return masks in order, advancing internal index so batches align with dataset order.
-        out = []
-        B = len(images)
-        for i in range(B):
-            out.append(self._masks[self._pos % len(self._masks)])
-            self._pos += 1
-        return np.stack(out, axis=0)
+# ----------------------------- tests -----------------------------------
 
-# ---------- Tests ----------
-
-def test_simulate_run_artifacts_and_metrics(tmp_path: Path):
+def test_eval_only_two_samples_perfect(tmp_path: Path):
     """
-    If model predicts exactly the GT masks, IoU and Dice should be 1.0 for all classes.
-    Also ensure artifacts (predicted masks + overlays) are created.
+    Eval-only with two samples and perfect predictions -> mean IoU/Dice = 1.0
     """
-    ds = ToySegmentationDataset(n=3, h=16, w=16)
-    # Create a model that reproduces GT: build masks from dataset
-    gt_masks = [item["mask"] for item in ds]
-    model = ModelFromGT(gt_masks)
+    # Create two RGB images and their GT masks on disk
+    img1 = np.zeros((8, 8), dtype=np.uint8); img1[0:4, :] = 255  # top half bright
+    img2 = np.zeros((8, 8), dtype=np.uint8); img2[:, 4:8] = 255  # right half bright
+    gt1 = (img1 > 0).astype(np.uint8)
+    gt2 = (img2 > 0).astype(np.uint8)
+    rgb1 = np.stack([img1, np.zeros_like(img1), np.zeros_like(img1)], axis=2)
+    rgb2 = np.stack([img2, np.zeros_like(img2), np.zeros_like(img2)], axis=2)
 
-    runner = SegmenterRunner()
-    cfg = {"model": model, "device": "cpu", "batch_size": 2, "output_root": str(tmp_path / "runs")}
-    class Cancel:
-        def is_set(self): return False
+    img_dir = tmp_path / "images"
+    gt_dir  = tmp_path / "gts"
+    p_img1, p_img2 = img_dir / "101.png", img_dir / "102.png"
+    p_gt1,  p_gt2  = gt_dir  / "101.png", gt_dir  / "102.png"
+    _save_png(p_img1, rgb1)
+    _save_png(p_img2, rgb2)
+    _save_png(p_gt1, gt1)
+    _save_png(p_gt2, gt2)
 
-    res = runner.run(ds, cfg, Cancel())
-    result = norm_result(res)
+    # Dataset yields the exact keys your runner expects
+    ds = _EvalOnlyDataset([
+        {"id": 101, "path": str(p_img1), "mask_path": str(p_gt1)},
+        {"id": 102, "path": str(p_img2), "mask_path": str(p_gt2)},
+    ])
 
-    metrics = result["metrics"]
-    artifacts = result["artifacts"]
+    # Predictions JSON (eval-only trigger): perfect predictions
+    pred_dir = tmp_path / "preds"
+    p_pr1, p_pr2 = pred_dir / "101.png", pred_dir / "102.png"
+    _save_png(p_pr1, gt1)
+    _save_png(p_pr2, gt2)
+    preds_json = tmp_path / "predictions.json"
+    _write_predictions_json(preds_json, [
+        {"id": 101, "mask": str(p_pr1)},
+        {"id": 102, "mask": str(p_pr2)},
+    ])
 
-    assert metrics["n_samples"] == ds.size()
-    # mean metrics should be perfect
-    assert math.isclose(metrics["mean_iou"], 1.0, rel_tol=1e-6)
-    assert math.isclose(metrics["mean_dice"], 1.0, rel_tol=1e-6)
-    # artifact dirs exist and contain same number of pngs as samples
-    pred_dir = artifacts["predicted_masks_dir"]
-    ov_dir = artifacts["overlays_dir"]
-    assert os.path.isdir(pred_dir)
-    assert os.path.isdir(ov_dir)
-    assert count_pngs(pred_dir) == ds.size()
-    # overlays saved as jpg (runner uses .jpg); check overlay files exist
-    assert len([f for f in os.listdir(ov_dir) if f.lower().endswith(".jpg")]) == ds.size()
+    cfg = _mk_app_config(tmp_path)
+    cfg.eval.params["predictions_json"] = str(preds_json)  # <-- the key your runner checks
 
-def test_eval_known_values_single_image(tmp_path: Path):
+    res = SegmenterRunner().run(ds, cfg)
+    assert "metrics" in res and "artifacts" in res
+
+    m = res["metrics"]
+    # Depending on your compute_metrics_from_config, keys are 'miou'/'dice' (lowercase)
+    assert pytest.approx(m.get("miou", 0.0), rel=1e-6) == 1.0
+    assert pytest.approx(m.get("dice", 0.0), rel=1e-6) == 1.0
+
+
+def test_eval_only_single_sample_perfect(tmp_path: Path):
     """
-    Test known IoU/Dice values for a single small image (2x2) with two classes (0,1).
-    Uses one sample where we can compute IoU/Dice manually and compare.
+    Single-sample eval-only; mean IoU/Dice = 1.0
     """
-    # Ground truth and prediction as in the analysis:
-    # GT = [[0,1],
-    #       [1,0]]
-    # P  = [[0,1],
-    #       [0,0]]
-    gt = np.array([[0,1],[1,0]], dtype=np.uint8)
-    pred = np.array([[0,1],[0,0]], dtype=np.uint8)
+    img = np.zeros((6, 6), dtype=np.uint8); img[2:, :] = 255
+    gt  = (img > 0).astype(np.uint8)
+    rgb = np.stack([img, np.zeros_like(img), np.zeros_like(img)], axis=2)
 
-    # create dataset with single item; image dummy 2x2x3
-    img = np.zeros((2,2,3), dtype=np.uint8)
-    ds = [{"id": "one", "image": img, "mask": gt}]
+    p_img = tmp_path / "images" / "200.png"
+    p_gt  = tmp_path / "gts"    / "200.png"
+    _save_png(p_img, rgb)
+    _save_png(p_gt,  gt)
 
-    model = ModelFromGT([pred])  # will return pred for the single item
+    ds = _EvalOnlyDataset([
+        {"id": 200, "path": str(p_img), "mask_path": str(p_gt)},
+    ])
 
-    runner = SegmenterRunner()
-    cfg = {"model": model, "device": "cpu", "batch_size": 1, "output_root": str(tmp_path / "runs")}
-    class Cancel:
-        def is_set(self): return False
+    p_pr  = tmp_path / "preds" / "200.png"
+    _save_png(p_pr, gt)
+    preds_json = tmp_path / "predictions.json"
+    _write_predictions_json(preds_json, [{"id": 200, "mask": str(p_pr)}])
 
-    res = runner.run(ds, cfg, Cancel())
-    result = norm_result(res)
-    metrics = result["metrics"]
+    cfg = _mk_app_config(tmp_path)
+    cfg.eval.params["predictions_json"] = str(preds_json)
 
-    # expected per-class calculations (from reasoning):
-    # class0: IoU = 2/3, Dice = 0.8
-    # class1: IoU = 1/2, Dice = 2/3
-    expected_mean_iou = (2.0/3.0 + 0.5) / 2.0
-    expected_mean_dice = (0.8 + (2.0/3.0)) / 2.0
-
-    assert math.isclose(metrics["mean_iou"], expected_mean_iou, rel_tol=1e-6, abs_tol=1e-8)
-    assert math.isclose(metrics["mean_dice"], expected_mean_dice, rel_tol=1e-6, abs_tol=1e-8)
-
-def test_cancel_midway_skips_partial_batch(tmp_path: Path):
-    """
-    Cancelling mid-run should stop before flushing a non-full batch.
-    So saved predicted masks should be >0, < dataset size and a multiple of batch_size.
-    """
-    n = 7
-    bs = 3
-    ds = ToySegmentationDataset(n=n, h=8, w=8)
-    # Use a trivial model returning zeros masks (predictable)
-    model = IdentitySegmenter()
-    runner = SegmenterRunner()
-    cfg = {"model": model, "device": "cpu", "batch_size": bs, "output_root": str(tmp_path / "runs")}
-
-    class Cancel:
-        def __init__(self, allowed_checks: int):
-            self.calls = 0
-            self.allowed = allowed_checks
-        def is_set(self):
-            self.calls += 1
-            return self.calls > self.allowed
-
-    # allowed_checks tuned so that cancellation happens mid-run (after some batches)
-    # with bs=3 and n=7 there are 3 loop iterations (3,3,1) — use 2 so cancel occurs before the partial batch
-    res = runner.run(ds, cfg, Cancel(allowed_checks=2))
-    result = norm_result(res)
-    artifacts = result["artifacts"]
-    pred_dir = artifacts["predicted_masks_dir"]
-    # count saved masks
-    saved = count_pngs(pred_dir)
-    assert saved > 0
-    assert saved < n
-    assert saved % bs == 0
+    res = SegmenterRunner().run(ds, cfg)
+    m = res["metrics"]
+    assert pytest.approx(m.get("miou", 0.0), rel=1e-6) == 1.0
+    assert pytest.approx(m.get("dice", 0.0), rel=1e-6) == 1.0

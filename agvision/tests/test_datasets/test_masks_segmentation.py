@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from agvision.core.datasets.masks_segmentation import MaskSegmentationFolderAdapter
+from core.datasets.masks_segmentation import MaskSegmentationFolderAdapter
 
 # --- helpers for tests ------------------------------------------------------
 

@@ -1,9 +1,14 @@
 # tests/test_runners/test_base_runner_contract.py
 import pytest
 
-from core.runners.base import BaseRunner
-from core.types.runner_result import RunnerResult
-from core.runners.dummy_runner import DummyRunner  # later: also add the real runners
+try:
+    from core.runners.base import BaseRunner
+    from core.types.runner_result import RunnerResult
+    from core.runners.dummy_runner import DummyRunner
+except ModuleNotFoundError:
+    from core.runners.base import BaseRunner
+    from core.types.runner_result import RunnerResult
+    from core.runners.dummy_runner import DummyRunner
 
 
 @pytest.fixture(params=[DummyRunner])  # later: add ClassifierRunner/DetectorRunner/SegmenterRunner
@@ -36,7 +41,7 @@ def test_returns_shape_and_types(runner_impl) -> None:
 
     for k, v in res["metrics"].items():
         assert isinstance(k, str)
-        assert isinstance(v, (float, int))  # int is acceptable — converted to float in other layers if needed
+        assert isinstance(v, (float, int))
 
     for k, v in res["artifacts"].items():
         assert isinstance(k, str)

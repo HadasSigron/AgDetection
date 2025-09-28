@@ -1,119 +1,131 @@
+# core/datasets/masks_segmentation.py
 from __future__ import annotations
-from typing import Iterable, Dict, Any, List, Tuple, Generator, Optional
+
+from dataclasses import dataclass
 from pathlib import Path
-from PIL import Image
+from typing import Dict, Iterator, List, Optional, Any, Tuple, Iterable
+
 import numpy as np
-import os
+from PIL import Image
 
-def _load_image_as_uint8(path: Path) -> np.ndarray:
-    im = Image.open(path).convert("RGB")
-    arr = np.asarray(im, dtype=np.uint8)
-    return arr
+from core.datasets.base import BaseAdapter  # Adapter contract
 
-def _load_mask_as_uint8(path: Path) -> np.ndarray:
-    # open as grayscale (single channel) and return ints
-    m = Image.open(path).convert("L")
-    arr = np.asarray(m, dtype=np.uint8)
-    return arr
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
+_MASK_EXT = ".png"
 
-class MaskSegmentationFolderAdapter:
+@dataclass
+class _SegSample:
+    id: int
+    path: str
+    mask_path: str
+    label: int = 0
+
+class MaskSegmentationFolderAdapter(BaseAdapter):
     """
-    Adapter for datasets organized as two folders:
-      images_dir/  -> .jpg/.png RGB images
-      masks_dir/   -> .png single-channel masks with same filenames (or with suffix)
-
-    Usage:
-      adapter = MaskSegmentationFolderAdapter.from_folders(images_dir, masks_dir)
-      for item in adapter:  # items are dicts with keys 'id','image','mask'
-          ...
-      # or:
-      dataloader = adapter.as_dataloader(batch_size=4)
-      for batch_images, batch_masks, batch_meta in dataloader:
-          ...
+    Folder-based segmentation adapter that yields samples as:
+      {"id": <str>, "image": np.ndarray(H,W,3), "mask": np.ndarray(H,W)}
+    and provides convenience helpers used by tests.
     """
-    def __init__(self, pairs: List[Tuple[Path, Path]]):
-        self.pairs = pairs
 
     @classmethod
-    def from_folders(cls, images_dir: str | Path, masks_dir: str | Path, 
-                     image_exts: Optional[List[str]] = None) -> "MaskSegmentationFolderAdapter":
-        images_dir = Path(images_dir)
-        masks_dir = Path(masks_dir)
-        if image_exts is None:
-            image_exts = [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"]
+    def build_from_config(cls, cfg) -> "MaskSegmentationFolderAdapter":
+        root = Path(str(cfg.dataset.root)).expanduser().resolve()
+        images_dir = (root / (getattr(cfg.dataset, "img_dir", None) or "images")).resolve()
+        masks_dir  = (root / (getattr(cfg.dataset, "mask_dir", None) or "masks")).resolve()
+        return cls(images_dir, masks_dir)
 
-        imgs = []
-        for p in images_dir.iterdir():
-            if p.suffix.lower() in image_exts and p.is_file():
-                imgs.append(p)
-        imgs.sort()
+    def describe(self) -> Dict[str, Any]:
+        return {"images": str(self.images_dir), "masks": str(self.masks_dir)}
 
-        pairs = []
-        for img_p in imgs:
-            base = img_p.stem
-            # try same-stem mask with common mask extensions
-            found = None
-            for ext in [".png", ".bmp", ".tif", ".tiff"]:
-                cand = masks_dir / (base + ext)
-                if cand.exists():
-                    found = cand
-                    break
-            if found is None:
-                # try exact filename match
-                cand = masks_dir / img_p.name
-                if cand.exists():
-                    found = cand
-            if found is None:
-                # skip images without mask
-                continue
-            pairs.append((img_p, found))
-        return cls(pairs)
+    def __init__(self, images_dir: Path, masks_dir: Path) -> None:
+        self.images_dir = Path(images_dir).expanduser().resolve()
+        self.masks_dir = Path(masks_dir).expanduser().resolve()
+        self._samples: List[_SegSample] = []
+        self._build_index()
 
-    def __iter__(self) -> Iterable[Dict[str, Any]]:
-        for img_p, mask_p in self.pairs:
-            img = _load_image_as_uint8(img_p)
-            mask = _load_mask_as_uint8(mask_p)
-            yield {"id": img_p.stem, "image": img, "mask": mask}
+    @classmethod
+    def from_folders(cls, images_dir: str, masks_dir: str) -> "MaskSegmentationFolderAdapter":
+        return cls(Path(images_dir).expanduser().resolve(),
+                   Path(masks_dir).expanduser().resolve())
 
+    def __len__(self) -> int:
+        return len(self._samples)
+
+    # New: size method expected by tests
     def size(self) -> int:
-        return len(self.pairs)
+        return len(self._samples)
 
-    def class_names(self) -> List[str]:
-        # best-effort: infer classes from masks (expensive); here return placeholders
-        # UI/registry should override if a labelmap is available.
-        return [f"class_{i}" for i in range(self._infer_num_classes())]
+    # Iterable: yield dicts with image/mask loaded as numpy arrays and id as string
+    def __iter__(self) -> Iterator[Dict[str, Any]]:
+        for s in self._samples:
+            # load image and mask as numpy arrays
+            img = np.array(Image.open(s.path).convert("RGB"))
+            mask = np.array(Image.open(s.mask_path).convert("L"))
+            yield {"id": str(Path(s.path).stem), "image": img, "mask": mask}
 
-    def num_classes(self) -> int:
-        return self._infer_num_classes()
+    # Keep iter_samples for backward compatibility (yields same structure)
+    def iter_samples(self) -> Iterator[Dict[str, Any]]:
+        yield from self.__iter__()
 
-    def _infer_num_classes(self) -> int:
-        # quick heuristic: scan masks until we find max label
-        maxc = 0
-        for _, mask_p in self.pairs:
-            m = _load_mask_as_uint8(mask_p)
-            if m.size == 0:
-                continue
-            maxc = max(maxc, int(m.max()))
-        return maxc + 1 if maxc >= 0 else 1
-
-    def as_dataloader(self, batch_size: int = 4) -> Generator[Tuple[List[np.ndarray], List[np.ndarray], List[Any]], None, None]:
-        """
-        Yields tuples: (batch_images, batch_masks, batch_meta)
-        where batch_images: List[np.ndarray HxWxC uint8]
-              batch_masks:  List[np.ndarray HxW uint8/int]
-              batch_meta:   List[ids] or dicts
-        """
+    # Dataloader helper expected by tests: yields (batch_images, batch_masks, batch_meta)
+    def as_dataloader(self, batch_size: int = 1) -> Iterator[Tuple[List[np.ndarray], List[np.ndarray], List[str]]]:
         batch_imgs: List[np.ndarray] = []
         batch_masks: List[np.ndarray] = []
-        batch_meta: List[Any] = []
-        for img_p, mask_p in self.pairs:
-            img = _load_image_as_uint8(img_p)
-            mask = _load_mask_as_uint8(mask_p)
-            batch_imgs.append(img)
-            batch_masks.append(mask)
-            batch_meta.append(img_p.stem)
+        batch_meta: List[str] = []
+        for sample in self:
+            batch_imgs.append(sample["image"])
+            batch_masks.append(sample["mask"])
+            batch_meta.append(sample["id"])
             if len(batch_imgs) >= batch_size:
                 yield batch_imgs, batch_masks, batch_meta
                 batch_imgs, batch_masks, batch_meta = [], [], []
         if batch_imgs:
             yield batch_imgs, batch_masks, batch_meta
+
+    # infer number of classes from masks (max label + 1)
+    def num_classes(self) -> int:
+        max_lbl = -1
+        for s in self._samples:
+            mask = np.array(Image.open(s.mask_path).convert("L"))
+            if mask.size == 0:
+                continue
+            cur_max = int(mask.max())
+            if cur_max > max_lbl:
+                max_lbl = cur_max
+        return int(max_lbl + 1) if max_lbl >= 0 else 0
+
+    def class_names(self) -> List[str]:
+        n = self.num_classes()
+        return [f"class_{i}" for i in range(n)]
+
+    # ---------------- internals ----------------
+
+    @staticmethod
+    def _is_image(p: Path) -> bool:
+        return p.is_file() and p.suffix.lower() in _IMAGE_EXTS
+
+    def _find_mask_for(self, stem: str) -> Optional[Path]:
+        cand = sorted(self.masks_dir.rglob(stem + _MASK_EXT))
+        return cand[0] if cand else None
+
+    def _build_index(self) -> None:
+        if not self.images_dir.exists():
+            raise FileNotFoundError(f"Images folder not found: {self.images_dir}")
+        if not self.masks_dir.exists():
+            raise FileNotFoundError(f"Masks folder not found: {self.masks_dir}")
+
+        imgs = [p for p in self.images_dir.rglob("*") if self._is_image(p)]
+        if not imgs:
+            self._samples = []
+            return
+
+        samples: List[_SegSample] = []
+        skipped = 0
+        for idx, img_path in enumerate(sorted(imgs)):
+            m = self._find_mask_for(img_path.stem)
+            if not m:
+                skipped += 1
+                continue
+            samples.append(_SegSample(id=idx, path=str(img_path), mask_path=str(m)))
+
+        self._samples = samples
