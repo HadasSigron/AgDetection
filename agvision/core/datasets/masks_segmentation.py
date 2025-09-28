@@ -3,52 +3,37 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Any
+from typing import Dict, Iterator, List, Optional, Any, Tuple, Iterable
 
-from core.datasets.base import BaseAdapter  # New: Adapter contract
+import numpy as np
+from PIL import Image
 
-# Supported image extensions (case-insensitive on Windows; we still normalize)
+from core.datasets.base import BaseAdapter  # Adapter contract
+
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
-_MASK_EXT = ".png"  # masks are typically PNGs
+_MASK_EXT = ".png"
 
 @dataclass
 class _SegSample:
-    """Internal normalized sample representation."""
     id: int
-    path: str           # image path
-    mask_path: str      # mask path (PNG)
-    label: int = 0      # not used for semantic seg; kept for uniformity
+    path: str
+    mask_path: str
+    label: int = 0
 
-
-class MaskSegmentationFolderAdapter(BaseAdapter):  # New: Inherits from BaseAdapter
+class MaskSegmentationFolderAdapter(BaseAdapter):
     """
-    A robust folder-based segmentation adapter.
-
-    Features:
-    - Recursively scans `images_dir` for images with supported extensions.
-    - For each image, looks for a mask with the same stem (file name without extension)
-      anywhere under `masks_dir`, using a recursive search.
-    - Skips images without a matching mask (with a helpful counter).
-    - Exposes `iter_samples()` yielding normalized dicts:
-        {"id": int, "path": str, "mask_path": str, "label": int}
-    - Supports `len(adapter)`.
-
-    This keeps the runner contract simple and decoupled from directory layout.
+    Folder-based segmentation adapter that yields samples as:
+      {"id": <str>, "image": np.ndarray(H,W,3), "mask": np.ndarray(H,W)}
+    and provides convenience helpers used by tests.
     """
 
-    # -------- חדש: בנייה מקונפיג (Plugin-style) --------
     @classmethod
     def build_from_config(cls, cfg) -> "MaskSegmentationFolderAdapter":
-        """
-        Build adapter directly from AppConfig-style cfg:
-          cfg.dataset.root, img_dir, mask_dir
-        """
         root = Path(str(cfg.dataset.root)).expanduser().resolve()
         images_dir = (root / (getattr(cfg.dataset, "img_dir", None) or "images")).resolve()
         masks_dir  = (root / (getattr(cfg.dataset, "mask_dir", None) or "masks")).resolve()
         return cls(images_dir, masks_dir)
 
-    # -------- חדש: תיאור סטנדרטי ללוג של ה-Worker --------
     def describe(self) -> Dict[str, Any]:
         return {"images": str(self.images_dir), "masks": str(self.masks_dir)}
 
@@ -63,32 +48,63 @@ class MaskSegmentationFolderAdapter(BaseAdapter):  # New: Inherits from BaseAdap
         return cls(Path(images_dir).expanduser().resolve(),
                    Path(masks_dir).expanduser().resolve())
 
-    # ------------------------ public API ------------------------
-
     def __len__(self) -> int:
         return len(self._samples)
 
-    def iter_samples(self) -> Iterator[Dict[str, Any]]:
+    # New: size method expected by tests
+    def size(self) -> int:
+        return len(self._samples)
+
+    # Iterable: yield dicts with image/mask loaded as numpy arrays and id as string
+    def __iter__(self) -> Iterator[Dict[str, Any]]:
         for s in self._samples:
-            yield {
-                "id": s.id,
-                "path": s.path,
-                "mask_path": s.mask_path,
-                "label": s.label,
-            }
+            # load image and mask as numpy arrays
+            img = np.array(Image.open(s.path).convert("RGB"))
+            mask = np.array(Image.open(s.mask_path).convert("L"))
+            yield {"id": str(Path(s.path).stem), "image": img, "mask": mask}
 
+    # Keep iter_samples for backward compatibility (yields same structure)
+    def iter_samples(self) -> Iterator[Dict[str, Any]]:
+        yield from self.__iter__()
 
-    # ------------------------ internals ------------------------
+    # Dataloader helper expected by tests: yields (batch_images, batch_masks, batch_meta)
+    def as_dataloader(self, batch_size: int = 1) -> Iterator[Tuple[List[np.ndarray], List[np.ndarray], List[str]]]:
+        batch_imgs: List[np.ndarray] = []
+        batch_masks: List[np.ndarray] = []
+        batch_meta: List[str] = []
+        for sample in self:
+            batch_imgs.append(sample["image"])
+            batch_masks.append(sample["mask"])
+            batch_meta.append(sample["id"])
+            if len(batch_imgs) >= batch_size:
+                yield batch_imgs, batch_masks, batch_meta
+                batch_imgs, batch_masks, batch_meta = [], [], []
+        if batch_imgs:
+            yield batch_imgs, batch_masks, batch_meta
+
+    # infer number of classes from masks (max label + 1)
+    def num_classes(self) -> int:
+        max_lbl = -1
+        for s in self._samples:
+            mask = np.array(Image.open(s.mask_path).convert("L"))
+            if mask.size == 0:
+                continue
+            cur_max = int(mask.max())
+            if cur_max > max_lbl:
+                max_lbl = cur_max
+        return int(max_lbl + 1) if max_lbl >= 0 else 0
+
+    def class_names(self) -> List[str]:
+        n = self.num_classes()
+        return [f"class_{i}" for i in range(n)]
+
+    # ---------------- internals ----------------
 
     @staticmethod
     def _is_image(p: Path) -> bool:
         return p.is_file() and p.suffix.lower() in _IMAGE_EXTS
 
     def _find_mask_for(self, stem: str) -> Optional[Path]:
-        """
-        Search for a mask file named '<stem>.png' anywhere under masks_dir.
-        If multiple found, pick the first deterministic (sorted) one.
-        """
         cand = sorted(self.masks_dir.rglob(stem + _MASK_EXT))
         return cand[0] if cand else None
 
@@ -100,7 +116,6 @@ class MaskSegmentationFolderAdapter(BaseAdapter):  # New: Inherits from BaseAdap
 
         imgs = [p for p in self.images_dir.rglob("*") if self._is_image(p)]
         if not imgs:
-            # Don't raise; let caller print dataset size and hint about extensions/layout.
             self._samples = []
             return
 
@@ -114,5 +129,3 @@ class MaskSegmentationFolderAdapter(BaseAdapter):  # New: Inherits from BaseAdap
             samples.append(_SegSample(id=idx, path=str(img_path), mask_path=str(m)))
 
         self._samples = samples
-        # Optionally log counts via print; UI worker already shows sizes, so we stay quiet here.
-        # print(f"[MaskSeg] indexed: {len(samples)} samples (skipped:{skipped} without masks)")

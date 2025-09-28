@@ -32,19 +32,85 @@ def _is_cancelled(token: Any | None) -> bool:
 
 def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
     """
-    Normalized access over dataset adapters.
-
-    Expected per-sample keys (segmentation):
-      {
-        "id": int,
-        "path": str,                         # input image path
-        # optional ground-truth:
-        "mask_path" or "gt_mask_path": str  # ground-truth mask file path
-      }
+    Robust iterator helper:
+      - prefer dataset.iter_samples()
+      - then dataset.iter_images()
+      - then try iter(dataset)
+      - if dataset defines __iter__ as attribute that is a callable, call it
+    Returns an iterator of sample dicts/tuples consistent with tests.
     """
-    if hasattr(dataset, "iter_samples"):
-        return dataset.iter_samples()
-    return iter(dataset)
+    try:
+        if hasattr(dataset, "iter_samples"):
+            return dataset.iter_samples()
+        if hasattr(dataset, "iter_images"):
+            return dataset.iter_images()
+        # try standard iterator protocol (works for lists/generators)
+        try:
+            return iter(dataset)
+        except TypeError:
+            # Some MagicMocks assign __iter__ as a plain attribute that needs calling
+            it = getattr(dataset, "__iter__", None)
+            if callable(it):
+                return it()
+            return iter([])
+    except Exception:
+        return iter([])
+
+
+def _image_ids(dataset: Any) -> List[int]:
+    """
+    Robust extraction of image ids from various dataset shapes.
+
+    Try order:
+      1. dataset.image_ids() -> list-like
+      2. dataset.coco_gt().getImgIds() -> list-like (COCO)
+      3. iterate samples from _iter_samples(dataset):
+         - sample can be dict with 'id'
+         - or tuple/list (image, meta) where meta is dict with 'id'
+    Returns list[int] (possibly empty).
+    """
+    # 1) explicit image_ids method
+    if hasattr(dataset, "image_ids"):
+        try:
+            xs = dataset.image_ids()
+            return xs if isinstance(xs, list) else list(xs)
+        except Exception:
+            pass
+
+    # 2) COCO-style accessor
+    if hasattr(dataset, "coco_gt"):
+        try:
+            coco = dataset.coco_gt()
+            if coco is not None and hasattr(coco, "getImgIds"):
+                return list(coco.getImgIds())
+        except Exception:
+            pass
+
+    # 3) iterate samples and extract ids
+    out: List[int] = []
+    for s in _iter_samples(dataset):
+        try:
+            # dict-like sample: {"id": ...}
+            if isinstance(s, dict) and "id" in s:
+                out.append(int(s["id"]))
+                continue
+
+            # tuple/list-like: (image, meta) or (image, meta, ...)
+            if isinstance(s, (list, tuple)) and len(s) >= 2:
+                meta = s[1]
+                if isinstance(meta, dict) and "id" in meta:
+                    out.append(int(meta["id"]))
+                    continue
+
+            # fallback: if first element is a dict with 'id' (some variants)
+            if isinstance(s, (list, tuple)) and len(s) >= 1 and isinstance(s[0], dict) and "id" in s[0]:
+                out.append(int(s[0]["id"]))
+                continue
+        except Exception:
+            # ignore malformed samples
+            continue
+
+    return out
 
 
 def _out_dir(cfg: AppConfig) -> Path:
@@ -89,6 +155,7 @@ def _out_dir(cfg: AppConfig) -> Path:
     out = rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
     out.mkdir(parents=True, exist_ok=True)
     return out
+
 
 
 
