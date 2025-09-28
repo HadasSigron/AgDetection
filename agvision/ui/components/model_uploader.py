@@ -2,6 +2,8 @@ from __future__ import annotations
 from typing import Optional
 from pathlib import Path
 from PyQt6.QtCore import Qt
+import re
+
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QPushButton, QFileDialog, QCheckBox, QFormLayout, QLineEdit
 )
@@ -69,29 +71,131 @@ class ModelUploader(QWidget):
             return
         p = Path(path)
         self.state.model_file = str(p)
+        self.state.model_display = p.name            
+
         self.state.model_size = p.stat().st_size if p.exists() else None
         self.state.model_mtime = p.stat().st_mtime if p.exists() else None
 
         if self.state.model_auto:
-            # TODO: replace with core.registry.autodetect(path) for robust detection
-            fmt_guess = self._guess_format(p.suffix.lower())
-            self.state.model_format = fmt_guess
-            self.state.model_arch = None
-            self.ed_format.setText(fmt_guess or "?")
-            self.ed_arch.setText("")
-        else:
-            # Manual mode: read from inputs
-            self.state.model_format = self.ed_format.text() or None
-            self.state.model_arch = self.ed_arch.text() or None
+            fmt = self._canonical_format(self._guess_format(p.suffix.lower()))
+            arch = self._guess_arch_from_name(p.stem)
 
-        self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
+            self.state.model_format = fmt
+            self.state.model_arch = arch
+            self.ed_format.setText("Torch/PyTorch" if fmt == "pytorch" else (fmt or ""))
+            self.ed_arch.setText(arch or "")
+        else:
+            fmt_manual = self._canonical_format(self.ed_format.text())
+            self.state.model_format = fmt_manual
+            self.state.model_arch = (self.ed_arch.text() or None)
+
+            if fmt_manual == "pytorch":
+                self.ed_format.setText("Torch/PyTorch")
+                self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
 
     @staticmethod
     def _guess_format(suffix: str) -> Optional[str]:
-        # Quick heuristic for MVP; will be replaced by autodetect
-        return {
-            ".onnx": "ONNX",
-            ".pt": "Torch/PyTorch",
-            ".pth": "Torch/PyTorch",
-            ".engine": "TensorRT",
-        }.get(suffix)
+        """Infer canonical format from file extension."""
+        mapping = {
+            ".pt": "pytorch",     
+            ".pth": "pytorch",
+            ".onnx": "onnx",
+            ".engine": "tensorrt",
+            # ".xml": "openvino"  
+        }
+        return mapping.get(suffix)
+
+
+
+    @staticmethod
+    def _canonical_format(s: Optional[str]) -> Optional[str]:
+        """Map user/alias values to canonical schema values."""
+        if not s:
+            return None
+        m = {
+            "torch/pytorch": "pytorch",  
+            "pytorch": "pytorch",
+            "torch": "pytorch",
+            "pt": "pytorch",
+            "script": "script",
+            "ts": "torchscript",
+            "torchscript": "torchscript",
+            "onnx": "onnx",
+            "tensorrt": "tensorrt",
+            "timm": "timm",
+        }
+        return m.get(str(s).strip().lower())
+
+    @staticmethod
+    def _canonical_format(s: Optional[str]) -> Optional[str]:
+        """Map user/alias values to canonical schema values."""
+        if not s:
+            return None
+        m = {
+            "torch/pytorch": "pytorch",
+            "pytorch": "pytorch",
+            "torch": "pytorch",
+            "pt": "pytorch",
+            "script": "script",
+            "ts": "torchscript",
+            "torchscript": "torchscript",
+            "onnx": "onnx",
+            "tensorrt": "tensorrt",
+            "timm": "timm",
+        }
+        return m.get(str(s).strip().lower())
+
+    @staticmethod
+    def _guess_format(suffix: str) -> Optional[str]:
+        """Infer canonical format from file extension."""
+        mapping = {
+            ".pt": "pytorch",
+            ".pth": "pytorch",
+            ".onnx": "onnx",
+            ".engine": "tensorrt",
+            # ".xml": "openvino"  
+        }
+        return mapping.get(suffix)
+
+    @staticmethod
+    def _guess_arch_from_name(name: str) -> Optional[str]:
+        """
+        Heuristically infer architecture from filename (best-effort).
+        """
+        n = name.lower()
+
+        # YOLO (v5/v8...) with optional "-seg"
+        m = re.search(r"(yolov[0-9]+[nxslmxy]?)", n)
+        if m:
+            arch = m.group(1)
+            if "seg" in n and not arch.endswith("-seg"):
+                arch += "-seg"
+            return arch
+
+        # Common architectures
+        patterns = [
+            r"(resnet\d+)",
+            r"(efficientnet[-_]?b\d+)",
+            r"(unet)",
+            r"(vit[-_]?b?\d*)",
+            r"(swin[-_]?t|swin[-_]?b|swin[-_]?l)",
+            r"(mobilenetv2|mobilenetv3)",
+            r"(deeplabv3\+?)",
+            r"(fasterrcnn)",
+            r"(maskrcnn)",
+        ]
+        for pat in patterns:
+            m = re.search(pat, n)
+            if m:
+                return m.group(1)
+
+        # Fallback
+        tokens = re.findall(r"[a-z][a-z0-9+\-]*", n)
+        blacklist = {"model", "best", "final", "latest", "weights", "checkpoint", "ckpt"}
+        for t in tokens:
+            if t not in blacklist and not t.isdigit():
+                return t
+
+        return None
+
+# ---------- Metrics table component ----------
