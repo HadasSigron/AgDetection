@@ -9,17 +9,18 @@ dataset:
   root: "C:/Users/user1/Documents/SoftWare/Kamatech/AgDetection/P2_app/AgDetection/agvision/data/benchmarks/apple_coco"
   img_dir: "images"            # JSON file_name is just "xxx.png" → keep "images"
   ann_file: "annotations.json"
-  class_map: {0: 47}
+  class_map: {0: 0}
   
 eval:
   batch_size: 8
   num_workers: 4
   device: "auto"
   mixed_precision: false
+  
   seed: 42
   metrics:  ["mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"] # populate the UI metrics table
-  params:
-    trusted: false       # alternate location for the flag
+  params: 
+    conf_threshold: 0.001 
   # For eval-only (no inference), uncomment the next line if you have predictions JSON:
   # predictions_json: ".ag_results.json"
 
@@ -32,13 +33,3 @@ logging:
   level: "INFO"
   progress_interval_s: 0.5
   save_predictions: true
-
-model:
-  extra:
-    trusted: false      # set true only if you trust the checkpoint
-    opset: 19
-    simplify: false
-    dynamic: false
-    class_map: "{0: 47}"
-  
-   
