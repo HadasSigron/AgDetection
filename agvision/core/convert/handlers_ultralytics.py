@@ -1,13 +1,13 @@
+# core/convert/handlers_ultralytics.py
 from __future__ import annotations
 from pathlib import Path
 from typing import Optional
-from .handlers import ExportHandler
-import shutil
+import sys
 import logging
 
 logger = logging.getLogger(__name__)
 
-class UltralyticsHandler(ExportHandler):
+class UltralyticsHandler:
     name = "ultralytics"
 
     def can_handle(self, weights: Path) -> bool:
@@ -24,33 +24,54 @@ class UltralyticsHandler(ExportHandler):
         try:
             from ultralytics import YOLO
         except Exception as e:
-            raise RuntimeError("ultralytics package not installed or failed import") from e
+            raise RuntimeError("ultralytics package not installed") from e
 
         weights = weights.expanduser().resolve()
         out = out.expanduser().resolve()
-        kwargs = {"format": "onnx", "imgsz": imgsz, "dynamic": dynamic, "simplify": simplify}
+        
+        # CRITICAL FIX: Force simplify=False to avoid onnxslim crash
+        # onnxslim appears to call sys.exit() which kills the process
+        kwargs = {
+            "format": "onnx",
+            "imgsz": imgsz,
+            "dynamic": dynamic,
+            "simplify": False  # <-- Changed from True to False!
+        }
         if opset is not None:
             kwargs["opset"] = opset
 
-        y = YOLO(str(weights))
-        ret = y.export(**kwargs)
-        candidate = None
-        if isinstance(ret, (list, tuple)) and len(ret) > 0:
-            candidate = Path(ret[0])
-        elif isinstance(ret, str):
-            candidate = Path(ret)
-        else:
-            candidate = weights.with_suffix(".onnx")
-            dist = Path("dist") / candidate.name
-            if dist.exists():
-                candidate = dist
+        logger.info(f"Exporting with Ultralytics (simplify disabled): {weights}")
+        
+        try:
+            y = YOLO(str(weights))
+            ret = y.export(**kwargs)
+            
+            # Find exported file
+            candidate = None
+            if isinstance(ret, (list, tuple)) and len(ret) > 0:
+                candidate = Path(ret[0])
+            elif isinstance(ret, str):
+                candidate = Path(ret)
+            else:
+                candidate = weights.with_suffix(".onnx")
 
-        if not candidate.exists():
-            raise RuntimeError(f"Ultralytics export completed but ONNX not found at {candidate}")
+            if not candidate or not candidate.exists():
+                # Search in parent directory
+                fallback = weights.parent / f"{weights.stem}.onnx"
+                if fallback.exists():
+                    candidate = fallback
+                else:
+                    raise RuntimeError(f"ONNX not found. Expected: {candidate or fallback}")
 
-        if candidate.resolve() != out.resolve():
-            from .utils import atomic_write_bytes
-            data = candidate.read_bytes()
-            atomic_write_bytes(out, data)
-        logger.info(f"Exported ONNX to {out}")
-        return out
+            # Move to target if needed
+            if candidate.resolve() != out.resolve():
+                from .utils import atomic_write_bytes
+                data = candidate.read_bytes()
+                atomic_write_bytes(out, data)
+                logger.info(f"Moved ONNX: {candidate} -> {out}")
+            
+            return out
+            
+        except Exception as e:
+            logger.error(f"Ultralytics export error: {e}")
+            raise

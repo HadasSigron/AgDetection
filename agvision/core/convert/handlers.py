@@ -26,10 +26,12 @@ class ExportHandler(Protocol):
 
 def discover_handlers() -> List[ExportHandler]:
     """
-    Return handlers in preferred priority order.
-    Add new handlers here as they are implemented.
+    Return handlers in priority order.
+    Ultralytics should be FIRST for YOLO models.
     """
-    from .pytorch_state_dict_handler import PyTorchStateDictHandler
     from .handlers_ultralytics import UltralyticsHandler
+    from .pytorch_state_dict_handler import PyTorchStateDictHandler
     from .handlers_torch import TorchHandler
-    return [ PyTorchStateDictHandler(),UltralyticsHandler(), TorchHandler()]
+    
+    # Changed order: Ultralytics first!
+    return [UltralyticsHandler(), PyTorchStateDictHandler(), TorchHandler()]
