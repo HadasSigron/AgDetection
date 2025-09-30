@@ -16,11 +16,9 @@ dataset:
   val_dir: "val"
   extensions: [".jpg", ".jpeg", ".png"]
 
-model:
-  format: "onnx"
-  path: "models/weights/plantdoc_cls.onnx"
-  imgsz: 224
-  device: "cpu"
+
+
+
 
 eval:
   batch_size: 16

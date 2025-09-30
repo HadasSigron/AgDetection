@@ -7,16 +7,19 @@ import time
 import importlib.util
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
 from core.models.registry import load_classifier
 from core.types.runner_result import RunnerResult, ensure_runner_result
 from core.metrics.classification import compute_metrics_from_config
-from core.models.onnx_classifier import OnnxClassifier  # Existing ONNX classifier
-from scripts.export_onnx import export_to_onnx  # ONNX export utility
-from pathlib import Path
+
+# New: ModelConverter orchestrator (prefer-ONNX conversion)
+try:
+    from core.convert.manager import ModelConverter
+except Exception:
+    ModelConverter = None  # graceful fallback if conversion manager missing
 
 # ------------------------------- helpers --------------------------------------
 
@@ -154,19 +157,18 @@ def _build_classifier_from_script(cfg: AppConfig) -> Any:
         )
     return getattr(module, entry_name)(cfg)
 
+
 def _load_classifier(cfg: AppConfig) -> Any:
     """
-    Build/Load a classifier according to cfg.model.format:
-
-      - script      → dynamic plugin file (models/<name>.py)
-      - onnx/timm/… → via core.models.registry.load_classifier(opts)
+    Backwards-compatible loader that uses registry loaders (no ONNX conversion).
+    Kept for compatibility; newer flow uses _load_classifier_with_onnx.
     """
     fmt = cfg.model.format
 
     if fmt == ModelFormat.script:
         return _build_classifier_from_script(cfg)
 
-    # Registry-backed loaders (e.g., '.onnx' -> core.models.onnx_classifier.OnnxClassifier)
+    # Registry-backed loaders (e.g. '.onnx' -> core.models.onnx_classifier.OnnxClassifier)
     weights = (getattr(cfg.model, "weights", None) or cfg.model.path)
     weights = Path(str(weights)).as_posix()
 
@@ -190,26 +192,132 @@ def _load_classifier(cfg: AppConfig) -> Any:
     })
 
 
-# --------------------------------- runner --------------------------------------
+def _load_classifier_with_onnx(cfg: AppConfig) -> Any:
+    """
+    ONNX-aware loader: prefer producing/using ONNX artifact via ModelConverter.
+
+    Behaviour:
+      - If cfg.model.format == ModelFormat.script -> dynamic script loader.
+      - Try ModelConverter.ensure_onnx(...) with explicit task and flags from cfg.model.extra / cfg.eval.params.
+      - If conversion yields an ONNX file -> load classifier via registry with the ONNX path.
+      - Else fallback to registry loader with the original weights path.
+    """
+    # 1) script plugin (unchanged)
+    if cfg.model.format == ModelFormat.script:
+        return _build_classifier_from_script(cfg)
+
+    # Resolve weights/path (support both 'weights' and 'path')
+    weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+    if weights_obj is None:
+        raise ValueError("Model weights/path not specified in cfg.model (weights/path).")
+    weights = Path(str(weights_obj)).expanduser().resolve()
+    print(f"[DEBUG] Model weights path: {weights}")
+
+    # Device (support 'auto' best-effort)
+    device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
+    try:
+        import torch
+        if str(device_raw).lower() == "auto":
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        else:
+            device = str(device_raw)
+    except Exception:
+        device = str(device_raw)
+
+    # imgsz + normalization + return_probs (same logic as _load_classifier)
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 224)) or 224)
+    params = getattr(cfg.eval, "params", {}) or {}
+    extra = getattr(cfg.model, "extra", {}) or {}
+    mean = tuple(extra.get("mean", params.get("mean", (0.485, 0.456, 0.406))))
+    std = tuple(extra.get("std", params.get("std", (0.229, 0.224, 0.225))))
+    return_probs = bool(extra.get("return_probs", params.get("return_probs", True)))
+
+    # Try ModelConverter if available
+    if ModelConverter is not None:
+        try:
+            # --- call ModelConverter.ensure_onnx robustly using introspection ---
+            from inspect import signature
+
+            conv = ModelConverter()
+            extra = getattr(cfg.model, "extra", {}) or {}
+            params_cfg = getattr(cfg.eval, "params", {}) or {}
+
+            # candidate args we may want to pass (common across versions)
+            candidate_kwargs = {
+                "imgsz": imgsz,
+                "opset": extra.get("opset", params_cfg.get("opset", None)),
+                "simplify": bool(extra.get("simplify", params_cfg.get("simplify", True))),
+                "dynamic": bool(extra.get("dynamic", params_cfg.get("dynamic", False))),
+                "trusted": bool(extra.get("trusted", params_cfg.get("trusted", False))),
+                # prefer 'task' if supported; many converters may not have it
+                "task": str(extra.get("task", params_cfg.get("task", "classify"))),
+                "arch": str(extra.get("arch", params_cfg.get("arch", "resnet18"))),  # Add this if using arch in handler
+            }
+
+            # keep only kwargs that the current ensure_onnx accepts
+            sig = signature(conv.ensure_onnx)
+            allowed = {}
+            for k, v in candidate_kwargs.items():
+                if k in sig.parameters:
+                    allowed[k] = v
+            # call with only allowed kwargs
+            print(f"[DEBUG] Calling ModelConverter.ensure_onnx with args: {list(allowed.keys())}")
+            report = conv.ensure_onnx(weights, **allowed)
+
+            if report.success and report.onnx:
+                print(f"[DEBUG] ONNX conversion successful: Using {report.onnx}")
+                return load_classifier({
+                    "model_path": str(Path(report.onnx).as_posix()),
+                    "device": device,
+                    "imgsz": imgsz,
+                    "mean": mean,
+                    "std": std,
+                    "return_probs": return_probs,
+                })
+            else:
+                raise RuntimeError("ONNX conversion reported failure.")
+
+        except Exception as e:
+            # non-fatal, fall back to original weights
+            print(f"[WARN] ONNX conversion failed or error in ModelConverter: {e}")
+
+    print("[DEBUG] Falling back to original weights (registry loader).")
+    # Final fallback: ask registry to load original weights path
+    try:
+        return load_classifier({
+            "model_path": str(weights.as_posix()),
+            "device": device,
+            "imgsz": imgsz,
+            "mean": mean,
+            "std": std,
+            "return_probs": return_probs,
+        })
+    except Exception as e:
+        raise RuntimeError(f"[CRITICAL] Failed to build/load classifier for model={weights!s}: {e}")
+
+
+
+
+# --------------------------------- runner ----------------------------------------------------- runner --------------------------------------
 
 class ClassifierRunner(BaseRunner):
     """
-    AppConfig-native classification runner.
+    AppConfig-native classification runner.runner.
 
     Modes:
       (A) Eval-only:
-          If cfg.eval.params['predictions_json'] is provided, load predictions and
+          If cfg.eval.params['predictions_json'] is provided, load predictions and          If cfg.eval.params['predictions_json'] is provided, load predictions and
           compute metrics without running inference.
 
-      (B) Inference:
-          Otherwise, build a model by cfg.model.format and run batched inference.
+(B) Inference:            (B) Inference:
+          Otherwise, build a model by cfg.model.format and run batched inference. by cfg.model.format and run batched inference.
 
     Outputs:
-      - metrics: accuracy / precision / recall / f1 (see compute_metrics_from_config)
+      - metrics: accuracy / precision / recall / f1 (see compute_metrics_from_config)config)
       - artifacts:
           * predictions_json        (per-sample predictions [+ optional probs])
           * runtime_sec             (wall-clock runtime as a string)
-          * run_dir                 (output directory created for this run)
+* run_dir                 (output directory created for this run)                    * run_dir                 (output directory created for this run)
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
@@ -247,7 +355,9 @@ class ClassifierRunner(BaseRunner):
             })
 
         # --------- (B) Inference ----------
-        model = _load_classifier(cfg)
+        # NOTE: use ONNX-aware loader that tries conversion first
+        model = _load_classifier_with_onnx(cfg)
+
         # UI batch_size groups file I/O; the backend may internally chunk to static batch if needed.
         bs = int(getattr(getattr(cfg, "eval", None), "batch_size", 16) or 16)
 

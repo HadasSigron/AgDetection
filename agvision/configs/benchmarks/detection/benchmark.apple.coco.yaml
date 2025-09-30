@@ -18,7 +18,8 @@ eval:
   mixed_precision: false
   seed: 42
   metrics:  ["mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"] # populate the UI metrics table
-  params: {}
+  params:
+    trusted: false       # alternate location for the flag
   # For eval-only (no inference), uncomment the next line if you have predictions JSON:
   # predictions_json: ".ag_results.json"
 
@@ -31,3 +32,13 @@ logging:
   level: "INFO"
   progress_interval_s: 0.5
   save_predictions: true
+
+model:
+  extra:
+    trusted: false      # set true only if you trust the checkpoint
+    opset: 19
+    simplify: false
+    dynamic: false
+    class_map: "{0: 47}"
+  
+   

@@ -1,4 +1,3 @@
-# core/models/registry.py
 from __future__ import annotations
 from typing import Callable, Dict, Any
 from pathlib import Path
@@ -8,18 +7,27 @@ _CLASSIFIER_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
 _SEGMENTER_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
 
 def register_detector(kind: str):
+    """
+    Decorator to register a detector loader function for a specific kind (e.g., file extension or "simulate").
+    """
     def deco(fn: Callable[[Dict[str, Any]], Any]):
         _DETECTOR_LOADERS[kind] = fn
         return fn
     return deco
 
 def register_classifier(kind: str):
+    """
+    Decorator to register a classifier loader function for a specific kind (e.g., file extension or "simulate").
+    """
     def deco(fn: Callable[[Dict[str, Any]], Any]):
         _CLASSIFIER_LOADERS[kind] = fn
         return fn
     return deco
 
 def register_segmenter(kind: str):
+    """
+    Decorator to register a segmenter loader function for a specific kind (e.g., file extension or "simulate").
+    """
     def deco(fn: Callable[[Dict[str, Any]], Any]):
         _SEGMENTER_LOADERS[kind] = fn
         return fn
@@ -53,6 +61,13 @@ def _autoload_builtin_plugins() -> None:
     except Exception as e:
         print(f"[models.registry] WARN: failed to autoload onnx_segmenter: {e}")
 
+    # Detector backends (added for ONNX detector support)
+    try:
+        from . import onnx_detector  # registers ".onnx" for detectors
+        _ = onnx_detector
+    except Exception as e:
+        print(f"[models.registry] WARN: failed to autoload onnx_detector: {e}")
+
 
 # Run once on module import
 _autoload_builtin_plugins()
@@ -60,6 +75,10 @@ _autoload_builtin_plugins()
 
 # -------------------------- loaders API --------------------------
 def load_detector(config: Dict[str, Any]) -> Any:
+    """
+    Load a detector based on the config. Supports simulation if 'simulate' is True.
+    Falls back to file extension-based loaders if available.
+    """
     _autoload_builtin_plugins()
 
     if bool(config.get("simulate", False)) and "simulate" in _DETECTOR_LOADERS:
@@ -75,6 +94,10 @@ def load_detector(config: Dict[str, Any]) -> Any:
 
 
 def load_classifier(config: Dict[str, Any]) -> Any:
+    """
+    Load a classifier based on the config. Supports simulation if 'simulate' is True.
+    Falls back to file extension-based loaders if available.
+    """
     _autoload_builtin_plugins()
 
     if bool(config.get("simulate", False)) and "simulate" in _CLASSIFIER_LOADERS:
@@ -90,6 +113,10 @@ def load_classifier(config: Dict[str, Any]) -> Any:
 
 
 def load_segmenter(config: Dict[str, Any]) -> Any:
+    """
+    Load a segmenter based on the config. Supports simulation if 'simulate' is True.
+    Falls back to file extension-based loaders if available.
+    """
     _autoload_builtin_plugins()
 
     if bool(config.get("simulate", False)) and "simulate" in _SEGMENTER_LOADERS:
