@@ -1,6 +1,6 @@
 from typing import Dict
 
-from agvision.core.preprocessors.protocol import ImageAlgorithm
+from agvision.core.preprocessing.protocol import ImageAlgorithm
 
 _REGISTRY: Dict[str, ImageAlgorithm] = {}
 

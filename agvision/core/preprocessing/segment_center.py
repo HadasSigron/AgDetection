@@ -7,8 +7,8 @@ from PIL import Image
 import logging
 import cv2
 
-from agvision.core.preprocessors.protocol import ImageAlgorithm, ImageBatch, RunnerResult
-from agvision.core.preprocessors.registry import register_algorithm
+from agvision.core.preprocessing.protocol import ImageAlgorithm, ImageBatch, RunnerResult
+from agvision.core.preprocessing.registry import register_algorithm
 
 logger = logging.getLogger(__name__)
 

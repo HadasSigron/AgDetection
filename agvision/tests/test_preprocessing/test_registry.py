@@ -6,7 +6,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agvision.core.preprocessors import registry
+from agvision.core.preprocessing import registry
 
 class DummyAlg:
     name = "dummy"

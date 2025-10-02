@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 default_img = ROOT / "tests" / "data" / "apple_red.png"
 
 # Import the preprocessor registry helpers.
-from agvision.core.preprocessors.registry import get_algorithm, list_algorithms
+from agvision.core.preprocessing.registry import get_algorithm, list_algorithms
 
 # Print available preprocessors for debugging.
-print("Available preprocessors:", list_algorithms())
+print("Available preprocessing algorithms:", list_algorithms())
 
 # Try to obtain the registered segment_center preprocessor.
 try:

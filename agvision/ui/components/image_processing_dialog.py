@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 
-from agvision.core.preprocessors.registry import list_algorithms, get_algorithm
+from agvision.core.preprocessing.registry import list_algorithms, get_algorithm
 
 
 class ImageProcessingDialog(QDialog):
