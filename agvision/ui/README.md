@@ -15,4 +15,5 @@ Design notes:
 - Avoid doing heavy I/O or blocking work on the main thread.
 
 How to run:
+```bash
 python -m ui.app
