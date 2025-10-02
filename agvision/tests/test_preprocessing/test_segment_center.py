@@ -14,8 +14,8 @@ from unittest.mock import patch
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agvision.core.preprocessors import registry
-import agvision.core.preprocessors.segment_center as sc
+from agvision.core.preprocessing import registry
+import agvision.core.preprocessing.segment_center as sc
 
 
 @pytest.fixture(autouse=True)

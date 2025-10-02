@@ -7,8 +7,8 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agvision.core.preprocessors import registry
-import agvision.core.preprocessors.identity as identity_mod
+from agvision.core.preprocessing import registry
+import agvision.core.preprocessing.identity as identity_mod
 
 @pytest.fixture(autouse=True)
 def clear_registry():

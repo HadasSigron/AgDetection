@@ -1,4 +1,4 @@
-from agvision.core.preprocessors.protocol import ImageAlgorithm, ImageBatch, RunnerResult
+from agvision.core.preprocessing.protocol import ImageAlgorithm, ImageBatch, RunnerResult
 import time
 import numpy as np
 
@@ -25,5 +25,5 @@ class IdentityAlgorithm:
         return {"metrics": metrics, "artifacts": artifacts, "items": items, "status":"ok", "errors": None}
 
 # register on import
-from agvision.core.preprocessors.registry import register_algorithm
+from agvision.core.preprocessing.registry import register_algorithm
 register_algorithm(IdentityAlgorithm())

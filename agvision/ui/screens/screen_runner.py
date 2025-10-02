@@ -24,7 +24,7 @@ import threading
 import os
 import cv2
 from agvision.ui.workers.preproc_worker import PreprocWorker
-from agvision.core.preprocessors.registry import get_algorithm
+from agvision.core.preprocessing.registry import get_algorithm
 
 class RunnerScreen(QWidget):
     """
