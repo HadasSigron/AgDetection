@@ -1,4 +1,4 @@
-from agvision.core.preprocessing.protocol import ImageAlgorithm, ImageBatch, RunnerResult
+from agvision.core.preprocessing.protocol import PreprocessingAlgorithm, ImageBatch, RunnerResult
 import time
 import numpy as np
 
