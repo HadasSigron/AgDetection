@@ -21,7 +21,7 @@ class DummyAlg:
 
 @pytest.fixture(autouse=True)
 def clear_registry():
-    # keep tests isolated: נקי לפני ואחרי כל טסט
+    # keep tests isolated: clean before and after each test
     registry._REGISTRY.clear()
     yield
     registry._REGISTRY.clear()
