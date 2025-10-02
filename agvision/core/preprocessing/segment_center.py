@@ -238,7 +238,7 @@ def grabcut_extract_mask(image: np.ndarray, iter_count: int = 5, rect_multiplier
     
     return fg_mask
 
-class GrabCutAlgorithm:
+class GrabCutAlgorithm(ImageAlgorithm):
     name = "grabcut"
     version = "0.3"
     description = "Extract central object with GrabCut. Smart contour selection and post-processing for central object focus."
