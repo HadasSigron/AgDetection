@@ -1,0 +1,9 @@
+name,task,annotation,metrics,license,official_eval,link
+MinneApple,detection; instance segmentation; counting,polygon masks; bounding boxes; patch-based counting,"COCO mAP (bbox, mask); counting MAE; CodaLab leaderboard",CC BY-NC-SA 3.0 (dataset),Yes (CodaLab servers + example code),https://rsn.umn.edu/projects/orchard-monitoring/minneapple
+CitDet (Citrus),detection; counting (on-tree/on-ground),"COCO JSON (bbox), pseudo masks provided",COCO mAP; yield correlation analyses,CC BY-NC-SA 4.0 (dataset); Apache-2.0 (code),Yes (official code & protocol in repo),https://robotic-vision-lab.github.io/citdet/
+WGISD (Wine Grape),detection; instance segmentation; berry points,YOLO bbox; masks (.npz); COCO JSON available,COCO mAP; precision/recall; F1 (recommended),CC BY-NC 4.0,No server; repo provides splits & guidance,https://github.com/thsant/wgisd
+Grape bunch & vine trunk (Aguiar et al.),detection (two growth stages),Pascal VOC bbox (2 classes: tiny/medium bunch),mAP; AP@IoU; suggested protocol in paper,CC BY 4.0,No server; paper + Zenodo provide data,https://zenodo.org/records/5114142
+Fruits-360,classification (many classes & varieties),class labels; train/test split,Accuracy; F1,CC BY 4.0 (dataset),No,https://data.mendeley.com/datasets/rp73yg93n8/2
+FruitVision (fresh/rotten/formalin),quality/defect classification (fresh vs rotten vs formalin-mixed),class labels,Accuracy; F1,CC BY-NC-ND 4.0,No,https://data.mendeley.com/datasets/xkbjx8959c/2
+Alphonso Mango Ripening Stage,ripeness classification (unripe/partially ripe/ripe),class labels,Accuracy; F1,CC BY 4.0,No,https://data.mendeley.com/datasets/tyghd6gxw2/1
+
