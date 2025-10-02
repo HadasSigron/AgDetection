@@ -7,7 +7,7 @@ from PIL import Image
 import logging
 import cv2
 
-from agvision.core.preprocessing.protocol import ImageAlgorithm, ImageBatch, RunnerResult
+from agvision.core.preprocessing.protocol import PreprocessingAlgorithm, ImageBatch, RunnerResult
 from agvision.core.preprocessing.registry import register_algorithm
 
 logger = logging.getLogger(__name__)
@@ -238,7 +238,7 @@ def grabcut_extract_mask(image: np.ndarray, iter_count: int = 5, rect_multiplier
     
     return fg_mask
 
-class GrabCutAlgorithm(ImageAlgorithm):
+class GrabCutAlgorithm(PreprocessingAlgorithm):
     name = "grabcut"
     version = "0.3"
     description = "Extract central object with GrabCut. Smart contour selection and post-processing for central object focus."

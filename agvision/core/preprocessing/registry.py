@@ -1,13 +1,13 @@
 from typing import Dict
 
-from agvision.core.preprocessing.protocol import ImageAlgorithm
+from agvision.core.preprocessing.protocol import PreprocessingAlgorithm
 
-_REGISTRY: Dict[str, ImageAlgorithm] = {}
+_REGISTRY: Dict[str, PreprocessingAlgorithm] = {}
 
-def register_algorithm(alg: ImageAlgorithm):
+def register_algorithm(alg: PreprocessingAlgorithm):
     _REGISTRY[alg.name] = alg
 
-def get_algorithm(name: str) -> ImageAlgorithm:
+def get_algorithm(name: str) -> PreprocessingAlgorithm:
     return _REGISTRY[name]
 
 def list_algorithms():

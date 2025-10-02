@@ -12,7 +12,7 @@ class RunnerResult(TypedDict):
     status: str
     errors: Optional[List[Dict[str, str]]]
 
-class ImageAlgorithm(Protocol):
+class PreprocessingAlgorithm(Protocol):
     name: str
     version: str
     description: str
