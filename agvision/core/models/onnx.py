@@ -1,1 +1,0 @@
-"""ONNX classifier wrapper (placeholder)."""
