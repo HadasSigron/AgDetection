@@ -6,7 +6,7 @@ from typing import Any, Dict
 import yaml
 
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QPushButton, QTextEdit
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 
 class BenchmarkPicker(QWidget):

@@ -6,8 +6,8 @@ from typing import Any, Dict, Optional
 import os
 import yaml
 
-from core.config.schema import AppConfig
-from core.config.defaults import apply_task_defaults
+from agvision.core.config.schema import AppConfig
+from agvision.core.config.defaults import apply_task_defaults
 
 
 def _shallow_merge(dst: Dict[str, Any], src: Optional[Dict[str, Any]]) -> None:

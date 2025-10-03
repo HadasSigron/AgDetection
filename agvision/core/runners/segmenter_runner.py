@@ -9,16 +9,16 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 import numpy as np
 from PIL import Image
 
-from core.runners.base import BaseRunner
-from core.config.schema import AppConfig, ModelFormat
-from core.models.registry import load_segmenter
-from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.metrics.segmentation import compute_metrics_from_config
+from agvision.core.runners.base import BaseRunner
+from agvision.core.config.schema import AppConfig, ModelFormat
+from agvision.core.models.registry import load_segmenter
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.metrics.segmentation import compute_metrics_from_config
 
 
 
-from core.eval.store import make_run_dir
-from core.eval.reporter import save_predictions, save_summary
+from agvision.core.eval.store import make_run_dir
+from agvision.core.eval.reporter import save_predictions, save_summary
 
 # ------------------------------- helpers --------------------------------------
 
