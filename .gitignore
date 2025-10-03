@@ -98,3 +98,5 @@ results.jsonl
 
 agvision/data/
 !agvision/data/.gitkeep
+
+agvision/tests/data/
