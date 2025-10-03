@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QHBoxLayout, QRadioButton, QPushButton, QButtonGroup
 )
 
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 
 class TaskSelectScreen(QWidget):

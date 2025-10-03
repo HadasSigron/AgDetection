@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from typing import Dict, Type, Union
-from core.config.schema import TaskType  # enum: classification|detection|segmentation
-from core.runners.base import BaseRunner
+from agvision.core.config.schema import TaskType  # enum: classification|detection|segmentation
+from agvision.core.runners.base import BaseRunner
 from .classifier_runner import ClassifierRunner
 from .detector_runner import DetectorRunner
 from .segmenter_runner import SegmenterRunner  # make sure this file exists and is wired
