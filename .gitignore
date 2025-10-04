@@ -100,3 +100,4 @@ agvision/data/
 !agvision/data/.gitkeep
 
 agvision/tests/data/
+tests/data/
