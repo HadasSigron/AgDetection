@@ -1,6 +1,9 @@
 # scripts/scaffold_benchmark.py
 from __future__ import annotations
 from pathlib import Path
+from core.logging_config import get_logger
+
+logger = get_logger("scripts.scaffold_benchmark")
 
 def touch(p: Path) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -27,7 +30,7 @@ def main() -> None:
     # Detection example (COCO)
     (root / "data/benchmarks/detection/fruit/fruit_det_v1/images").mkdir(parents=True, exist_ok=True)
     touch(root / "data/benchmarks/detection/fruit/fruit_det_v1/images/.gitkeep")
-    print("Scaffold ready. Drop your sample images/masks into the created folders.")
+    logger.info("Scaffold ready. Drop your sample images/masks into the created folders.")
 
 if __name__ == "__main__":
     main()
