@@ -2,6 +2,9 @@
 from __future__ import annotations
 from typing import Callable, Dict, Any
 from pathlib import Path
+from core.logging_config import get_logger
+
+logger = get_logger("models.registry")
 
 _DETECTOR_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
 _CLASSIFIER_LOADERS: Dict[str, Callable[[Dict[str, Any]], Any]] = {}
@@ -37,21 +40,21 @@ def _autoload_builtin_plugins() -> None:
         from . import simulate  # registers "simulate" for multiple types (if implemented)
         _ = simulate
     except Exception as e:
-        print(f"[models.registry] WARN: failed to autoload simulate: {e}")
+        logger.warning(f"failed to autoload simulate: {e}")
 
     # Classifier backends
     try:
         from . import onnx_classifier  # registers ".onnx" for classifiers
         _ = onnx_classifier
     except Exception as e:
-        print(f"[models.registry] WARN: failed to autoload onnx_classifier: {e}")
+        logger.warning(f"failed to autoload onnx_classifier: {e}")
 
     # Segmenter backends
     try:
         from . import onnx_segmenter  # registers ".onnx" for segmenters
         _ = onnx_segmenter
     except Exception as e:
-        print(f"[models.registry] WARN: failed to autoload onnx_segmenter: {e}")
+        logger.warning(f"failed to autoload onnx_segmenter: {e}")
 
 
 # Run once on module import
