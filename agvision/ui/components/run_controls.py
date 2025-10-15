@@ -5,7 +5,7 @@ from __future__ import annotations
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton, QHBoxLayout, QComboBox, QSpinBox
 
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 
 class RunControls(QWidget):

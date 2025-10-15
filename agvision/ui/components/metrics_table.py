@@ -11,7 +11,7 @@ except Exception:  # pragma: no cover
         QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem, QHeaderView
     )
 
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 FilterMode = Literal["current", "all"]
 
