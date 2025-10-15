@@ -9,9 +9,9 @@ try:  # pragma: no cover
 except Exception:  # pragma: no cover
     from PyQt5.QtCore import QObject, QRunnable, pyqtSignal
 
-from core.datasets.factory import build_dataset_adapter
-from core.runners.registry import get_runner
-from ui.workers.eval_worker_merge import build_appconfig
+from agvision.core.datasets.factory import build_dataset_adapter
+from agvision.core.runners.registry import get_runner
+from agvision.ui.workers.eval_worker_merge import build_appconfig
 
 
 # ----------------------------- helpers -----------------------------
