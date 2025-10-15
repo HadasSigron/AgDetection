@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
     QCheckBox, QHBoxLayout, QPushButton
 )
+
 import threading
 import os
 import cv2
@@ -16,6 +17,10 @@ from agvision.ui.components.benchmark_picker import BenchmarkPicker
 from agvision.ui.components.run_controls import RunControls
 from agvision.ui.components.progress_panel import ProgressPanel
 from agvision.ui.components.metrics_table import MetricsTable
+from agvision.ui.components.resources_panel import ResourcesPanel
+from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
+from agvision.core.background.cancel_token import CancelToken
+from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from agvision.core.background.cancel_token import CancelToken
 from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
@@ -116,11 +121,13 @@ class RunnerScreen(QWidget):
         self.run_controls = RunControls(self.state)
         self.run_controls.run_requested.connect(self._on_run)
         self.run_controls.stop_requested.connect(self._on_stop)
+        self.resources_panel = ResourcesPanel()
 
         left_l.addWidget(self.model_uploader)
         left_l.addWidget(self.image_proc_btn)
         left_l.addWidget(self.benchmark_picker)
         left_l.addWidget(self.run_controls)
+        left_l.addWidget(self.resources_panel)
         left_l.addStretch(1)
 
         # Right: log + filter + table
