@@ -47,4 +47,4 @@ def build_dataset_adapter(cfg) -> Any:
 
 # Import the package __init__ to trigger self-registration of adapters.
 # (It is safe to import at module end; it won't recurse infinitely.)
-import core.datasets as _datasets  # noqa: F401
+import agvision.core.datasets as _datasets  # noqa: F401

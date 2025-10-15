@@ -9,13 +9,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from core.datasets.factory import register_dataset
+from agvision.core.datasets.factory import register_dataset
 
 # --- Import adapters (inside try/except to avoid hard crashes for optional backends) ---
 
 # COCO detection (optional)
 try:
-    from core.datasets.coco_detection import COCODetectionAdapter
+    from agvision.core.datasets.coco_detection import COCODetectionAdapter
     register_dataset("coco_detection", COCODetectionAdapter.from_config)
     register_dataset("coco",            COCODetectionAdapter.from_config)  # alias
 except Exception:
