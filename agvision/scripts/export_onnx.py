@@ -3,6 +3,9 @@
 
 import torch
 from pathlib import Path
+from core.logging_config import get_logger
+
+logger = get_logger("scripts.export_onnx")
 
 def export_to_onnx(model_path: str, onnx_path: str, input_size=(1, 3, 224, 224)) -> None:
     """
@@ -34,4 +37,4 @@ def export_to_onnx(model_path: str, onnx_path: str, input_size=(1, 3, 224, 224))
         input_names=["input"],
         output_names=["output"]
     )
-    print(f"Model exported to ONNX: {onnx_path}")
+    logger.info(f"Model exported to ONNX: {onnx_path}")

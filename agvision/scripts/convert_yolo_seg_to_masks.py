@@ -1,5 +1,8 @@
 # Verify pairing for masks_segmentation datasets
 from pathlib import Path
+from core.logging_config import get_logger
+
+logger = get_logger("scripts.convert_yolo_seg_to_masks")
 
 ROOT = Path(r"data/benchmarks/segmentation/coco8-seg-masks") 
 IMAGES = ROOT / "images"
@@ -20,6 +23,6 @@ for img in IMAGES.rglob("*"):
     else:
         missing.append((img, mask))
 
-print(f"Paired: {ok} | Missing pairs: {len(missing)}")
+logger.info(f"Paired: {ok} | Missing pairs: {len(missing)}")
 for img, mask in missing[:20]:
-    print(f"- No mask for: {img}  (expected: {mask})")
+    logger.warning(f"- No mask for: {img}  (expected: {mask})")
