@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  agvision-server:
+    build: .
+    container_name: agvision-server
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./agvision/data:/app/agvision/data  # For benchmarks and datasets
+    restart: unless-stopped
+
+networks:
+  default:
+    name: agvision-network
