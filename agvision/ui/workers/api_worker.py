@@ -243,7 +243,7 @@ def create_worker(
     # Check if local mode is forced
     if force_local or os.getenv("AGVISION_USE_API", "auto").lower() in ("false", "0", "no", "local"):
         # Use original local worker
-        from ui.workers.eval_worker import EvalWorker
+        from agvision.ui.workers.eval_worker import EvalWorker
         return EvalWorker(
             benchmark_yaml=benchmark_yaml,
             auto_model=auto_model,
