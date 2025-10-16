@@ -24,6 +24,7 @@ eval:
   batch_size: 16
   average: "macro"
   metrics: ["accuracy", "precision", "recall", "f1"]
+  
 
 outputs:
   root_dir: "runs"
