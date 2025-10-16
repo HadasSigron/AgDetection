@@ -25,7 +25,7 @@ class TaskType(str, Enum):
 
 class Domain(str, Enum):
     """High-level application domains (tabs in the UI)."""
-    weeds = "weeds"                  # P1
+    weeds = "weed"                  # P1
     plant_disease = "plant_disease"  # P2
     fruit = "fruit"                  # P3
     uav = "uav"                      # P4
