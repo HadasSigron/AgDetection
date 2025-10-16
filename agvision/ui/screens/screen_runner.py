@@ -87,10 +87,17 @@ class RunnerScreen(QWidget):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
 
-        # Tabs P1..P4 (domain)
+        # Tabs for different domains
         self.tabs = QTabWidget()
-        for name in ("P1", "P2", "P3", "P4"):
-            self.tabs.addTab(QWidget(), name)
+        domain_names = {
+            "P1": "Weed",
+            "P2": "Plant Disease",
+            "P3": "Fruit",
+            "P4": "Low-altitude Drone Imagery"
+        }
+        for code, name in domain_names.items():
+            tab = QWidget()
+            self.tabs.addTab(tab, f"{code} — {name}")
         self.tabs.currentChanged.connect(self._on_domain_change)
         layout.addWidget(self.tabs)
 
