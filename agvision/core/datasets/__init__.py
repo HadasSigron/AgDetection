@@ -23,7 +23,7 @@ except Exception:
 
 # Masks / segmentation (optional)
 try:
-    from core.datasets.masks_segmentation import MaskSegmentationFolderAdapter
+    from agvision.core.datasets.masks_segmentation import MaskSegmentationFolderAdapter
 
     def _build_masks_segmentation(cfg: Any) -> MaskSegmentationFolderAdapter:
         """
