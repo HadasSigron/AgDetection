@@ -151,7 +151,7 @@ This ensures your workflow is never interrupted.
 
 ## 🔧 Configuration
 
-### Environment Variables
+### Environment Variables (Optional)
 
 ```bash
 # Evaluation mode
@@ -159,54 +159,25 @@ export AGVISION_USE_API=auto        # auto/api/local
 
 # Server settings  
 export AGVISION_SERVER_URL=http://localhost:8000
-export AGVISION_MAX_CONCURRENT_JOBS=3
-
-# File settings
-export AGVISION_MAX_FILE_SIZE_MB=500
 ```
 
-### Production Settings
-
-```bash
-# Use PostgreSQL
-export AGVISION_DATABASE_URL=postgresql://user:pass@host/db
-
-# Enable security
-export AGVISION_SECRET_KEY=your-secure-key
-
-# Restrict CORS
-export AGVISION_CORS_ORIGINS=http://localhost:3000,https://yourdomain.com
-```
+The system works with minimal configuration - most settings are optional and have sensible defaults.
 
 ## 🚢 Deployment
 
-### Single Server
+### Docker Deployment
 ```bash
+# Simple deployment
 docker-compose up -d
 ```
 
-### Scale Server
-```yaml
-# docker-compose.prod.yml
-services:
-  agvision-server:
-    deploy:
-      replicas: 3
-```
+### Local Development
+```bash
+# Start server
+python start_server.py --host 0.0.0.0
 
-### Load Balancer
-```nginx
-upstream agvision_backend {
-    server localhost:8001;
-    server localhost:8002;
-    server localhost:8003;
-}
-
-server {
-    location /api/ {
-        proxy_pass http://agvision_backend;
-    }
-}
+# Start client
+python -m agvision.ui.app
 ```
 
 ## 📞 Support
@@ -218,10 +189,10 @@ server {
 4. **API docs**: Visit http://localhost:8000/docs
 
 ### Common Issues:
-- **Port conflicts**: Change server port in settings
+- **Port conflicts**: Change server port with `--port` flag
 - **Missing dependencies**: Run `pip install -r requirements.txt`
-- **Network issues**: Check firewall and CORS settings
-- **File permissions**: Ensure storage directory is writable
+- **Network issues**: Check firewall settings
+- **Server not found**: Client automatically falls back to local mode
 
 ---
 

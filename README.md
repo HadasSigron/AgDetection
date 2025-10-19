@@ -65,23 +65,28 @@ Once the server is running, visit:
 
 ### Key Endpoints
 
-- `POST /api/v1/jobs/submit` - Submit evaluation job
-- `GET /api/v1/jobs/{job_id}/status` - Check job status  
-- `GET /api/v1/jobs/{job_id}/result` - Get results
-- `POST /api/v1/models/upload` - Upload model
-- `GET /api/v1/benchmarks` - List benchmarks
-- `WS /api/v1/ws` - Real-time updates
+- `POST /api/v1/evaluate` - Run evaluation and get results
+- `POST /api/v1/models/upload` - Upload model file
+- `GET /api/v1/models` - List uploaded models
+- `GET /api/v1/results/{result_id}` - Get cached result by ID
+- `GET /api/v1/results` - List recent results
+- `GET /api/v1/health` - Health check
 
 ## 🔧 Configuration
 
-Copy `env_example.txt` to `.env` and customize:
+### Environment Variables
+
+The system uses simple environment-based configuration:
 
 ```env
-AGVISION_HOST=0.0.0.0
-AGVISION_PORT=8000
-AGVISION_MAX_CONCURRENT_JOBS=3
-AGVISION_DATABASE_URL=sqlite:///storage/agvision.db
+# Server settings (optional)
+AGVISION_SERVER_URL=http://localhost:8000
+
+# Client evaluation mode (optional)
+AGVISION_USE_API=auto  # auto/api/local
 ```
+
+No complex database setup required - the server uses in-memory storage for simplicity.
 
 ## 📁 Project Structure
 
@@ -92,13 +97,12 @@ AgDetection/
 │   │   ├── runners/        # Task-specific runners
 │   │   ├── datasets/       # Dataset adapters
 │   │   ├── models/         # Model loaders
-│   │   └── metrics/        # Evaluation metrics
-│   ├── server/             # FastAPI server
-│   │   ├── api/            # API endpoints  
-│   │   ├── db/             # Database models
-│   │   ├── background/     # Job processing
-│   │   └── storage/        # File management
+│   │   ├── metrics/        # Evaluation metrics
+│   │   └── config/         # Configuration management
+│   ├── server/             # FastAPI server (minimal)
+│   │   └── app.py          # Main server application
 │   └── ui/                 # PyQt client
+│       ├── api/            # Server API client
 │       ├── screens/        # UI screens
 │       ├── components/     # UI components
 │       └── workers/        # Background workers
@@ -125,9 +129,6 @@ curl http://localhost:8000/api/v1/health
 
 # View logs
 docker-compose logs agvision-server
-
-# Reset database
-rm storage/agvision.db && restart server
 ```
 
 ### Client Issues
@@ -142,34 +143,23 @@ python -c "import requests; print(requests.get('http://localhost:8000/api/v1/hea
 ```bash
 # Rebuild containers
 docker-compose down && docker-compose up --build
-
-# Clean volumes
-docker-compose down -v
 ```
 
-## 📈 Production Deployment
+## 🚀 Deployment
 
-### Database Setup
-```env
-# Use PostgreSQL for production
-AGVISION_DATABASE_URL=postgresql://user:pass@db:5432/agvision
+### Docker Deployment
+```bash
+# Production deployment
+docker-compose up -d
 ```
 
-### Scaling
-```yaml
-# docker-compose.prod.yml
-services:
-  agvision-server:
-    deploy:
-      replicas: 3
-    environment:
-      - AGVISION_WORKERS=4
-```
+### Local Development
+```bash
+# Start server
+python start_server.py --host 0.0.0.0 --port 8000
 
-### Security
-- Change `AGVISION_SECRET_KEY`
-- Configure CORS origins properly
-- Use HTTPS with reverse proxy
-- Secure database credentials
+# Start client in another terminal
+python -m agvision.ui.app
+```
 
 > All code docstrings are in English by project convention.
