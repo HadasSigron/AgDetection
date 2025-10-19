@@ -121,13 +121,9 @@ class MetricsTable(QWidget):
     Results table that NEVER hard-codes metric columns.
 
     • Metric columns are always taken from the selected YAML's `eval.metrics`.
-    • If YAML keys are not available (rare), columns are derived from the first
-      incoming metrics dictionary (fallback), and future runs can expand them.
-    • Accepts result payloads in multiple signatures:
-        - append_result(payload_dict)
-        - append_result(task, benchmark, metrics[, meta])
-        - append_result(meta_dict, metrics_display_dict, [benchmark_id])  <-- your screen does this
-        - append_result(**kwargs)
+    • If YAML keys are not available, columns are derived from the first incoming metrics dict.
+    • Public API is unchanged (set_filter_mode, set_current_benchmark, append_result, etc.).
+    • Added replace_with_history(rows) to replace the whole table with DB history.
     """
 
     def __init__(self, state: AppState, parent: Optional[QWidget] = None) -> None:
@@ -197,11 +193,31 @@ class MetricsTable(QWidget):
         self._all.clear()
         self.table.setRowCount(0)
 
+    def replace_with_history(self, rows: list[dict]) -> None:
+        """
+        Replace table content with historical rows.
+        Each row: {"meta": {...}, "metrics": {...}, "benchmark": <id>}
+        """
+        self.clear_all()
+        # Try to keep the column set stable; if empty, infer from first row
+        inferred: List[str] = []
+        for r in rows:
+            inferred.extend(list((r.get("metrics") or {}).keys()))
+        if inferred and not self._metric_raw_keys and not self._metric_cols:
+            # We were never initialized – accept incoming keys as-is
+            self.set_metric_keys(inferred)
+        for r in rows:
+            meta = r.get("meta", {})
+            metrics = r.get("metrics", {})
+            bench = r.get("benchmark")
+            # Use the "meta + metrics_display" signature to avoid re-mapping
+            self.append_result(meta, metrics, bench)
+
     # ---------------------- Flexible result intake -----------------------
 
     def append_result(self, *args: Any, **kwargs: Any) -> None:
         """
-        Robust slot handling all common signatures (see class docstring).
+        Robust slot handling common signatures (kept from your previous logic).
         """
         # Always prefer YAML at the moment of appending (in case user switched YAML)
         yaml_keys = self._read_metric_keys_from_state()
@@ -223,9 +239,8 @@ class MetricsTable(QWidget):
             if len(args) >= 4 and isinstance(args[3], dict):
                 payload["meta"] = args[3]
 
-        # Case 3: (meta_dict, metrics_display_dict, [benchmark_id])  <-- your screen
+        # Case 3: (meta_dict, metrics_display_dict, [benchmark_id])  <-- used by screen
         elif len(args) >= 2 and isinstance(args[0], dict) and isinstance(args[1], dict):
-            # Heuristic: treat the first dict as meta if it *looks* like meta
             meta_keys = {"model", "format", "arch", "architecture", "duration"}
             if meta_keys.intersection({k.lower() for k in map(str, args[0].keys())}):
                 payload["meta"] = args[0]
@@ -233,19 +248,18 @@ class MetricsTable(QWidget):
                 if len(args) >= 3 and (isinstance(args[2], str) or args[2] is None):
                     payload["benchmark"] = args[2]
             else:
-                # If not meta-like, fall back to treating them as metrics + meta
                 payload["metrics"] = args[0]
                 payload["meta"] = args[1]
 
-        # Merge kwargs (highest precedence)
+        # Merge kwargs
         payload.update(kwargs or {})
 
-        # --- Resolve columns if worker provided requested_metrics explicitly ---
+        # Requested metrics (force column order)
         req = _coerce_list(payload.get("requested_metrics"))
         if req:
             self.set_metric_keys(req)
 
-        # --- Extract pieces ---
+        # Extract pieces
         meta_in = payload.get("meta", {}) or {}
         artifacts = payload.get("artifacts", {}) or {}
         metrics_in: Dict[str, Any] = payload.get("metrics", {}) or {}
@@ -273,7 +287,12 @@ class MetricsTable(QWidget):
         # Build a display dict strictly in YAML/display order
         row_metrics: Dict[str, Any] = {}
         for raw_key in self._metric_raw_keys:
-            row_metrics[_display_name(raw_key)] = _lookup_metric(raw_key, metrics_in, metrics_display)
+            # When called with (meta, metrics_display) we already have display keys
+            disp = _display_name(raw_key)
+            if metrics_display:
+                row_metrics[disp] = metrics_display.get(disp)
+            else:
+                row_metrics[disp] = _lookup_metric(raw_key, metrics_in, metrics_display)
 
         benchmark_id = payload.get("benchmark") or payload.get("benchmark_id") or self._current_benchmark_id
 
@@ -284,7 +303,7 @@ class MetricsTable(QWidget):
         })
         self._refresh_view()
 
-    # ----------------------------- internals ------------------------------
+    # ----------------------------- internals -----------------------------
 
     def _read_metric_keys_from_state(self) -> List[str]:
         """

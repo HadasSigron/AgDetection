@@ -72,6 +72,8 @@ class BenchmarkStore:
             f"Created/updated benchmark {name} (ID: {benchmark_id}) "
             f"for {task}/{domain} kind={dataset_kind}"
         )
+
+        
         return benchmark_id
 
     def get_benchmark(self, benchmark_id: uuid.UUID) -> Optional[Dict[str, Any]]:
