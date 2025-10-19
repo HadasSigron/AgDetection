@@ -11,7 +11,7 @@ sys.path.insert(0, str(project_root / "agvision"))
 
 def test_server():
     """Test 1: Server connectivity."""
-    print("🧪 Test 1: Server Connection")
+    print("Test 1: Server Connection")
     
     try:
         from agvision.ui.api.client import create_api_client
@@ -20,21 +20,21 @@ def test_server():
         
         if client.is_server_available():
             health = client.health_check()
-            print(f"✅ Server healthy: {health}")
+            print(f"Server healthy: {health}")
             return True
         else:
-            print("❌ Server not available")
-            print("💡 Start server: python start_server.py")
+            print("Server not available")
+            print("Start server: python start_server.py")
             return False
             
     except Exception as e:
-        print(f"❌ Server test failed: {e}")
+        print(f"Server test failed: {e}")
         return False
 
 
 def test_ui_components():
     """Test 2: UI components work."""
-    print("\n🧪 Test 2: UI Components")
+    print("\nTest 2: UI Components")
     
     try:
         from agvision.ui.state.app_state import AppState
@@ -42,25 +42,25 @@ def test_ui_components():
         
         # Create app state
         state = AppState()
-        print("✅ App state created")
+        print("App state created")
         
         # Test worker creation (local mode)
         worker = create_worker(
             benchmark_yaml="test.yaml",
             force_local=True  # Force local to avoid server dependency
         )
-        print("✅ Local worker created")
+        print("Local worker created")
         
         return True
         
     except Exception as e:
-        print(f"❌ UI test failed: {e}")
+        print(f"UI test failed: {e}")
         return False
 
 
 def test_api_evaluation():
     """Test 3: API evaluation (if server available)."""
-    print("\n🧪 Test 3: API Evaluation")
+    print("\nTest 3: API Evaluation")
     
     try:
         from agvision.ui.api.client import create_api_client
@@ -68,7 +68,7 @@ def test_api_evaluation():
         client = create_api_client()
         
         if not client.is_server_available():
-            print("⚠️ Server not available, skipping API test")
+            print("Server not available, skipping API test")
             return True  # Not a failure
         
         # Test config
@@ -81,47 +81,47 @@ def test_api_evaluation():
         result = client.run_evaluation(test_config)
         
         if result.get("success"):
-            print("✅ API evaluation successful")
+            print("API evaluation successful")
             return True
         else:
-            print(f"⚠️ API evaluation failed (expected for missing test data): {result.get('error', 'Unknown')}")
+            print(f"API evaluation failed (expected for missing test data): {result.get('error', 'Unknown')}")
             return True  # Expected failure due to missing test data
             
     except Exception as e:
-        print(f"❌ API evaluation test failed: {e}")
+        print(f"API evaluation test failed: {e}")
         return False
 
 
 def test_docker_files():
     """Test 4: Docker configuration exists."""
-    print("\n🧪 Test 4: Docker Setup")
+    print("\nTest 4: Docker Setup")
     
     try:
         dockerfile = Path("Dockerfile")
         compose_file = Path("docker-compose.yml")
         
         if dockerfile.exists():
-            print("✅ Dockerfile found")
+            print("Dockerfile found")
         else:
-            print("❌ Dockerfile missing")
+            print("Dockerfile missing")
             return False
         
         if compose_file.exists():
-            print("✅ docker-compose.yml found")
+            print("docker-compose.yml found")
         else:
-            print("❌ docker-compose.yml missing")
+            print("docker-compose.yml missing")
             return False
         
         return True
         
     except Exception as e:
-        print(f"❌ Docker test failed: {e}")
+        print(f"Docker test failed: {e}")
         return False
 
 
 def main():
     """Run integration tests."""
-    print("🔥 AgVision Integration Tests")
+    print("AgVision Integration Tests")
     print("=" * 40)
     
     tests = [
@@ -137,12 +137,12 @@ def main():
             result = test()
             results.append(result)
         except Exception as e:
-            print(f"❌ Test crashed: {e}")
+            print(f"Test crashed: {e}")
             results.append(False)
     
     # Summary
     print("\n" + "=" * 40)
-    print("📊 Results:")
+    print("Results:")
     
     passed = sum(results)
     total = len(results)
@@ -155,16 +155,16 @@ def main():
     ]
     
     for name, passed_test in zip(test_names, results):
-        status = "✅ PASS" if passed_test else "❌ FAIL"
+        status = "PASS" if passed_test else "FAIL"
         print(f"  {name}: {status}")
     
-    print(f"\n🏆 Result: {passed}/{total} tests passed")
+    print(f"\nResult: {passed}/{total} tests passed")
     
     if passed == total:
-        print("🎉 All tests passed! Setup is working correctly.")
+        print("All tests passed! Setup is working correctly.")
     else:
-        print("⚠️ Some tests failed, but this might be expected.")
-        print("💡 Make sure server is running for full functionality.")
+        print("Some tests failed, but this might be expected.")
+        print("Make sure server is running for full functionality.")
     
     assert passed >= 3, f"Too many tests failed: {passed}/{total}"
     return True
