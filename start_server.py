@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Start AgVision FastAPI Server."""
 
 import sys

@@ -1,36 +1,31 @@
-# AgVision - Client-Server
+# AgVision - AI Evaluation Platform
 
-Refactored PyQt monolithic application into a **minimal** client-server architecture.
+Client-server application for Detection, Segmentation, and Classification with unified evaluation interface.
 
 ## 🏗️ Architecture
 
-- **FastAPI Server**: Exposes APIs for business logic and evaluation  
-- **PyQt Client**: Same GUI, now calls server APIs instead of local execution
-- **Core Engine**: Unchanged - reuses existing runners and datasets
-- **Docker Support**: Simple containerized deployment
-
-## ✨ Key Features
-
-- **Same UI**: Identical PyQt interface - zero user impact
-- **API Endpoints**: REST/JSON APIs replace local execution
-- **Automatic Fallback**: Tries server first, falls back to local seamlessly  
-- **Minimal Dependencies**: Only FastAPI + requests, no complex database
-- **Easy Setup**: Works out-of-the-box with simple configuration
+- **FastAPI Server**: REST API for remote evaluation execution
+- **PyQt Client**: Desktop UI with automatic server detection and fallback
+- **Core Engine**: Shared runners, datasets, models, and metrics
+- **Docker Support**: Containerized deployment
 
 ## 🚀 Quick Start
 
 ### Option 1: Docker (Recommended)
 
 ```bash
-# Clone and build
+# Clone and install dependencies
 git clone <repository>
 cd AgDetection
+pip install -r requirements.txt
 
-# Start with docker-compose
+# Start server with Docker
 docker-compose up --build
 
-# Server will be available at http://localhost:8000
-# API docs at http://localhost:8000/docs
+# Run PyQt client in another terminal
+python -m agvision.ui.app
+
+# Server available at: http://localhost:8000/docs
 ```
 
 ### Option 2: Local Development
@@ -42,23 +37,25 @@ pip install -r requirements.txt
 # Start server
 python start_server.py --reload
 
-# In another terminal, start PyQt client
+# In another terminal, start client  
 python -m agvision.ui.app
 ```
 
 ### Option 3: WSL Development
 
 ```bash
-# In WSL
+# In WSL terminal
 pip install -r requirements.txt
 python start_server.py --host 0.0.0.0
 
-# Access from Windows: http://localhost:8000
+# In Windows, set environment and run client
+set AGVISION_SERVER_URL=http://localhost:8000
+python -m agvision.ui.app
 ```
 
 ## 📚 API Documentation
 
-Once the server is running, visit:
+Once the server is running:
 - **Swagger UI**: http://localhost:8000/docs
 - **ReDoc**: http://localhost:8000/redoc
 - **Health Check**: http://localhost:8000/api/v1/health
@@ -76,17 +73,52 @@ Once the server is running, visit:
 
 ### Environment Variables
 
-The system uses simple environment-based configuration:
-
 ```env
 # Server settings (optional)
 AGVISION_SERVER_URL=http://localhost:8000
 
-# Client evaluation mode (optional)
+# Client evaluation mode (optional)  
 AGVISION_USE_API=auto  # auto/api/local
 ```
 
-No complex database setup required - the server uses in-memory storage for simplicity.
+### Usage Modes
+
+1. **Automatic Mode (Default)**: Tries server first, falls back to local seamlessly
+2. **Server Mode**: All evaluations run on server
+3. **Local Mode**: Traditional mode - evaluations run locally
+
+## ✅ Verify Installation
+
+```bash
+# Test server health
+curl http://localhost:8000/api/v1/health
+
+# Or run integration tests
+python test_integration.py
+```
+
+## 🔧 Troubleshooting
+
+### Server Issues
+```bash
+# Check server health
+curl http://localhost:8000/api/v1/health
+
+# View Docker logs
+docker-compose logs agvision-server
+```
+
+### Client Issues
+```bash
+# Test API connection
+python -c "import requests; print(requests.get('http://localhost:8000/api/v1/health').json())"
+```
+
+### Docker Issues
+```bash
+# Rebuild containers
+docker-compose down && docker-compose up --build
+```
 
 ## 📁 Project Structure
 
@@ -99,7 +131,7 @@ AgDetection/
 │   │   ├── models/         # Model loaders
 │   │   ├── metrics/        # Evaluation metrics
 │   │   └── config/         # Configuration management
-│   ├── server/             # FastAPI server (minimal)
+│   ├── server/             # FastAPI server
 │   │   └── app.py          # Main server application
 │   └── ui/                 # PyQt client
 │       ├── api/            # Server API client
@@ -111,55 +143,20 @@ AgDetection/
 └── start_server.py         # Development server
 ```
 
-## 🔄 Migration from Monolithic
-
-The system maintains **full backward compatibility**:
-
-1. **Same Core Engine**: Uses existing runners and datasets
-2. **Same GUI**: PyQt interface unchanged for users
-3. **Same Configuration**: AppConfig and YAML benchmarks work as before
-4. **API Layer**: New REST API exposes existing functionality
-
-## 🐛 Troubleshooting
-
-### Server Issues
-```bash
-# Check server health
-curl http://localhost:8000/api/v1/health
-
-# View logs
-docker-compose logs agvision-server
-```
-
-### Client Issues
-```bash
-# Test API connection
-python -c "import requests; print(requests.get('http://localhost:8000/api/v1/health').json())"
-
-# Check client logs in PyQt application
-```
-
-### Docker Issues
-```bash
-# Rebuild containers
-docker-compose down && docker-compose up --build
-```
-
 ## 🚀 Deployment
 
-### Docker Deployment
+### Docker Production
 ```bash
-# Production deployment
 docker-compose up -d
 ```
 
-### Local Development
+### Local Production
 ```bash
-# Start server
 python start_server.py --host 0.0.0.0 --port 8000
-
-# Start client in another terminal
-python -m agvision.ui.app
 ```
+
+---
+
+> For internal library documentation and programmatic usage, see [agvision/README.md](agvision/README.md)
 
 > All code docstrings are in English by project convention.
