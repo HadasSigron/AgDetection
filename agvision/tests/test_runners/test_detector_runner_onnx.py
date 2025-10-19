@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 DetectorRunner — ONNX-only pipeline test (hermetic, robust).
 
