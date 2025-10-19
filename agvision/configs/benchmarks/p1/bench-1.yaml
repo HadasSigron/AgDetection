@@ -1,6 +1,0 @@
-dataset:
-  ann_file: data/annotations.json
-  img_dir: data/images
-  kind: coco_detection
-name: Test Bench
-task: detection
