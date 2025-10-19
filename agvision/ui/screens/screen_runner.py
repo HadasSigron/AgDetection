@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import Optional, Dict, Any
+import hashlib
+from typing import Optional, Dict, Any, Tuple, List
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
-    QCheckBox, QHBoxLayout, QPushButton
+    QHBoxLayout, QPushButton, QComboBox
 )
 
 from ui.state.app_state import AppState
@@ -16,6 +17,8 @@ from ui.components.metrics_table import MetricsTable
 from ui.workers.eval_worker import EvalWorker, WorkerSignals
 from core.background.cancel_token import CancelToken
 from ui.components.image_processing_dialog import ImageProcessingDialog
+
+from core.db.client import DBClient  # used for fetching history
 
 
 # ---------------- metric name mapping ----------------
@@ -67,16 +70,42 @@ def _normalize_metrics_for_table(task: str, metrics: dict, artifacts: dict) -> d
     return out
 
 
+# ---------------- utilities (model change detection) ----------------
+
+def _sha256_file(path: str, chunk: int = 1024 * 1024) -> Optional[str]:
+    """
+    Return SHA256 of a file content. If file not accessible, return None.
+    """
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            while True:
+                b = f.read(chunk)
+                if not b:
+                    break
+                h.update(b)
+        return h.hexdigest()
+    except Exception:
+        return None
+
+
 # ---------------- main screen ----------------
 
 class RunnerScreen(QWidget):
     """
     Main runner screen: left inputs, right outputs.
+
+    Notes:
+    • Preserves the original run flow and table updates.
+    • Locks table filtering to the current benchmark (checkbox removed).
+    • Adds model-change detection hook via SHA256 of the uploaded model file.
+      The hash is placed on state (state.model_signature) so downstream save logic
+      can decide to skip saving when model didn't change.
     """
 
     image_process_requested = pyqtSignal(object)
 
-    def __init__(self, state: AppState, parent: Optional[QWidget] = None):
+    def __init__(self, state: AppState, parent: Optional[Widget] = None):
         super().__init__(parent)
         self.state = state
         self.cancel = CancelToken()
@@ -121,16 +150,26 @@ class RunnerScreen(QWidget):
         left_l.addWidget(self.run_controls)
         left_l.addStretch(1)
 
-        # Right: log + filter + table
+        # Right: log + view selector + table
         filter_bar = QWidget(); hb = QHBoxLayout(filter_bar)
         hb.setContentsMargins(0, 0, 0, 0)
-        self.chk_show_current_only = QCheckBox("Show only current benchmark")
-        self.chk_show_current_only.setChecked(True)
-        self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
-        hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
+
+        # View mode combo (unchanged)
+        self.cmb_view = QComboBox()
+        self.cmb_view.addItems([
+            "All runs of selected model",
+            "Latest run per model",
+        ])
+        self.cmb_view.currentIndexChanged.connect(self._on_view_changed)
+        hb.addWidget(self.cmb_view)
+        hb.addStretch(1)
 
         self.progress_panel = ProgressPanel()
         self.metrics_table = MetricsTable(self.state)
+
+        # Always filter by the current benchmark
+        self.metrics_table.set_filter_mode("current")
+        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
 
         right_l.addWidget(self.progress_panel)
         right_l.addWidget(filter_bar)
@@ -140,22 +179,19 @@ class RunnerScreen(QWidget):
         split.setStretchFactor(0, 0); split.setStretchFactor(1, 1)
         layout.addWidget(split, 1)
 
-        # Initialize table filter
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
         self.image_process_requested.connect(self._process_image_hook)
 
-    # ---------------- domain/filter ----------------
+    # ---------------- domain/view ----------------
 
     @pyqtSlot(int)
     def _on_domain_change(self, idx: int) -> None:
         self.state.domain = ["P1", "P2", "P3", "P4"][idx]
         self.benchmark_picker.on_domain_changed()
         self.metrics_table.set_current_benchmark(None)
+        self._refresh_metrics_view()
 
-    def _on_filter_toggle(self, _state: int) -> None:
-        mode = "current" if self.chk_show_current_only.isChecked() else "all"
-        self.metrics_table.set_filter_mode(mode)
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+    def _on_view_changed(self, _idx: int) -> None:
+        self._refresh_metrics_view()
 
     # ---------------- image processing ----------------
 
@@ -186,8 +222,17 @@ class RunnerScreen(QWidget):
             return False
         return True
 
+    def _maybe_update_model_signature(self) -> None:
+        """
+        Compute a stable signature for the currently selected model file and place it on state.
+        Downstream persistence can use state.model_signature to decide whether to save a run
+        or skip (if identical to last signature in DB).
+        """
+        path = getattr(self.state, "model_file", None)
+        self.state.model_signature = _sha256_file(path) if path else None
+
     def _on_run(self) -> None:
-        # Pick a default table layout until the worker returns the real task
+        # Table layout remains as before
         self.metrics_table.refresh_metric_keys_from_state()
         self.metrics_table.set_task_type(self.state.taskType or "Detection")
 
@@ -196,6 +241,9 @@ class RunnerScreen(QWidget):
         if self.worker is not None:
             QMessageBox.information(self, "Run in progress", "A run is already active.")
             return
+
+        # Compute signature (used by persistence layer to detect model changes)
+        self._maybe_update_model_signature()
 
         self.progress_panel.reset()
 
@@ -209,6 +257,8 @@ class RunnerScreen(QWidget):
             "format": fmt or "onnx",
             "path": self.state.model_file,
             "imgsz": 640,
+            # Optional: expose signature to worker (if it saves to DB)
+            "signature": getattr(self.state, "model_signature", None),
         }
 
         # Domain override from tabs
@@ -238,20 +288,17 @@ class RunnerScreen(QWidget):
         self.signals.message.connect(self.progress_panel.on_log)
         self.signals.error.connect(self.progress_panel.on_log)
 
-        # IMPORTANT: add row on 'result' (not on 'finished'), so there is one row per run
+        # Append one row per run on 'result' (unchanged behavior)
         self.signals.result.connect(self._on_worker_result)
         self.signals.finished.connect(self._on_finished)
 
         QThreadPool.globalInstance().start(self.worker)
 
         self.run_controls.set_running(True)
+
+        # Always lock view to current benchmark
         self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-        self.metrics_table.set_filter_mode(
-            "current" if self.chk_show_current_only.isChecked() else "all"
-        )
-
-
-
+        self.metrics_table.set_filter_mode("current")
 
     def _on_stop(self) -> None:
         if self.worker is not None:
@@ -285,12 +332,16 @@ class RunnerScreen(QWidget):
                 "arch": self.state.model_arch or "?",
             }
 
-            # NOTE: append_result takes positional args (meta, metrics, benchmark_id)
+            # Append UI row (unchanged)
             self.metrics_table.append_result(
                 meta,
                 metrics_for_table,
                 getattr(self.state, "benchmark_id", None),
             )
+
+            # After new result arrived, refresh history view if needed
+            self._refresh_metrics_view()
+
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
@@ -302,6 +353,93 @@ class RunnerScreen(QWidget):
         self.worker = None
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
+
+    # ---------------- history view (DB) ----------------
+
+    def _resolve_db_model_id(self) -> Optional[str]:
+        """
+        Try to resolve a model id from DB by 'path' first and optionally by a display name on state.
+        This does not change the DB — just attempts to map the current selection to a model row.
+        """
+        try:
+            db = DBClient()
+            if getattr(self.state, "model_file", None):
+                row = getattr(db, "get_model_by_path", None)
+                m = db.get_model_by_path(self.state.model_file) if callable(row) else None
+                if m and m.get("id"):
+                    return m["id"]
+            if getattr(self.state, "model_name", None):
+                row = getattr(db, "get_model_by_name", None)
+                m = db.get_model_by_name(self.state.model_name) if callable(row) else None
+                if m and m.get("id"):
+                    return m["id"]
+        except Exception:
+            pass
+        return None
+
+    def _latest_per_model(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Reduce a list of run rows to the latest run per model_id, using created_at.
+        This is done on the UI side so we don't depend on a new DB method.
+        """
+        latest: dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            mid = str(r.get("model_id"))
+            cur = latest.get(mid)
+            if not cur or (r.get("created_at") and r["created_at"] > cur.get("created_at")):
+                latest[mid] = r
+        return sorted(latest.values(), key=lambda x: x.get("created_at"), reverse=True)
+
+    def _refresh_metrics_view(self) -> None:
+        """
+        Load history rows from DB based on:
+         • view combo (all runs of selected model vs latest per model)
+         • current benchmark id
+        Then replace the right table content with the normalized rows.
+        Always filtered to the current benchmark.
+        """
+        # Always keep table bound to the current benchmark
+        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+
+        b_id = getattr(self.state, "benchmark_id", None)
+        if not b_id:
+            return
+
+        try:
+            db = DBClient()
+            view_idx = self.cmb_view.currentIndex()
+            rows: List[Dict[str, Any]] = []
+
+            if view_idx == 0:
+                # All runs of the selected model on current benchmark
+                m_id = self._resolve_db_model_id()
+                if not m_id:
+                    self.metrics_table.replace_with_history([])
+                    return
+                rows = db.list_runs(model_id=m_id, benchmark_id=b_id, status=None, limit=None)
+            else:
+                # Latest run per model on current benchmark
+                rows = db.list_runs(benchmark_id=b_id, status=None, limit=None)
+                rows = self._latest_per_model(rows)
+
+            normalized = []
+            for r in rows:
+                meta = {
+                    "model": r.get("model_id", "?"),
+                    "format": "-",
+                    "arch": "-",
+                    "duration": r.get("runtime_sec"),
+                }
+                metrics = r.get("metrics", {}) or {}
+                normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
+
+            self.metrics_table.replace_with_history(normalized)
+
+        except Exception as e:
+            try:
+                self.progress_panel.on_log(f"[UI] history load error: {e}")
+            except Exception:
+                pass
 
     # ---------------- external API ----------------
 

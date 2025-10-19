@@ -251,6 +251,60 @@ class DBClient:
                 if r.get('config') and isinstance(r['config'], str):
                     r['config'] = json.loads(r['config'])
             return rows
+        def get_model_by_name(self, name: str) -> Optional[Dict[str, Any]]:
+            query = """
+            SELECT id, name, format, task, domain, path, metadata
+            FROM models WHERE name = %s LIMIT 1;
+            """
+            with self.transaction() as cur:
+                cur.execute(query, (name,))
+                row = cur.fetchone()
+                if row and isinstance(row.get("metadata"), str):
+                    row["metadata"] = json.loads(row["metadata"])
+                return row
+
+        def get_model_by_path(self, path: str) -> Optional[Dict[str, Any]]:
+            query = """
+            SELECT id, name, format, task, domain, path, metadata
+            FROM models WHERE path = %s LIMIT 1;
+            """
+            with self.transaction() as cur:
+                cur.execute(query, (path,))
+                row = cur.fetchone()
+                if row and isinstance(row.get("metadata"), str):
+                    row["metadata"] = json.loads(row["metadata"])
+                return row
+
+        def list_runs_for_model_and_benchmark(
+            self, model_id: uuid.UUID | str, benchmark_id: uuid.UUID | str
+        ) -> List[Dict[str, Any]]:
+            return self.list_runs(model_id=model_id, benchmark_id=benchmark_id, status=None, limit=None)
+
+        def list_latest_run_per_model_for_benchmark(
+            self, benchmark_id: uuid.UUID | str
+        ) -> List[Dict[str, Any]]:
+            benchmark_id = _coerce_uuid(benchmark_id)
+            query = """
+            WITH ranked AS (
+            SELECT r.*,
+                    ROW_NUMBER() OVER (PARTITION BY r.model_id ORDER BY r.created_at DESC) AS rn
+            FROM runs r
+            WHERE r.benchmark_id = %s
+            )
+            SELECT *
+            FROM ranked
+            WHERE rn = 1
+            ORDER BY created_at DESC;
+            """
+            with self.transaction() as cur:
+                cur.execute(query, (benchmark_id,))
+                rows = cur.fetchall() or []
+                for r in rows:
+                    if isinstance(r.get("config"), str):
+                        r["config"] = json.loads(r["config"])
+                    if isinstance(r.get("metrics"), str):
+                        r["metrics"] = json.loads(r["metrics"])
+                return rows
 
     # ------------------------------
     # RUNS (FKs are UUID, runs.id is SERIAL/INT)
@@ -658,21 +712,27 @@ class DBClient:
             updated_at   = CURRENT_TIMESTAMP
         RETURNING id;
         """
-        with self.transaction() as cur:
-            cur.execute(
-                query,
-                (
-                    name,
-                    task,
-                    domain,
-                    path,
-                    json.dumps(dataset_config),
-                    json.dumps(eval_config) if eval_config is not None else None,
-                    dataset_kind,
+        try:
+            with self.transaction() as cur:
+                cur.execute(
+                    query,
+                    (
+                        name,
+                        task,
+                        domain,
+                        path,
+                        json.dumps(dataset_config),
+                        json.dumps(eval_config) if eval_config is not None else None,
+                        dataset_kind,
+                    )
                 )
-            )
-            row = cur.fetchone()
-            return row["id"]
+                row = cur.fetchone()
+                if not row:
+                    raise RuntimeError("Failed to create/update benchmark - no ID returned")
+                return row["id"]
+        except Exception as e:
+            logging.error(f"Failed to create/update benchmark {name} ({domain}): {e}")
+            raise
 
     def get_benchmark(self, benchmark_id: uuid.UUID | str) -> Optional[Dict[str, Any]]:
         benchmark_id = _coerce_uuid(benchmark_id)
