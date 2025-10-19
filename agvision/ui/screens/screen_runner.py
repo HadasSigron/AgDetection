@@ -254,7 +254,7 @@ class RunnerScreen(QWidget):
         self.cancel = CancelToken()
         
         # Use simple worker (tries API first, falls back to local automatically)
-        self.progress_panel.on_log("🔄 Starting evaluation (API with local fallback)")
+        self.progress_panel.on_log("Starting evaluation (API with local fallback)")
         
         self.worker = create_worker(
             benchmark_yaml=str(yaml_path),

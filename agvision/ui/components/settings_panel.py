@@ -149,19 +149,19 @@ class SettingsPanel(QWidget):
                     QMessageBox.information(
                         self, 
                         "Connection Successful", 
-                        f"✅ Connected to AgVision server\nVersion: {version}\nURL: {server_url}"
+                        f"Connected to AgVision server\nVersion: {version}\nURL: {server_url}"
                     )
                 else:
                     QMessageBox.warning(
                         self, 
                         "Connection Failed", 
-                        f"❌ Could not connect to server at {server_url}\n\nPlease check:\n• Server is running\n• URL is correct\n• Network connectivity"
+                        f"Could not connect to server at {server_url}\n\nPlease check:\n• Server is running\n• URL is correct\n• Network connectivity"
                     )
         
         except ImportError:
             QMessageBox.warning(self, "Error", "HTTP client not available. Install with: pip install httpx")
         except Exception as e:
-            QMessageBox.critical(self, "Connection Error", f"❌ Connection failed: {e}")
+            QMessageBox.critical(self, "Connection Error", f"Connection failed: {e}")
         finally:
             self.test_button.setText("Test Connection")
             self.test_button.setEnabled(True)
@@ -191,7 +191,7 @@ class SettingsPanel(QWidget):
         QMessageBox.information(
             self, 
             "Settings Applied", 
-            f"✅ Settings applied successfully!\n\nEvaluation Mode: {mode.title()}\nServer URL: {server_url}\n\nChanges will take effect for new evaluation runs."
+            f"Settings applied successfully!\n\nEvaluation Mode: {mode.title()}\nServer URL: {server_url}\n\nChanges will take effect for new evaluation runs."
         )
     
     def _reset_settings(self) -> None:
@@ -207,7 +207,7 @@ class SettingsPanel(QWidget):
         for key in ["AGVISION_USE_API", "AGVISION_SERVER_URL", "AGVISION_AUTO_UPLOAD", "AGVISION_KEEP_CACHE"]:
             os.environ.pop(key, None)
         
-        QMessageBox.information(self, "Settings Reset", "✅ Settings reset to defaults")
+        QMessageBox.information(self, "Settings Reset", "Settings reset to defaults")
     
     def get_current_mode(self) -> str:
         """Get current evaluation mode."""

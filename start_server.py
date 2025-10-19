@@ -24,9 +24,9 @@ def main():
     
     args = parser.parse_args()
     
-    logger.info("🚀 Starting AgVision FastAPI Server...")
-    logger.info(f"📍 URL: http://{args.host}:{args.port}")
-    logger.info(f"📚 API Docs: http://{args.host}:{args.port}/docs")
+    logger.info("Starting AgVision FastAPI Server...")
+    logger.info(f"URL: http://{args.host}:{args.port}")
+    logger.info(f"API Docs: http://{args.host}:{args.port}/docs")
     
     try:
         import uvicorn
@@ -43,13 +43,13 @@ def main():
         )
         
     except ImportError as e:
-        logger.error(f"❌ Missing dependencies: {e}")
-        logger.error("💡 Install: pip install -r requirements.txt")
+        logger.error(f"Missing dependencies: {e}")
+        logger.error("Install: pip install -r requirements.txt")
         sys.exit(1)
     except KeyboardInterrupt:
-        logger.info("\n👋 Server stopped by user")
+        logger.info("\nServer stopped by user")
     except Exception as e:
-        logger.error(f"❌ Error: {e}")
+        logger.error(f"Error: {e}")
         sys.exit(1)
 
 

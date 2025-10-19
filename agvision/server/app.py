@@ -206,9 +206,9 @@ async def internal_error_handler(request, exc):
 if __name__ == "__main__":
     import uvicorn
     
-    logger.info("🚀 Starting AgVision FastAPI Server")
-    logger.info("📍 API docs: http://localhost:8000/docs")
-    logger.info("🏥 Health check: http://localhost:8000/api/v1/health")
+    logger.info("Starting AgVision FastAPI Server")
+    logger.info("API docs: http://localhost:8000/docs")
+    logger.info("Health check: http://localhost:8000/api/v1/health")
     
     uvicorn.run(
         app,

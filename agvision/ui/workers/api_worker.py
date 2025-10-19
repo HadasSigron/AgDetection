@@ -66,13 +66,13 @@ class APIWorker(QRunnable):
                 return
             
             # Fallback to local evaluation if API fails
-            self.signals.message.emit("🏠 API not available, falling back to local evaluation")
+            self.signals.message.emit("API not available, falling back to local evaluation")
             self._run_local_evaluation()
             
         except Exception as e:
             error_msg = f"Evaluation failed: {str(e)}"
             logger.error(f"Worker error: {error_msg}")
-            self.signals.message.emit(f"❌ Error: {error_msg}")
+            self.signals.message.emit(f"Error: {error_msg}")
             self.signals.error.emit(error_msg)
             self.signals.finished.emit({"error": error_msg})
     
@@ -80,7 +80,7 @@ class APIWorker(QRunnable):
         """Try to run evaluation on API server."""
         
         try:
-            self.signals.message.emit("🌐 Connecting to evaluation server...")
+            self.signals.message.emit("Connecting to evaluation server...")
             self.signals.progress.emit(5.0)
             
             # Create API client
@@ -88,14 +88,14 @@ class APIWorker(QRunnable):
             
             # Test connection
             if not client.is_server_available():
-                self.signals.message.emit("⚠️ Server not available")
+                self.signals.message.emit("Server not available")
                 return False
             
-            self.signals.message.emit("✅ Connected to server")
+            self.signals.message.emit("Connected to server")
             self.signals.progress.emit(10.0)
             
             # Build configuration using existing logic
-            self.signals.message.emit("⚙️ Building configuration...")
+            self.signals.message.emit("Building configuration...")
             self.signals.progress.emit(20.0)
             
             cfg = build_appconfig(
@@ -115,14 +115,14 @@ class APIWorker(QRunnable):
                     if not key.startswith('_') and not callable(getattr(cfg, key))
                 }
             
-            self.signals.message.emit("🚀 Submitting evaluation to server...")
+            self.signals.message.emit("Submitting evaluation to server...")
             self.signals.progress.emit(30.0)
             
             # Run evaluation on server
             result = client.run_evaluation(config_dict)
             
             if result.get("success"):
-                self.signals.message.emit("✅ Server evaluation completed!")
+                self.signals.message.emit("Server evaluation completed!")
                 self.signals.progress.emit(90.0)
                 
                 # Transform result to expected UI format
@@ -135,12 +135,12 @@ class APIWorker(QRunnable):
                 
             else:
                 error_msg = result.get("error", "Unknown server error")
-                self.signals.message.emit(f"❌ Server error: {error_msg}")
+                self.signals.message.emit(f"Server error: {error_msg}")
                 return False
                 
         except Exception as e:
             logger.warning(f"API evaluation failed: {e}")
-            self.signals.message.emit(f"❌ API evaluation failed: {e}")
+            self.signals.message.emit(f"API evaluation failed: {e}")
             return False
     
     def _run_local_evaluation(self) -> None:
