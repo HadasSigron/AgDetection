@@ -1,8 +1,8 @@
 # core/runners/classifier_runner.py
 from __future__ import annotations
 
-import os
 import json
+import os
 import time
 import importlib.util
 from datetime import datetime
@@ -14,14 +14,18 @@ from agvision.core.config.schema import AppConfig, ModelFormat
 from agvision.core.models.registry import load_classifier
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 from agvision.core.metrics.classification import compute_metrics_from_config
-from agvision.core.models.onnx_classifier import OnnxClassifier  # Existing ONNX classifier
-# from scripts.export_onnx import export_to_onnx  # ONNX export utility
+# Optional: remove if unused
+from agvision.core.models.onnx_classifier import OnnxClassifier
 
-# NEW: MinIO high-level helpers (model one-time registration + artifacts upload)
+# MinIO high-level helpers (model one-time registration + artifacts upload)
 from agvision.core.io.minio_integration import (
     ensure_model_registered_once,
     upload_run_artifacts,
 )
+
+# S3-compat storage service (task-specified API)
+from agvision.core.io.storage_service import upload_file, download_file, list_objects
+
 
 # ------------------------------- helpers --------------------------------------
 
@@ -111,7 +115,13 @@ def _out_dir(cfg: AppConfig) -> Path:
         return p
 
     root = _runs_root(cfg)
-    out = root / _task_name(cfg) / _resolve_domain(cfg) / _resolve_benchmark(cfg) / datetime.now().strftime("%Y%m%d_%H%M%S")
+    out = (
+        root
+        / _task_name(cfg)
+        / _resolve_domain(cfg)
+        / _resolve_benchmark(cfg)
+        / datetime.now().strftime("%Y%m%d_%H%M%S")
+    )
     out.mkdir(parents=True, exist_ok=True)
     return out
 
@@ -159,6 +169,7 @@ def _build_classifier_from_script(cfg: AppConfig) -> Any:
         )
     return getattr(module, entry_name)(cfg)
 
+
 def _load_classifier(cfg: AppConfig) -> Any:
     """
     Build/Load a classifier according to cfg.model.format:
@@ -179,9 +190,9 @@ def _load_classifier(cfg: AppConfig) -> Any:
     imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 224)) or 224)
 
     params = dict(getattr(cfg.eval, "params", {}) or {})
-    extra  = dict(getattr(cfg.model, "extra", {}) or {})
+    extra = dict(getattr(cfg.model, "extra", {}) or {})
     mean = tuple(extra.get("mean", params.get("mean", (0.485, 0.456, 0.406))))
-    std  = tuple(extra.get("std",  params.get("std",  (0.229, 0.224, 0.225))))
+    std = tuple(extra.get("std", params.get("std", (0.229, 0.224, 0.225))))
     return_probs = bool(extra.get("return_probs", params.get("return_probs", True)))
 
     return load_classifier({
@@ -194,11 +205,37 @@ def _load_classifier(cfg: AppConfig) -> Any:
     })
 
 
+def _resolve_run_id(out_dir: Path) -> str:
+    """
+    Derive a stable run_id from ENV or use the output directory leaf (timestamp).
+    """
+    return os.getenv("RUN_ID") or out_dir.name
+
+
+def _list_completed_image_ids(run_id: str) -> set[int]:
+    """
+    Enable resume by scanning already-uploaded overlays:
+      artifacts/{run_id}/{batch_id}/overlay_{image_id}.png
+    """
+    try:
+        keys = list_objects(os.getenv("ARTIFACTS_BUCKET", "artifacts"), f"artifacts/{run_id}/")
+    except Exception:
+        return set()
+    done: set[int] = set()
+    for k in keys:
+        name = k.rsplit("/", 1)[-1]
+        if name.startswith("overlay_") and name.endswith(".png"):
+            mid = name[len("overlay_"):-len(".png")]
+            if mid.isdigit():
+                done.add(int(mid))
+    return done
+
+
 # --------------------------------- runner --------------------------------------
 
 class ClassifierRunner(BaseRunner):
     """
-    AppConfig-native classification runner.
+    AppConfig-native classification runner with S3-compatible storage integration.
 
     Modes:
       (A) Eval-only:
@@ -214,6 +251,13 @@ class ClassifierRunner(BaseRunner):
           * predictions_json        (per-sample predictions [+ optional probs])
           * runtime_sec             (wall-clock runtime as a string)
           * run_dir                 (output directory created for this run)
+
+    Storage integration:
+      - Optional one-time model registration to S3 (idempotent).
+      - Optional in-run partial uploads (overlays) [hook ready].
+      - Post-run upload of metrics.json to metrics/{run_id}/metrics.json.
+      - Optional upload of the entire run directory to artifacts/... (for convenience).
+      - Resume support by skipping samples that already have uploaded overlays.
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
@@ -221,16 +265,18 @@ class ClassifierRunner(BaseRunner):
         out_dir = _out_dir(cfg)
         preds_path = out_dir / "predictions.json"
 
+        # Resolve run_id and resume settings
+        run_id = _resolve_run_id(out_dir)
+        resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
+        already_done = _list_completed_image_ids(run_id) if resume_enabled else set()
+
         # ---------------- MinIO: one-time model registration ----------------
-        # We only touch MinIO here if env MODEL_REGISTER_* is configured.
         try:
-            # Resolve local weights path the same way loader does:
             local_weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
             if not local_weights:
                 raise ValueError("cfg.model.weights/path is not set.")
             local_weights_path = Path(str(local_weights)).expanduser().resolve()
             if not local_weights_path.exists():
-                # If UI didn't materialize weights yet, fail fast with a clear message
                 raise FileNotFoundError(f"Local model weights not found: {local_weights_path}")
 
             name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
@@ -260,7 +306,6 @@ class ClassifierRunner(BaseRunner):
                 y_true, y_pred, probs=probs, requested=requested, average=avg, strict=strict
             )
 
-            # MinIO: upload artifacts (optional)
             self._maybe_upload_artifacts(cfg, out_dir)
 
             return ensure_runner_result({
@@ -281,34 +326,46 @@ class ClassifierRunner(BaseRunner):
         all_preds: List[Dict[str, Any]] = []
 
         batch: List[Dict[str, Any]] = []
+        batch_id = 0
         for sample in _iter_samples(dataset):
             if _is_cancelled(cancel_token):
                 break
+            if resume_enabled and int(sample.get("id", -1)) in already_done:
+                continue
             batch.append(sample)
             if len(batch) >= bs:
-                self._flush_batch(model, batch, y_true, y_pred, all_preds)
+                self._flush_batch(model, batch, y_true, y_pred, all_preds, run_id=run_id, batch_id=batch_id)
                 batch.clear()
+                batch_id += 1
 
         if batch and not _is_cancelled(cancel_token):
-            self._flush_batch(model, batch, y_true, y_pred, all_preds)
+            self._flush_batch(model, batch, y_true, y_pred, all_preds, run_id=run_id, batch_id=batch_id)
 
         preds_path.write_text(json.dumps(all_preds, ensure_ascii=False), encoding="utf-8")
 
         # Compute metrics
         avg = str(getattr(getattr(cfg, "eval", None), "params", {}).get("average", "macro"))
         requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
-
         probs_list = [p.get("probs") for p in all_preds]
         probs = None
         if probs_list and all(isinstance(pr, list) and len(pr) > 0 for pr in probs_list):
             probs = probs_list  # type: ignore[assignment]
-
         strict = bool(getattr(getattr(cfg, "eval", None), "params", {}).get("metrics_strict", True))
+
         metrics = compute_metrics_from_config(
             y_true, y_pred, probs=probs, requested=requested, average=avg, strict=strict
         )
 
-        # MinIO: upload artifacts (optional)
+        # Save and upload metrics.json to metrics/{run_id}/metrics.json
+        metrics_path = out_dir / "metrics.json"
+        metrics_path.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+        try:
+            metrics_key = f"metrics/{run_id}/metrics.json"
+            upload_file(os.getenv("METRICS_BUCKET", "metrics"), metrics_key, metrics_path)
+        except Exception as e:
+            print(f"[WARN] metrics upload failed: {e}")
+
+        # Optional: upload the whole run directory for convenience
         self._maybe_upload_artifacts(cfg, out_dir)
 
         return ensure_runner_result({
@@ -325,13 +382,18 @@ class ClassifierRunner(BaseRunner):
     @staticmethod
     def _flush_batch(model: Any, batch: List[Dict[str, Any]],
                      y_true: List[int], y_pred: List[int],
-                     out_json: List[Dict[str, Any]]) -> None:
+                     out_json: List[Dict[str, Any]],
+                     run_id: str | None = None, batch_id: int | None = None) -> None:
         """
         Run a batch through the model and append results to collectors.
 
         Model contract:
           - Preferred: predict_batch(paths) -> (preds, probs?)  # probs is optional
           - Fallback:  predict(path) -> int                     # single-file API
+
+        Optional (ready-to-use hook):
+          - Generate per-sample overlay files and upload to:
+            artifacts/{run_id}/{batch_id}/overlay_{image_id}.png
         """
         paths = [str(s["path"]) for s in batch]
         labels = [int(s["label"]) for s in batch]
@@ -362,12 +424,19 @@ class ClassifierRunner(BaseRunner):
                 "probs": (prob if prob is not None and len(prob) > 0 else None),
             })
 
+            # Example (commented): upload overlay if you generate one.
+            # overlay_path = Path(temp_dir) / f"overlay_{int(s['id'])}.png"
+            # generate_overlay(input_path=str(s["path"]), pred=int(pred), save_to=str(overlay_path))
+            # if run_id is not None and batch_id is not None and overlay_path.exists():
+            #     key = f"artifacts/{run_id}/{batch_id}/overlay_{int(s['id'])}.png"
+            #     upload_file(os.getenv("ARTIFACTS_BUCKET", "artifacts"), key, overlay_path)
+
     def _maybe_upload_artifacts(self, cfg: AppConfig, out_dir: Path) -> None:
         """
-        Upload the run directory to MinIO if ARTIFACTS_* env is configured.
+        Upload the run directory to S3 if ARTIFACTS_* env is configured.
         """
         try:
-            ts = out_dir.name  # we're using timestamp as leaf dir
+            ts = out_dir.name  # timestamp leaf
             ctx = {
                 "task": _task_name(cfg),
                 "domain": _resolve_domain(cfg),
@@ -376,4 +445,4 @@ class ClassifierRunner(BaseRunner):
             }
             upload_run_artifacts(out_dir, ctx)
         except Exception as e:
-            print(f"[WARN] MinIO artifacts upload skipped: {e}")
+            print(f"[WARN] artifacts upload skipped: {e}")
