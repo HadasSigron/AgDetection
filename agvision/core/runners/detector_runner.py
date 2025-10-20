@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple  # <-- added Tuple
+from typing import Any, Dict, Iterable, List, Tuple,Optional  # <-- added Tuple
 
-from agvision.core.runners.base import BaseRunner
-from agvision.core.config.schema import AppConfig, ModelFormat
-from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.eval.store import make_run_dir
-from agvision.core.eval.reporter import save_predictions, save_summary
-from agvision.core.metrics.detection import compute_metrics_from_config
+from core.runners.base import BaseRunner
+from core.config.schema import AppConfig, ModelFormat
+from core.types.runner_result import RunnerResult, ensure_runner_result
+from core.eval.store import make_run_dir
+from core.eval.reporter import save_predictions, save_summary
+from core.metrics.detection import compute_metrics_from_config
+# Add near other imports in detector_runner.py
+from core.convert.manager import ModelConverter  # our new orchestrator
+
 
 try:
     from core.models.registry import load_detector as _registry_load_detector  # noqa: F401
@@ -88,6 +91,84 @@ def _build_detector(cfg: AppConfig):
         })
     raise NotImplementedError(f"No detector loader for format={cfg.model.format.value!r}.")
 
+def _load_detector_with_onnx(cfg: AppConfig):
+    """
+    Load/build a detector with prefer-ONNX strategy integrated with ModelConverter (ensure_onnx).
+    Behavior:
+      - If cfg.model.format == ModelFormat.script -> dynamic script loader (unchanged).
+      - If an ONNX artifact exists (or conversion succeeds) -> pass ONNX path to registry loader.
+      - Else fallback to registry loader with original weights path.
+    """
+    # 1) script plugin (unchanged)
+    if cfg.model.format == ModelFormat.script:
+        return _dynamic_detector_from_script(cfg)
+
+    if _registry_load_detector is None:
+        raise NotImplementedError("No registry loader available for detectors (_registry_load_detector is None).")
+
+    # Resolve weights/model path
+    weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+    if weights_obj is None:
+        raise ValueError("Model weights/path not specified in cfg.model (weights/path).")
+    weights = Path(str(weights_obj)).expanduser().resolve()
+
+    # Device handling: map 'auto' (case-insensitive) -> cuda:0 if available else cpu
+    device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
+    try:
+        import torch
+        if str(device_raw).lower() == "auto":
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        else:
+            device = str(device_raw)
+    except Exception:
+        device = str(device_raw) if device_raw else "cpu"
+
+    # imgsz and registry params
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
+    params = getattr(cfg.eval, "params", {}) or {}
+    iou_thr = float(params.get("iou_threshold", params.get("nms_iou", 0.45)))
+    conf_thr = float(params.get("conf_threshold", 0.25))
+
+    # Try prefer-ONNX via ModelConverter
+    try:
+        conv = ModelConverter()
+        # ----- FIXED: properly read model.extra as a dict -----
+        extra = getattr(cfg.model, "extra", {}) or {}
+        # trusted flag read from model.extra first, then eval.params
+        trusted = bool(extra.get("trusted", params.get("trusted", False)))
+        # opset / simplify / dynamic read safely from extra or params
+        opset = extra.get("opset", params.get("opset", None))
+        simplify = bool(extra.get("simplify", params.get("simplify", True)))
+        dynamic = bool(extra.get("dynamic", params.get("dynamic", False)))
+
+        report = conv.ensure_onnx(weights, imgsz=imgsz, opset=opset, simplify=simplify, dynamic=dynamic, trusted=trusted)
+        if report.success and report.onnx:
+            # Use the produced ONNX via registry loader
+            return _registry_load_detector({
+                "model_path": str(Path(report.onnx).as_posix()),
+                "device": device,
+                "imgsz": imgsz,
+                "conf_threshold": conf_thr,
+                "iou_threshold": iou_thr,
+            })
+        # else: fallthrough to attempt to load original weights
+    except Exception as e:
+        # Non-fatal: print/log and fall back to original weights
+        print(f"[WARN] ONNX conversion attempt failed or error in ModelConverter: {e}")
+
+    # Fallback: load using the registry with original weights path
+    try:
+        return _registry_load_detector({
+            "model_path": str(weights.as_posix()),
+            "device": device,
+            "imgsz": imgsz,
+            "conf_threshold": conf_thr,
+            "iou_threshold": iou_thr,
+        })
+    except Exception as e:
+        # Bubble up a readable error if final fallback fails
+        raise RuntimeError(f"[CRITICAL] Failed to build/load detector for model={weights!s}: {e}")
+
 
 # ---------- class-map normalization (robust) ----------
 
@@ -157,84 +238,42 @@ def _normalize_class_map(cfg) -> Dict[int, int]:
     if raw in (None, {}, []):
         return {}
 
-    # If it's already a dict/list — normalize ints and return
-    try:
-        if isinstance(raw, dict):
-            return {int(k): int(v) for k, v in raw.items()}
-        if isinstance(raw, list):
-            return {int(i): int(v) for i, v in enumerate(raw)}
-    except (ValueError, TypeError) as e:
-        raise ValueError(f"All values must be convertible to integers: {e}")
+    # If it's already a dict/list — just normalize ints and return.
+    if isinstance(raw, dict):
+        return {int(k): int(v) for k, v in raw.items()}
+    if isinstance(raw, list):
+        return {int(i): int(v) for i, v in enumerate(raw)}
 
-    # Convert Path/str to a string form and detect inline vs file
+    # Convert Path/str to a string form and detect inline vs file.
     s = str(raw).strip()
 
-    # Try to parse inline JSON/YAML mapping: starts with "{" or "["
-    def try_parse(content: str, path: str | None = None) -> Dict[int, int]:
-        """Helper to parse either inline or file content as JSON/YAML."""
+    # Try to parse inline JSON/YAML mapping: starts with "{" or "[".
+    if s and s[0] in "{[":
         try:
+            # JSON first (strict), then YAML (lenient)
             try:
-                obj = json.loads(content)
-            except json.JSONDecodeError:
+                obj = json.loads(s)
+            except Exception:
                 if yaml is None:
-                    raise ValueError("YAML support not available and content is not valid JSON")
-                obj = yaml.safe_load(content)
-
-            if obj is None:  # Handle edge case where yaml.safe_load returns None
-                raise ValueError("Empty or invalid class map")
-
+                    raise
+                obj = yaml.safe_load(s)
             if isinstance(obj, dict):
-                try:
-                    return {int(k): int(v) for k, v in obj.items()}
-                except (ValueError, TypeError) as e:
-                    err = f"All keys and values{' in ' + str(path) if path else ''} must be convertible to integers"
-                    raise ValueError(f"{err}: {e}")
-            elif isinstance(obj, list):
-                try:
-                    return {int(i): int(v) for i, v in enumerate(obj)}
-                except (ValueError, TypeError) as e:
-                    err = f"All values{' in ' + str(path) if path else ''} must be convertible to integers"
-                    raise ValueError(f"{err}: {e}")
-            elif isinstance(obj, str):
-                raise ValueError(f"Class map{' file ' + str(path) if path else ''} must be a dict or list, not a string")
-            else:
-                msg = f"Class map{' file ' + str(path) if path else ''} must contain a dict or list"
-                raise ValueError(msg)
-        except (json.JSONDecodeError, yaml.YAMLError) as e:
-            context = f" in {path}" if path else ""
-            raise ValueError(f"Failed to parse JSON/YAML{context}: {e}")
+                return {int(k): int(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return {int(i): int(v) for i, v in enumerate(obj)}
+        except Exception as e:
+            raise ValueError(f"Failed to parse inline class_map: {s!r}") from e
 
-    # First check for inline JSON/YAML
-    s = str(raw).strip()
-    if s and s[0] in "{[\"'":  # Also treat quoted strings as inline JSON
-        try:
-            return try_parse(s)
-        except ValueError as e:
-            raise ValueError(f"Failed to parse inline class_map: {e}")
+    # Otherwise, treat as a path to a file.
+    p = Path(s)
+    if not p.is_absolute():
+        root = Path(str(cfg.dataset.root)).expanduser().resolve()
+        p = (root / p).resolve()
+    if not p.exists():
+        raise FileNotFoundError(f"class_map file not found: {p}")
+    return _read_mapping_file(p)
 
-    # Treat as a path to a file
-    try:
-        p = Path(s)
-        if not p.is_absolute():
-            if not hasattr(cfg.dataset, "root"):
-                raise ValueError("Relative class_map paths require cfg.dataset.root to be set")
-            root = Path(str(cfg.dataset.root)).expanduser().resolve()
-            p = (root / p).resolve()
 
-        if not p.exists():
-            raise FileNotFoundError(f"Class map file not found: {p}")
-
-        with open(p, 'r') as f:
-            content = f.read().strip()
-            return try_parse(content, p)
-    except FileNotFoundError:
-        raise
-    except (IOError, OSError) as e:
-        raise FileNotFoundError(f"Error reading class map file {p}: {e}")
-    except ValueError as e:
-        raise ValueError(f"Error parsing class map file {p}: {e}")
-    except Exception as e:
-        raise ValueError(f"Unexpected error with class map file {p}: {e}")
 def _make_class_maps(cfg) -> Tuple[Dict[int, int], Dict[int, int]]:
     """
     Returns (dataset->model, model->dataset) maps.
@@ -265,7 +304,11 @@ def _flush_batch(model: Any,
     inverse class map (model->dataset). If no map is provided, we assume identity.
     """
     m2d = model_to_dataset_cls or {}
-    for dets, meta in zip(model.predict_batch(batch), metas):
+
+    # Extract image paths from the batch
+    paths = [str(sample["path"]) for sample in batch]
+
+    for dets, meta in zip(model.predict_batch(paths), metas):
         img_id = int(meta["id"])
         for (x1, y1, x2, y2, score, cls_id) in dets:
             cls_id = int(cls_id)
@@ -276,7 +319,6 @@ def _flush_batch(model: Any,
                 "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],  # COCO: [x,y,w,h]
                 "score": float(score),
             })
-
 
 # --------------------------------- runner --------------------------------------
 
@@ -308,7 +350,8 @@ class DetectorRunner(BaseRunner):
         if preds_cfg:
             preds_path = str(preds_cfg)
         else:
-            model = _build_detector(cfg)
+            model = _load_detector_with_onnx(cfg)
+
 
             if not hasattr(model, "predict_batch"):
                 raise TypeError("Detector model must implement predict_batch(batch) -> list-of-detections per sample.")

@@ -1,43 +1,27 @@
-# AgVision
+# agvision — AgDetection evaluation & benchmarking
 
-Unified application for Detection / Segmentation / Classification with a shared core.
+One-line: Lightweight evaluation & benchmarking tool for vision models in agricultural domains (detection / classification / segmentation).
 
-- Runner interface + task-specific runners
-- Dataset adapters (COCO/VOC/YOLO/Classification)
-- Two-screen desktop UI (Task selection; Domains & Runner)
-- Optional server mode (FastAPI)
-- Incremental evaluation and reporting
+## Quick overview
 
-> All code docstrings are in English by project convention.
+`agvision` provides:
+- A modular runner architecture for evaluating detectors, classifiers and segmenters.
+- Dataset adapters (COCO, VOC, YOLO, ImageFolder-like).
+- Pluggable model loader registry (ONNX, TorchScript, script plugins).
+- UI (PyQt) for launching runs, monitoring progress and viewing metrics.
+- Tools for conversion (ONNX), storing runs and incremental evaluation.
 
-## Runners — Usage
+This repository is organized by responsibility (see `docs/` for architecture).
 
-### Classification Runner — Quick Start
+## Quick start (developer)
 
-```python
-from core.runners.registry import get_runner
-from core.datasets.classification_folder import ClassificationFolder
+Assumes a Python 3.10+ virtualenv and `pyproject.toml` in repo root.
 
-# Dataset adapter (ImageFolder-like):
-ds = ClassificationFolder(root_dir="D:/data/P2/flowers")
-
-# Config — choose one of three modes:
-cfg = {
-  "domain": "P2",
-  "benchmark_id": "flowers_v1",
-  # 1) Simulation (quick check):
-  "simulate": True,
-  # 2) Or a real model (TorchScript):
-  # "model_path": "D:/weights/resnet50_scripted.pt",
-  "batch_size": 16,
-  "imgsz": 224,
-  "device": "cpu",
-}
-
-class Cancel:
-    def is_set(self): return False
-
-runner = get_runner("Classification")
-metrics, artifacts = runner.run(ds, cfg, Cancel())
-print(metrics)
-print(artifacts)
+```bash
+python -m venv .venv
+source .venv/bin/activate        # or .venv\Scripts\activate on Windows
+pip install -e .                 # installs from pyproject.toml
+# run tests
+pytest -q
+# run UI (desktop)
+python -m ui.app

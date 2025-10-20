@@ -15,10 +15,14 @@ from agvision.core.models.registry import load_segmenter
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 from agvision.core.metrics.segmentation import compute_metrics_from_config
 
+from core.eval.store import make_run_dir
+from core.eval.reporter import save_predictions, save_summary
 
-
-from agvision.core.eval.store import make_run_dir
-from agvision.core.eval.reporter import save_predictions, save_summary
+# New: ModelConverter orchestrator (prefer-ONNX conversion)
+try:
+    from core.convert.manager import ModelConverter
+except Exception:
+    ModelConverter = None  # graceful fallback if conversion manager missing
 
 # ------------------------------- helpers --------------------------------------
 
@@ -157,8 +161,6 @@ def _out_dir(cfg: AppConfig) -> Path:
     return out
 
 
-
-
 def _dynamic_import(script_path: Path) -> Any:
     """
     Import a Python module from a filesystem path.
@@ -210,11 +212,8 @@ def _build_segmenter_from_script(cfg: AppConfig) -> Any:
 
 def _load_segmenter(cfg: AppConfig) -> Any:
     """
-    Build/Load a segmenter according to cfg.model.format.
-
-    Supported:
-      - script: dynamic plugin file (models/<name>.py)
-      - onnx/tensorrt/...: via core.models.registry.load_segmenter()
+    Backwards-compatible loader that uses registry loaders (no ONNX conversion).
+    Kept for compatibility; newer flow uses _load_segmenter_with_onnx.
     """
     fmt = cfg.model.format
 
@@ -242,6 +241,100 @@ def _load_segmenter(cfg: AppConfig) -> Any:
         "iou_threshold": iou_thr,
         "mask_threshold": mask_thr,
     })
+
+
+
+def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
+    """
+    ONNX-aware loader with robust error handling.
+    """
+    print("[DEBUG _load_segmenter_with_onnx] START")
+    
+    # 1) script plugin (unchanged)
+    if cfg.model.format == ModelFormat.script:
+        print("[DEBUG] Using script format")
+        return _build_segmenter_from_script(cfg)
+
+    # Resolve weights/path
+    weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+    if weights_obj is None:
+        raise ValueError("Model weights/path not specified")
+    weights = Path(str(weights_obj)).expanduser().resolve()
+    print(f"[DEBUG] Model weights: {weights}")
+
+    # Device + params
+    device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
+    try:
+        import torch
+        device = "cuda:0" if torch.cuda.is_available() and str(device_raw).lower() == "auto" else str(device_raw)
+    except Exception:
+        device = str(device_raw)
+
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
+    params = getattr(cfg.eval, "params", {}) or {}
+    extra = getattr(cfg.model, "extra", {}) or {}
+    
+    conf_thr = float(getattr(cfg.model, "conf_threshold", params.get("conf_threshold", 0.25)) or 0.25)
+    iou_thr = float(getattr(cfg.model, "iou_threshold", params.get("iou_threshold", 0.50)) or 0.50)
+    mask_thr = float(getattr(cfg.model, "mask_threshold", params.get("mask_threshold", 0.50)) or 0.50)
+
+    # Try ModelConverter with robust error handling
+    if ModelConverter is not None:
+        print("[DEBUG] Attempting ONNX conversion")
+        try:
+            from inspect import signature
+            conv = ModelConverter()
+
+            candidate_kwargs = {
+                "imgsz": imgsz,
+                "opset": extra.get("opset", params.get("opset", None)),
+                "simplify": bool(extra.get("simplify", params.get("simplify", True))),
+                "dynamic": bool(extra.get("dynamic", params.get("dynamic", False))),
+                "trusted": bool(extra.get("trusted", params.get("trusted", False))),
+            }
+
+            sig = signature(conv.ensure_onnx)
+            allowed = {k: v for k, v in candidate_kwargs.items() if k in sig.parameters}
+            
+            print(f"[DEBUG] Calling ensure_onnx with: {allowed}")
+            report = conv.ensure_onnx(weights, **allowed)
+            print(f"[DEBUG] Conversion report: success={report.success}")
+
+            if report.success and report.onnx:
+                onnx_path = Path(report.onnx)
+                if onnx_path.exists():
+                    print(f"[DEBUG] Loading ONNX: {onnx_path}")
+                    model = load_segmenter({
+                        "model_path": str(onnx_path.as_posix()),
+                        "device": device,
+                        "imgsz": imgsz,
+                        "conf_threshold": conf_thr,
+                        "iou_threshold": iou_thr,
+                        "mask_threshold": mask_thr,
+                    })
+                    print(f"[DEBUG] ONNX model loaded successfully")
+                    return model
+
+        except SystemExit as se:
+            print(f"[CRITICAL] sys.exit() caught during conversion: {se.code}")
+            # Continue to fallback
+        except Exception as e:
+            import traceback
+            print(f"[ERROR] Conversion failed: {e}")
+            traceback.print_exc()
+
+    # Fallback to original weights
+    print(f"[DEBUG] Loading original weights: {weights}")
+    model = load_segmenter({
+        "model_path": str(weights.as_posix()),
+        "device": device,
+        "imgsz": imgsz,
+        "conf_threshold": conf_thr,
+        "iou_threshold": iou_thr,
+        "mask_threshold": mask_thr,
+    })
+    print(f"[DEBUG] Model loaded")
+    return model
 
 
 def _to_uint8_mask(arr: np.ndarray) -> np.ndarray:
@@ -344,7 +437,8 @@ class SegmenterRunner(BaseRunner):
             })
 
         # --------- (B) Inference ----------
-        model = _load_segmenter(cfg)
+        # NOTE: use ONNX-aware loader that tries conversion first
+        model = _load_segmenter_with_onnx(cfg)
         bs = int(getattr(cfg.eval, "batch_size", 1) or 1)
 
         all_preds: List[Dict[str, Any]] = []
