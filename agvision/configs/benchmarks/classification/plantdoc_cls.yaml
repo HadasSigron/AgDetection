@@ -1,26 +1,22 @@
-# configs/benchmarks/plantdoc_cls.yaml
-
-task: classification              # <-- REQUIRED at top-level
-domain: weeds             
+task: classification
+domain: weeds
 
 benchmark:
   id: "plantdoc_cls"
   name: "PlantDoc-Classification"
-  task: "classification"         
+  task: "classification"
   domain: "weeds"
 
 dataset:
   kind: "classification_folder"
-  root: "data/benchmarks/classification/PlantDoc-Dataset"
+  remote:
+    bucket: "datasets"
+    prefix: "PlantDoc-Classification/v1/PlantDoc-Dataset"
+  cache_dir: "~/.cache/agvision/datasets/plantdoc_cls"
   train_dir: "train"
-  val_dir: "val"
+  val_dir: "test"
+  version: "v1"
   extensions: [".jpg", ".jpeg", ".png"]
-
-model:
-  format: "onnx"
-  path: "models/weights/plantdoc_cls.onnx"
-  imgsz: 224
-  device: "cpu"
 
 eval:
   batch_size: 16

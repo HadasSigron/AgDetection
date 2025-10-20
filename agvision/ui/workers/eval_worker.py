@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional, Tuple
 from pathlib import Path
 import traceback
 
-# Qt (prefer PyQt6; allow PyQt5)
+# Qt (prefer PyQt6; allow PyQt5 fallback)
 try:  # pragma: no cover
     from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
 except Exception:  # pragma: no cover
@@ -79,45 +79,42 @@ class WorkerSignals(QObject):
 class EvalWorker(QRunnable):
     """
     QRunnable that executes a model evaluation on a background thread.
-    Emits a SINGLE dict payload shaped for the UI (MetricsTable).
+    It operates in YAML mode (recommended): the worker builds a full
+    application config from the provided YAML + auto_model + overrides.
     """
 
     def __init__(
         self,
-        # YAML-driven inputs:
+        *,
+        # YAML-driven inputs (YAML mode):
         benchmark_yaml: Optional[str] = None,
         auto_model: Optional[Dict[str, Any]] = None,
         model_name: Optional[str] = None,
         overrides: Optional[Dict[str, Any]] = None,
 
-        # Pre-built path (not used here):
-        task: Optional[str] = None,
-        dataset: Any | None = None,
-        config: Dict[str, Any] | Any | None = None,
-
         # Cancellation:
         cancel_token: Any | None = None,
     ) -> None:
+        """
+        Construct EvalWorker in YAML mode only. For simplicity and
+        consistency with the UI, 'dataset/config prebuilt' mode is dropped.
+        """
         super().__init__()
-        self._mode = "yaml" if benchmark_yaml else "prebuilt"
         self.benchmark_yaml = benchmark_yaml
         self.auto_model = auto_model or {}
         self.model_name = model_name
         self.overrides = overrides or {}
-
-        self.task = task
-        self.dataset = dataset
-        self.config = config
-
         self.cancel_token = cancel_token
+
         self.signals = WorkerSignals()
 
     def run(self) -> None:
+        """Entry point executed by QThreadPool."""
         self.signals.started.emit()
-        self.signals.message.emit("[EvalWorker] Starting evaluation...")
+        self.signals.message.emit("[EvalWorker] Starting evaluation…")
         try:
-            if self._mode != "yaml":
-                raise ValueError("EvalWorker: YAML mode is required.")
+            if not self.benchmark_yaml:
+                raise ValueError("EvalWorker requires 'benchmark_yaml' in YAML mode.")
 
             # 1) Build config from YAML (+auto-model/+overrides)
             cfg = build_appconfig(
@@ -127,7 +124,7 @@ class EvalWorker(QRunnable):
                 overrides=self.overrides,
             )
 
-            # Log a concise summary
+            # Log a concise summary (best-effort)
             try:
                 self.signals.message.emit(
                     "[EvalWorker] Config → "
@@ -141,11 +138,14 @@ class EvalWorker(QRunnable):
             except Exception:
                 pass
 
-            # 2) Dataset
+            # 2) Build dataset adapter
             dataset = build_dataset_adapter(cfg)
 
-            # General log from adapter (describe)
-            desc = getattr(dataset, "describe", lambda: {})()
+            # Optional adapter description
+            try:
+                desc = getattr(dataset, "describe", lambda: {})()
+            except Exception:
+                desc = {}
             if desc:
                 self.signals.message.emit("[EvalWorker] Resolved paths:")
                 for k, v in desc.items():
@@ -163,10 +163,10 @@ class EvalWorker(QRunnable):
             # 3) Runner
             runner = get_runner(cfg.task)
             self.signals.message.emit(f"[EvalWorker] Using runner: {runner.__class__.__name__}")
-            raw = runner.run(dataset, cfg, getattr(self, "cancel_token", None))
+            raw = runner.run(dataset, cfg, self.cancel_token)
             metrics, artifacts = _normalize_result(raw)
 
-            # 4) Duration into metrics (for convenience)
+            # 4) Duration convenience
             if "duration" not in metrics and isinstance(artifacts, dict) and artifacts.get("runtime_sec") is not None:
                 metrics = dict(metrics)
                 try:
@@ -186,13 +186,13 @@ class EvalWorker(QRunnable):
                 except Exception:
                     pass
 
-            # 6) Compose a single payload the UI expects
+            # 6) Compose a single payload for the UI
             requested_metrics = list(_safe_get(cfg, "eval", "metrics", default=[]))
             payload = {
                 "task": str(getattr(getattr(cfg, "task", None), "value", getattr(cfg, "task", "Unknown"))),
                 "benchmark": str(getattr(cfg, "benchmark_name", "")),
-                "requested_metrics": requested_metrics,          # RAW keys from YAML
-                "metrics": metrics,                              # raw metrics dict from runner
+                "requested_metrics": requested_metrics,
+                "metrics": metrics,
                 "artifacts": artifacts or {},
                 "meta": {
                     "model": _model_label(cfg),
@@ -202,7 +202,7 @@ class EvalWorker(QRunnable):
                 },
             }
 
-            # 7) Emit
+            # 7) Emit result and finished
             self.signals.result.emit(payload)
             self.signals.finished.emit(payload)
 
