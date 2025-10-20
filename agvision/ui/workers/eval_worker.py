@@ -13,6 +13,9 @@ from core.datasets.factory import build_dataset_adapter
 from core.runners.registry import get_runner
 from ui.workers.eval_worker_merge import build_appconfig
 
+# NEW: safe JSON conversion for Paths/Enums/etc.
+from core.utils.jsonify import to_jsonable
+
 
 # ----------------------------- helpers -----------------------------
 
@@ -160,39 +163,153 @@ class EvalWorker(QRunnable):
             if n <= 0:
                 raise RuntimeError("Dataset is empty. Check dataset paths / matching file names / COCO instances JSON.")
 
-            # 3) Runner
+            # 3) Resolve identifiers and create run in DB (when possible)
+            #    Keep DB accesses local to this worker and log via signals.
+            try:
+                from core.db.client import DBClient
+                db_client = DBClient()
+            except Exception as e:
+                db_client = None
+                self.signals.message.emit(f"[EvalWorker] Warning: DB unavailable: {e}")
+
+            model_uuid = _safe_get(cfg, "model", "id", default=None)
+            benchmark_uuid = getattr(cfg, "benchmark_id", None)
+
+            # Try resolving model by path/name if id is missing
+            if db_client and not model_uuid:
+                try:
+                    model_path = _safe_get(cfg, "model", "weights", default=None) or _safe_get(self.auto_model, "path", default=None)
+                    if model_path and hasattr(db_client, "get_model_by_path") and callable(db_client.get_model_by_path):
+                        row = db_client.get_model_by_path(str(model_path))
+                        if row and row.get("id"):
+                            model_uuid = row["id"]
+                    if not model_uuid:
+                        mname = _safe_get(cfg, "model", "name", default=None)
+                        if mname and hasattr(db_client, "get_model_by_name") and callable(db_client.get_model_by_name):
+                            row = db_client.get_model_by_name(str(mname))
+                            if row and row.get("id"):
+                                model_uuid = row["id"]
+                except Exception as e:
+                    self.signals.message.emit(f"[EvalWorker] Warning: model lookup failed: {e}")
+
+            # Resolve benchmark id by (name, domain) if missing
+            if db_client and not benchmark_uuid:
+                try:
+                    bname = getattr(cfg, "benchmark_name", None)
+                    bdomain = str(getattr(getattr(cfg, "domain", None), "value", getattr(cfg, "domain", "")) or "fruit").lower()
+                    if bname and hasattr(db_client, "get_benchmark_by_name_domain"):
+                        brow = db_client.get_benchmark_by_name_domain(str(bname), bdomain)
+                        if brow and brow.get("id"):
+                            benchmark_uuid = brow["id"]
+                except Exception as e:
+                    self.signals.message.emit(f"[EvalWorker] Warning: benchmark lookup failed: {e}")
+
+            can_persist_to_db = bool(db_client)
+            if not benchmark_uuid:
+                self.signals.message.emit("[EvalWorker] Warning: missing benchmark_id on cfg; run will NOT be saved to DB.")
+                can_persist_to_db = False
+            if not model_uuid:
+                self.signals.message.emit("[EvalWorker] Warning: missing model_id; run will NOT be saved to DB.")
+                can_persist_to_db = False
+
+            # <<< LOG #1: IDs before creating a run >>>
+            self.signals.message.emit(
+                f"[EvalWorker] IDs → model_id={model_uuid}, benchmark_id={benchmark_uuid}"
+            )
+
+            run_id = None
+            if can_persist_to_db:
+                try:
+                    config_dict = cfg.model_dump() if hasattr(cfg, 'model_dump') else {}
+                    run_id = db_client.create_run(
+                        model_id=model_uuid,
+                        benchmark_id=benchmark_uuid,
+                        config=to_jsonable(config_dict)
+                    )
+                    self.signals.message.emit(f"[EvalWorker] Created run record (id: {run_id})")
+                except Exception as e:
+                    self.signals.message.emit(f"[EvalWorker] Warning: failed to create run in DB: {e}")
+                    run_id = None  # continue without DB persistence
+
+            # 4) Runner
             runner = get_runner(cfg.task)
             self.signals.message.emit(f"[EvalWorker] Using runner: {runner.__class__.__name__}")
             raw = runner.run(dataset, cfg, getattr(self, "cancel_token", None))
             metrics, artifacts = _normalize_result(raw)
 
-            # 4) Duration into metrics (for convenience)
-            if "duration" not in metrics and isinstance(artifacts, dict) and artifacts.get("runtime_sec") is not None:
-                metrics = dict(metrics)
-                try:
-                    metrics["duration"] = float(artifacts["runtime_sec"])
-                except Exception:
-                    metrics["duration"] = artifacts["runtime_sec"]
+            # 5) Local artifacts directory (our persistent place)
+            out_dir = Path("runs") / str(cfg.task) / str(cfg.benchmark_name) / f"{int(getattr(cfg,'created_at',0)):d}"
+            try:
+                out_dir.mkdir(parents=True, exist_ok=True)
+            except Exception as e:
+                self.signals.message.emit(f"[EvalWorker] Warning: cannot create out_dir {out_dir}: {e}")
 
-            # 5) Persist run_config.json (best-effort)
-            out_dir = (artifacts or {}).get("run_dir") or (artifacts or {}).get("out_dir")
-            if out_dir:
+            # Save config next to artifacts (best effort)
+            try:
+                (out_dir / "run_config.json").write_text(
+                    cfg.model_dump_json(indent=2) if hasattr(cfg, "model_dump_json") else str(cfg),
+                    encoding="utf-8"
+                )
+            except Exception as e:
+                self.signals.message.emit(f"[EvalWorker] Warning: failed writing run_config.json to {out_dir}: {e}")
+
+            # Derive runtime
+            runtime_sec = artifacts.get("runtime_sec")
+            if runtime_sec is None and "duration" in metrics:
                 try:
-                    (Path(out_dir) / "run_config.json").write_text(
+                    runtime_sec = float(metrics["duration"])
+                except Exception:
+                    runtime_sec = metrics["duration"]
+
+            # 6) Save results to DB (if run_id exists)
+            if run_id is not None and db_client:
+                try:
+                    # <<< LOG #2: metric keys before saving >>>
+                    self.signals.message.emit(
+                        f"[EvalWorker] Saving results: metrics_keys={list(metrics.keys())}"
+                    )
+
+                    db_client.save_run_results(
+                        run_id=run_id,
+                        metrics=to_jsonable(metrics),
+                        artifacts_path=str(out_dir),  # save our persistent directory
+                        runtime_sec=runtime_sec,
+                        status="completed"
+                    )
+                    self.signals.message.emit(f"[EvalWorker] Results saved to database (run_id: {run_id})")
+                except Exception as e:
+                    self.signals.message.emit(f"[EvalWorker] Warning: failed to save results to DB: {e}")
+
+            # 7) Ensure 'duration' exists in metrics for UI convenience
+            try:
+                if "duration" not in metrics and isinstance(artifacts, dict) and artifacts.get("runtime_sec") is not None:
+                    metrics = dict(metrics)
+                    try:
+                        metrics["duration"] = float(artifacts["runtime_sec"])
+                    except Exception:
+                        metrics["duration"] = artifacts["runtime_sec"]
+            except Exception as e:
+                self.signals.message.emit(f"[EvalWorker] Warning: Failed to add duration to metrics: {e}")
+
+            # 8) If runner returned its own output directory, save run_config there too (best effort)
+            runner_out_dir = (artifacts or {}).get("run_dir") or (artifacts or {}).get("out_dir")
+            if runner_out_dir:
+                try:
+                    (Path(runner_out_dir) / "run_config.json").write_text(
                         cfg.model_dump_json(indent=2) if hasattr(cfg, "model_dump_json") else str(cfg),
                         encoding="utf-8"
                     )
-                    self.signals.message.emit(f"[EvalWorker] Saved run_config.json to: {Path(out_dir) / 'run_config.json'}")
-                except Exception:
-                    pass
+                    self.signals.message.emit(f"[EvalWorker] Saved run_config.json to runner dir: {Path(runner_out_dir) / 'run_config.json'}")
+                except Exception as e:
+                    self.signals.message.emit(f"[EvalWorker] Warning: failed writing run_config.json to runner dir: {e}")
 
-            # 6) Compose a single payload the UI expects
+            # 9) Emit UI payload (shape expected by MetricsTable)
             requested_metrics = list(_safe_get(cfg, "eval", "metrics", default=[]))
             payload = {
                 "task": str(getattr(getattr(cfg, "task", None), "value", getattr(cfg, "task", "Unknown"))),
                 "benchmark": str(getattr(cfg, "benchmark_name", "")),
                 "requested_metrics": requested_metrics,          # RAW keys from YAML
-                "metrics": metrics,                              # raw metrics dict from runner
+                "metrics": metrics,                              # runner raw metrics
                 "artifacts": artifacts or {},
                 "meta": {
                     "model": _model_label(cfg),
@@ -202,7 +319,6 @@ class EvalWorker(QRunnable):
                 },
             }
 
-            # 7) Emit
             self.signals.result.emit(payload)
             self.signals.finished.emit(payload)
 
