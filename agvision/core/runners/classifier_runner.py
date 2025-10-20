@@ -15,8 +15,13 @@ from agvision.core.models.registry import load_classifier
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 from agvision.core.metrics.classification import compute_metrics_from_config
 from agvision.core.models.onnx_classifier import OnnxClassifier  # Existing ONNX classifier
-#from scripts.export_onnx import export_to_onnx  # ONNX export utility
-from pathlib import Path
+# from scripts.export_onnx import export_to_onnx  # ONNX export utility
+
+# NEW: MinIO high-level helpers (model one-time registration + artifacts upload)
+from agvision.core.io.minio_integration import (
+    ensure_model_registered_once,
+    upload_run_artifacts,
+)
 
 # ------------------------------- helpers --------------------------------------
 
@@ -167,13 +172,12 @@ def _load_classifier(cfg: AppConfig) -> Any:
         return _build_classifier_from_script(cfg)
 
     # Registry-backed loaders (e.g., '.onnx' -> core.models.onnx_classifier.OnnxClassifier)
-    weights = (getattr(cfg.model, "weights", None) or cfg.model.path)
+    weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
     weights = Path(str(weights)).as_posix()
 
     device = (getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu")
     imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 224)) or 224)
 
-    # Optional normalization and behavior (model.* overrides eval.params.*)
     params = dict(getattr(cfg.eval, "params", {}) or {})
     extra  = dict(getattr(cfg.model, "extra", {}) or {})
     mean = tuple(extra.get("mean", params.get("mean", (0.485, 0.456, 0.406))))
@@ -217,6 +221,25 @@ class ClassifierRunner(BaseRunner):
         out_dir = _out_dir(cfg)
         preds_path = out_dir / "predictions.json"
 
+        # ---------------- MinIO: one-time model registration ----------------
+        # We only touch MinIO here if env MODEL_REGISTER_* is configured.
+        try:
+            # Resolve local weights path the same way loader does:
+            local_weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
+            if not local_weights:
+                raise ValueError("cfg.model.weights/path is not set.")
+            local_weights_path = Path(str(local_weights)).expanduser().resolve()
+            if not local_weights_path.exists():
+                # If UI didn't materialize weights yet, fail fast with a clear message
+                raise FileNotFoundError(f"Local model weights not found: {local_weights_path}")
+
+            name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
+            ensure_model_registered_once(local_weights_path, name_hint=name_hint)
+        except Exception as e:
+            # Non-fatal: registration is an optional side-effect.
+            print(f"[WARN] MinIO model registration skipped: {e}")
+        # --------------------------------------------------------------------
+
         # --------- (A) Eval-only: use precomputed predictions ----------
         pred_json_path = getattr(cfg.eval, "params", {}).get("predictions_json")
         if pred_json_path:
@@ -237,6 +260,9 @@ class ClassifierRunner(BaseRunner):
                 y_true, y_pred, probs=probs, requested=requested, average=avg, strict=strict
             )
 
+            # MinIO: upload artifacts (optional)
+            self._maybe_upload_artifacts(cfg, out_dir)
+
             return ensure_runner_result({
                 "metrics": metrics,
                 "artifacts": {
@@ -248,7 +274,6 @@ class ClassifierRunner(BaseRunner):
 
         # --------- (B) Inference ----------
         model = _load_classifier(cfg)
-        # UI batch_size groups file I/O; the backend may internally chunk to static batch if needed.
         bs = int(getattr(getattr(cfg, "eval", None), "batch_size", 16) or 16)
 
         y_true: List[int] = []
@@ -282,6 +307,9 @@ class ClassifierRunner(BaseRunner):
         metrics = compute_metrics_from_config(
             y_true, y_pred, probs=probs, requested=requested, average=avg, strict=strict
         )
+
+        # MinIO: upload artifacts (optional)
+        self._maybe_upload_artifacts(cfg, out_dir)
 
         return ensure_runner_result({
             "metrics": metrics,
@@ -333,3 +361,19 @@ class ClassifierRunner(BaseRunner):
                 "pred": int(pred),
                 "probs": (prob if prob is not None and len(prob) > 0 else None),
             })
+
+    def _maybe_upload_artifacts(self, cfg: AppConfig, out_dir: Path) -> None:
+        """
+        Upload the run directory to MinIO if ARTIFACTS_* env is configured.
+        """
+        try:
+            ts = out_dir.name  # we're using timestamp as leaf dir
+            ctx = {
+                "task": _task_name(cfg),
+                "domain": _resolve_domain(cfg),
+                "benchmark": _resolve_benchmark(cfg),
+                "timestamp": ts,
+            }
+            upload_run_artifacts(out_dir, ctx)
+        except Exception as e:
+            print(f"[WARN] MinIO artifacts upload skipped: {e}")

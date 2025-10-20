@@ -1,0 +1,73 @@
+
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: agvision-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3-compatible API
+      - "9001:9001"   # Web Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: Agdetection_Team
+    volumes:
+      - ./_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/ready"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+  mc:
+    image: minio/mc:latest
+    container_name: agvision-minio-mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    # IMPORTANT: credentials must match MINIO_ROOT_USER/PASSWORD above.
+    command: >
+      mc alias set local http://minio:9000 minioadmin Agdetection_Team &&
+      mc mb -p local/models || true &&
+      mc mb -p local/datasets || true &&
+      mc mb -p local/artifacts || true &&
+      mc mb -p local/metrics || true &&
+      echo "MinIO buckets ready."
+
+  app:
+    # Your application container; replace build/context/command as needed.
+    build: .
+    container_name: agvision-app
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      # --- MinIO connectivity (reachable as http://minio:9000 from this container) ---
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: Agdetection_Team
+      S3_SECURE: "false"
+      S3_REGION: us-east-1
+
+      # --- One-time model registration (upload only if missing) ---
+      MODEL_REGISTER_ENABLED: "true"
+      MODEL_REGISTER_BUCKET: models
+      MODEL_REGISTER_PREFIX: registry/plantdoc
+
+      # --- Upload run artifacts after each run ---
+      ARTIFACTS_UPLOAD_ENABLED: "true"
+      ARTIFACTS_BUCKET: artifacts
+      ARTIFACTS_PREFIX: agvision
+
+    # Persist caches and runs between restarts (faster & idempotent)
+    volumes:
+      - ./:/workspace
+      - app-cache:/root/.cache/agvision        # dataset/model cache
+      - app-runs:/workspace/agvision/runs      # run artifacts
+    working_dir: /workspace
+    # Adjust the command to your entrypoint (desktop/server/cli)
+    command: python -m agvision.ui.app
+
+volumes:
+  app-cache:
+  app-runs:
