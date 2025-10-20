@@ -17,12 +17,12 @@ from agvision.ui.components.benchmark_picker import BenchmarkPicker
 from agvision.ui.components.run_controls import RunControls
 from agvision.ui.components.progress_panel import ProgressPanel
 from agvision.ui.components.metrics_table import MetricsTable
-from agvision.ui.components.resources_panel import ResourcesPanel
-from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
+from agvision.ui.workers.api_worker import create_worker
 from agvision.core.background.cancel_token import CancelToken
 from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
+from agvision.ui.components.settings_panel import SettingsPanel
+from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
-from agvision.core.background.cancel_token import CancelToken
 from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
@@ -92,7 +92,7 @@ class RunnerScreen(QWidget):
         super().__init__(parent)
         self.state = state
         self.cancel = CancelToken()
-        self.worker: Optional[EvalWorker] = None
+        self.worker: Optional[Any] = None  # Can be EvalWorker or APIEvalWorker
         self.signals: Optional[WorkerSignals] = None
         self._build()
         self._preproc_cancel_event: Optional[threading.Event] = None
@@ -117,6 +117,8 @@ class RunnerScreen(QWidget):
         self.model_uploader = ModelUploader(self.state)
         self.image_proc_btn = QPushButton("Image Processing", self)
         self.image_proc_btn.clicked.connect(self._on_open_image_processing)
+        self.settings_btn = QPushButton("⚙️ Evaluation Settings", self)
+        self.settings_btn.clicked.connect(self._on_open_settings)
         self.benchmark_picker = BenchmarkPicker(self.state)
         self.run_controls = RunControls(self.state)
         self.run_controls.run_requested.connect(self._on_run)
@@ -125,6 +127,7 @@ class RunnerScreen(QWidget):
 
         left_l.addWidget(self.model_uploader)
         left_l.addWidget(self.image_proc_btn)
+        left_l.addWidget(self.settings_btn)
         left_l.addWidget(self.benchmark_picker)
         left_l.addWidget(self.run_controls)
         left_l.addWidget(self.resources_panel)
@@ -173,6 +176,33 @@ class RunnerScreen(QWidget):
         if dlg.exec() == dlg.DialogCode.Accepted:
             algo = dlg.selected_algorithm()
             self.image_process_requested.emit(algo)
+    
+    def _on_open_settings(self) -> None:
+        """Open evaluation settings dialog."""
+        try:
+            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
+        except Exception:
+            from PyQt5.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
+        
+        # Create settings dialog
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Evaluation Settings")
+        dialog.setModal(True)
+        dialog.resize(600, 400)
+        
+        layout = QVBoxLayout(dialog)
+        
+        # Add settings panel
+        settings_panel = SettingsPanel()
+        layout.addWidget(settings_panel)
+        
+        # Add dialog buttons
+        button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        button_box.rejected.connect(dialog.reject)
+        layout.addWidget(button_box)
+        
+        # Show dialog
+        dialog.exec()
 
     def _process_image_hook(self, algorithm: object) -> None:
         self.state.image_processing_algorithm = algorithm if algorithm is not None else None
@@ -419,12 +449,22 @@ class RunnerScreen(QWidget):
         }
 
         self.cancel = CancelToken()
-        self.worker = EvalWorker(
+        
+        # Use simple worker (tries API first, falls back to local automatically)
+        self.progress_panel.on_log("Starting evaluation (API with local fallback)")
+        
+        self.worker = create_worker(
             benchmark_yaml=str(yaml_path),
             auto_model=auto_model,
             overrides=overrides,
             cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
+            server_url=self._get_server_url()
         )
+        
+        # For local worker compatibility, set cancel_token if supported
+        if hasattr(self.worker, 'cancel_token'):
+            self.worker.cancel_token = self.cancel
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
         self.signals.message.connect(self.progress_panel.on_log)
@@ -504,6 +544,19 @@ class RunnerScreen(QWidget):
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
 
+    # ---------------- API vs Local Mode Selection ----------------
+    
+    def _is_local_mode_forced(self) -> bool:
+        """Check if local mode is explicitly forced."""
+        import os
+        env_setting = os.getenv("AGVISION_USE_API", "auto").lower()
+        return env_setting in ("false", "0", "no", "local")
+    
+    def _get_server_url(self) -> str:
+        """Get server URL from configuration."""
+        import os
+        return os.getenv("AGVISION_SERVER_URL", "http://localhost:8000")
+    
     # ---------------- external API ----------------
 
     def on_task_changed(self) -> None:

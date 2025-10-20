@@ -6,7 +6,7 @@ from PIL import Image
 import time
 import yaml
 
-from ui.workers.eval_worker import EvalWorker, WorkerSignals
+from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from core.background.cancel_token import CancelToken
 
 

@@ -12,4 +12,4 @@ readme = "README.md"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["agvision*"]
-exclude = ["agvision/tests*", "agvision/runs*", "agvision/data*", "agvision/configs*", "agvision/server*"]
+exclude = ["agvision/tests*", "agvision/runs*", "agvision/data*"]
