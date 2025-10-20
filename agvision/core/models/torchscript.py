@@ -13,22 +13,26 @@ from torchvision import transforms
 
 class TorchscriptClassifier:
     """
-    Loads a TorchScript classification model:
+    Loads a TorchScript classification model or a State Dict:
     - Expects model(path).forward(tensor[N,3,H,W]) -> logits[N,C]
     - Applies ImageNet-like preprocessing by default
     """
-    def __init__(self, weights: str, device: str = "cpu", imgsz: int = 224):
-        p = Path(weights)
+    def __init__(self, model_path: str, device: str = "cpu", imgsz: int = 224):
+        p = Path(model_path).expanduser().resolve()
         if not p.exists():
-            raise FileNotFoundError(f"model weights not found: {weights}")
+            raise FileNotFoundError(f"Model path not found: {p}")
         try:
+            # Try loading as TorchScript model
             self.model = torch.jit.load(str(p), map_location=device)
-        except Exception:
-            # fallback for saved state_dict scripted with torch.save
-            self.model = torch.load(str(p), map_location=device)
-        self.model.eval()
-        self.device = torch.device(device)
-        self.imgsz = int(imgsz)
+        except RuntimeError as e:
+            if "PytorchStreamReader failed" in str(e):
+                # Attempt to load as a State Dict
+                state_dict = torch.load(str(p), map_location=device)
+                self.model = self._load_from_state_dict(state_dict)
+            else:
+                raise e
+        self.device = device
+        self.imgsz = imgsz
 
         self.tf = transforms.Compose([
             transforms.Resize(self.imgsz),
@@ -37,6 +41,14 @@ class TorchscriptClassifier:
             transforms.Normalize(mean=[0.485, 0.456, 0.406],
                                  std=[0.229, 0.224, 0.225]),
         ])
+
+    def _load_from_state_dict(self, state_dict):
+        """Load model from a State Dict."""
+        from torchvision.models import resnet18  # Example: Adjust to your architecture
+        model = resnet18(num_classes=len(state_dict["fc.weight"]))
+        model.load_state_dict(state_dict)
+        model.eval()
+        return model
 
     @torch.no_grad()
     def predict_batch(self, paths: List[str]) -> Tuple[List[int], Optional[List[List[float]]]]:
