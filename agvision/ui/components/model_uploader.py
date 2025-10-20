@@ -10,6 +10,8 @@ from PyQt6.QtWidgets import (
 
 from ui.state.app_state import AppState
 
+# DB registration
+
 
 class ModelUploader(QWidget):
     """Model selection panel with an Auto toggle for format/arch detection."""
@@ -55,7 +57,7 @@ class ModelUploader(QWidget):
     def _on_auto_changed(self, _):
         auto = self.chk_auto.isChecked()
         self.state.model_auto = auto
-        # In auto mode, lock fields; in manual mode, unlock
+        # valid & clear:
         self.ed_format.setEnabled(not auto)
         self.ed_arch.setEnabled(not auto)
 
@@ -71,11 +73,12 @@ class ModelUploader(QWidget):
             return
         p = Path(path)
         self.state.model_file = str(p)
-        self.state.model_display = p.name            
+        self.state.model_display = p.name
 
         self.state.model_size = p.stat().st_size if p.exists() else None
         self.state.model_mtime = p.stat().st_mtime if p.exists() else None
 
+        # infer / capture format & arch
         if self.state.model_auto:
             fmt = self._canonical_format(self._guess_format(p.suffix.lower()))
             arch = self._guess_arch_from_name(p.stem)
@@ -89,47 +92,89 @@ class ModelUploader(QWidget):
             self.state.model_format = fmt_manual
             self.state.model_arch = (self.ed_arch.text() or None)
 
-            # אופציונלי: להציג בחזרה תווית יפה
             if fmt_manual == "pytorch":
                 self.ed_format.setText("Torch/PyTorch")
-                self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
+            self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
 
-    @staticmethod
-    def _guess_format(suffix: str) -> Optional[str]:
-        """Infer canonical format from file extension."""
-        mapping = {
-            ".pt": "pytorch",      # היה "Torch/PyTorch" → עכשיו קנוני: pytorch
-            ".pth": "pytorch",
-            ".onnx": "onnx",
-            ".engine": "tensorrt",
-            # ".xml": "openvino"   # לא נתמך בסכמה אצלך, נשאיר None
-        }
-        return mapping.get(suffix)
+        # ensure model is registered in DB and inject model.id into config/state
+        # try:
+        #     mid = self._ensure_registered(p)
+        #     self.lbl_info.setText((self.lbl_info.text() + f"\nRegistered in DB (id: {mid})").strip())
+        # except Exception as e:
+        #     self.lbl_info.setText((self.lbl_info.text() + f"\nDB registration failed: {e}").strip())
 
+    # -------------------- DB registration helper --------------------
 
+    def _ensure_registered(self, weights_path: Path) -> str:
+        """
+        Ensure the selected model is present in the DB, get UUID, and set it on current config.
+        Returns the model UUID.
+        """
+        fmt_str = (self.state.model_format or "").strip().lower() or None
+        arch = self.state.model_arch or None
+        name = arch or weights_path.stem  # prefer arch as human-friendly name
+
+        def _enum_or_str(val, enum_cls):
+            if val is None:
+                return None
+            if isinstance(val, enum_cls):
+                return val
+            s = str(val).strip().lower()
+            for e in enum_cls:
+                if s == str(e.value).lower():
+                    return e
+            try:
+                return enum_cls[s.upper()]
+            except Exception:
+                return s  # ModelRegistry handles plain strings too
+
+        fmt_enum = _enum_or_str(fmt_str, ModelFormat)
+
+        # get task/domain from state.current_config / state.config
+        cfg = getattr(self.state, "current_config", None) or getattr(self.state, "config", None)
+        task_val = getattr(cfg, "task", None) if (cfg is not None and not isinstance(cfg, dict)) else (cfg.get("task") if isinstance(cfg, dict) else None)
+        domain_val = getattr(cfg, "domain", None) if (cfg is not None and not isinstance(cfg, dict)) else (cfg.get("domain") if isinstance(cfg, dict) else None)
+
+        task_enum = _enum_or_str(task_val, TaskType)
+        domain_enum = _enum_or_str(domain_val, Domain)
+
+        if not all([name, fmt_enum, task_enum, domain_enum]):
+            raise RuntimeError("Missing model metadata for DB registration (name/format/task/domain).")
+
+        db = DBClient()
+        registry = ModelRegistry(db)
+        model_id = registry.ensure_registered(
+            name=name,
+            format=fmt_enum,
+            task=task_enum,
+            domain=domain_enum,
+            weights_path=weights_path,
+            extra_metadata={"source": "uploader", "arch": arch}
+        )
+
+        # inject model.id back to config/state
+        if cfg is not None:
+            try:
+                if hasattr(cfg, "model") and hasattr(cfg.model, "id"):
+                    cfg.model.id = model_id
+                elif hasattr(cfg, "model") and isinstance(cfg.model, dict):
+                    cfg.model["id"] = model_id
+                elif isinstance(cfg, dict):
+                    cfg.setdefault("model", {})["id"] = model_id
+            except Exception:
+                pass
+
+        try:
+            self.state.model_id = model_id
+        except Exception:
+            pass
+
+        return model_id
+
+    # -------------------- helpers: format/arch inference --------------------
 
     @staticmethod
     def _canonical_format(s: Optional[str]) -> Optional[str]:
-        """Map user/alias values to canonical schema values."""
-        if not s:
-            return None
-        m = {
-            "torch/pytorch": "pytorch",  # את בחרת לתמוך בפורמט pytorch רשמי
-            "pytorch": "pytorch",
-            "torch": "pytorch",
-            "pt": "pytorch",
-            "script": "script",
-            "ts": "torchscript",
-            "torchscript": "torchscript",
-            "onnx": "onnx",
-            "tensorrt": "tensorrt",
-            "timm": "timm",
-        }
-        return m.get(str(s).strip().lower())
-
-    @staticmethod
-    def _canonical_format(s: Optional[str]) -> Optional[str]:
-        """Map user/alias values to canonical schema values."""
         if not s:
             return None
         m = {
@@ -148,32 +193,23 @@ class ModelUploader(QWidget):
 
     @staticmethod
     def _guess_format(suffix: str) -> Optional[str]:
-        """Infer canonical format from file extension."""
         mapping = {
             ".pt": "pytorch",
             ".pth": "pytorch",
             ".onnx": "onnx",
             ".engine": "tensorrt",
-            # ".xml": "openvino"  # לא נתמך בסכמה
         }
         return mapping.get(suffix)
 
     @staticmethod
     def _guess_arch_from_name(name: str) -> Optional[str]:
-        """
-        Heuristically infer architecture from filename (best-effort).
-        """
         n = name.lower()
-
-        # YOLO (v5/v8...) + אופציונלי "-seg"
         m = re.search(r"(yolov[0-9]+[nxslmxy]?)", n)
         if m:
             arch = m.group(1)
             if "seg" in n and not arch.endswith("-seg"):
                 arch += "-seg"
             return arch
-
-        # backbones/architectures נפוצים
         patterns = [
             r"(resnet\d+)",
             r"(efficientnet[-_]?b\d+)",
@@ -189,14 +225,9 @@ class ModelUploader(QWidget):
             m = re.search(pat, n)
             if m:
                 return m.group(1)
-
-        # Fallback
         tokens = re.findall(r"[a-z][a-z0-9+\-]*", n)
         blacklist = {"model", "best", "final", "latest", "weights", "checkpoint", "ckpt"}
         for t in tokens:
             if t not in blacklist and not t.isdigit():
                 return t
-
         return None
-
-# ---------- Metrics table component ----------
