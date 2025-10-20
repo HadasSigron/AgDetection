@@ -1,111 +1,139 @@
 """
-Minimal MinIO service wrapper using the official `minio` Python SDK.
+Thin MinIO/S3 client using boto3.
 
-Public API:
-    MinioService.upload_file(bucket, key, path)
-    MinioService.download_file(bucket, key, dest, skip_if_exists=True)
-    MinioService.list_objects(bucket, prefix) -> list[str]
-    MinioService.delete_object(bucket, key)
+Utilities:
+- ensure_bucket_exists, object_exists
+- download_object, upload_object
+- iter_objects, mirror_prefix (with skip_existing best-effort)
+- upload_dir_recursive
+
+All functions are idempotent and safe to call multiple times.
 """
+
 from __future__ import annotations
-from dataclasses import dataclass
 from pathlib import Path
-from typing import List
-import tempfile
-import shutil
-import time
+from typing import Iterator, Optional
 
-from minio import Minio
-from minio.error import S3Error
+import boto3
+from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 
-from .minio_config import MinioConfig, load_minio_config
+from .minio_config import get_s3_config
 
-def _build_client(cfg: MinioConfig) -> Minio:
-    """
-    Build a Minio client from config. We strip scheme from endpoint as the SDK
-    expects host:port and a separate `secure` flag.
-    """
-    endpoint = cfg.endpoint.replace("http://", "").replace("https://", "")
-    return Minio(
-        endpoint=endpoint,
-        access_key=cfg.access_key,
-        secret_key=cfg.secret_key,
-        secure=cfg.secure,
-        region=cfg.region or None,
+
+def _client():
+    cfg = get_s3_config()
+    return boto3.session.Session().client(
+        "s3",
+        aws_access_key_id=cfg.access_key,
+        aws_secret_access_key=cfg.secret_key,
+        endpoint_url=cfg.endpoint,
+        use_ssl=cfg.secure,
+        region_name=cfg.region,
+        config=BotoConfig(signature_version="s3v4"),
     )
 
-@dataclass
-class MinioService:
-    """
-    Thin convenience wrapper around MinIO SDK with tiny retry semantics and
-    atomic downloads to prevent partial files on failure.
-    """
-    cfg: MinioConfig = load_minio_config()
-    _client: Minio | None = None
 
-    def __post_init__(self) -> None:
-        self._client = _build_client(self.cfg)
+def ensure_bucket_exists(bucket: str) -> None:
+    """
+    Create the bucket if it doesn't exist.
+    MinIO accepts CreateBucket without LocationConstraint.
+    """
+    s3 = _client()
+    try:
+        s3.head_bucket(Bucket=bucket)
+    except ClientError:
+        s3.create_bucket(Bucket=bucket)
 
-    # ---------------------- internal helpers -----------------------
-    def _retry(self, fn, *args, **kwargs):
-        """
-        Retry a MinIO operation on transient S3Error with exponential backoff.
-        """
-        attempts = kwargs.pop("_attempts", 6)
-        base_delay = kwargs.pop("_delay", 0.4)
-        last_exc = None
-        for i in range(attempts):
+
+def object_exists(bucket: str, key: str) -> bool:
+    """Return True if object exists in bucket/key."""
+    s3 = _client()
+    try:
+        s3.head_object(Bucket=bucket, Key=key)
+        return True
+    except ClientError:
+        return False
+
+
+def download_object(bucket: str, key: str, dst_path: Path) -> None:
+    """
+    Download a single object to dst_path (overwrites).
+    Creates parent dirs as needed.
+    """
+    dst_path = Path(dst_path)
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    _client().download_file(bucket, key, str(dst_path))
+
+
+def upload_object(bucket: str, key: str, src_path: Path, make_public: bool = False) -> None:
+    """
+    Upload a local file to s3://bucket/key.
+    Creates the bucket if needed.
+    """
+    ensure_bucket_exists(bucket)
+    _client().upload_file(str(src_path), bucket, key)
+    if make_public:
+        _client().put_object_acl(Bucket=bucket, Key=key, ACL="public-read")
+
+
+def iter_objects(bucket: str, prefix: str) -> Iterator[dict]:
+    """
+    Yield S3 objects under a given prefix (recursively).
+    Skips zero-sized 'directory placeholders' ending with '/'.
+    """
+    s3 = _client()
+    token: Optional[str] = None
+    while True:
+        kwargs = {"Bucket": bucket, "Prefix": prefix}
+        if token:
+            kwargs["ContinuationToken"] = token
+        resp = s3.list_objects_v2(**kwargs)
+        for item in resp.get("Contents", []):
+            key = item.get("Key", "")
+            if not key or key.endswith("/"):
+                continue
+            yield item
+        if resp.get("IsTruncated"):
+            token = resp.get("NextContinuationToken")
+        else:
+            break
+
+
+def mirror_prefix(bucket: str, prefix: str, dst_root: Path, skip_existing: bool = True) -> None:
+    """
+    Mirror all objects under s3://bucket/prefix into dst_root, preserving structure.
+    If skip_existing=True, local files with same size are not re-downloaded (best-effort).
+    """
+    dst_root = Path(dst_root)
+    dst_root.mkdir(parents=True, exist_ok=True)
+
+    for obj in iter_objects(bucket, prefix):
+        key = obj["Key"]
+        size = int(obj.get("Size", 0))
+        rel = key[len(prefix):].lstrip("/")
+        dst = dst_root / rel
+
+        if skip_existing and dst.exists():
             try:
-                return fn(*args, **kwargs)
-            except S3Error as e:
-                last_exc = e
-                time.sleep(base_delay * (2 ** i))
-        raise RuntimeError(f"MinIO operation failed after {attempts} attempts: {last_exc}") from last_exc
+                if dst.stat().st_size == size:
+                    continue
+            except FileNotFoundError:
+                pass
 
-    # --------------------------- API --------------------------------
-    def upload_file(self, bucket: str, key: str, path: str | Path) -> None:
-        """
-        Upload a local file to minio://bucket/key.
-        """
-        p = Path(path).resolve()
-        if not p.is_file():
-            raise FileNotFoundError(f"Local file not found: {p}")
-        self._retry(self._client.fput_object, bucket, key, str(p))
+        download_object(bucket, key, dst)
 
-    def download_file(self, bucket: str, key: str, dest: str | Path, skip_if_exists: bool = True) -> Path:
-        """
-        Download minio://bucket/key to local `dest`.
-        If `skip_if_exists` is True and `dest` exists with size>0, returns immediately.
-        """
-        d = Path(dest).resolve()
-        d.parent.mkdir(parents=True, exist_ok=True)
-        if skip_if_exists and d.exists() and d.stat().st_size > 0:
-            return d
 
-        with tempfile.NamedTemporaryFile(dir=str(d.parent), delete=False) as tmp:
-            tmp_path = Path(tmp.name)
-        try:
-            self._retry(self._client.fget_object, bucket, key, str(tmp_path))
-            shutil.move(str(tmp_path), str(d))  # atomic move
-        except Exception:
-            tmp_path.unlink(missing_ok=True)
-            raise
-        return d
-
-    def list_objects(self, bucket: str, prefix: str) -> List[str]:
-        """
-        List object keys under a given prefix (recursive).
-        """
-        keys: List[str] = []
-        for obj in self._retry(self._client.list_objects, bucket, prefix=prefix, recursive=True):
-            keys.append(obj.object_name)
-        return keys
-
-    def delete_object(self, bucket: str, key: str) -> None:
-        """
-        Delete minio://bucket/key (best-effort; ignores not-found).
-        """
-        try:
-            self._retry(self._client.remove_object, bucket, key)
-        except Exception:
-            pass
+def upload_dir_recursive(bucket: str, prefix: str, local_dir: Path) -> None:
+    """
+    Recursively upload local_dir contents into s3://bucket/prefix.
+    Path mapping: local_dir/rel -> prefix/rel
+    """
+    ensure_bucket_exists(bucket)
+    local_dir = Path(local_dir)
+    for p in local_dir.rglob("*"):
+        if p.is_dir():
+            continue
+        rel = p.relative_to(local_dir).as_posix()
+        key = f"{prefix.rstrip('/')}/{rel}"
+        upload_object(bucket, key, p)
