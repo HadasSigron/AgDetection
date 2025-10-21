@@ -3,11 +3,8 @@ from typing import Any, Dict, Optional, Tuple
 from pathlib import Path
 import traceback
 
-# Qt (prefer PyQt6; allow PyQt5 fallback)
-try:  # pragma: no cover
-    from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
-except Exception:  # pragma: no cover
-    from PyQt5.QtCore import QObject, QRunnable, pyqtSignal
+from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
+
 
 from agvision.core.datasets.factory import build_dataset_adapter
 from agvision.core.runners.registry import get_runner
