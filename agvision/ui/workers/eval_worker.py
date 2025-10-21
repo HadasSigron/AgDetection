@@ -185,6 +185,15 @@ class EvalWorker(QRunnable):
                     self.signals.message.emit(f"[EvalWorker] Saved run_config.json to: {Path(out_dir) / 'run_config.json'}")
                 except Exception:
                     pass
+            run_dir = str(out_dir) if out_dir else None
+            run_id = (artifacts or {}).get("run_id")
+            # Fallback: if not provided explicitly, infer from run_dir folder name.
+            if not run_id and run_dir:
+                try:
+                    run_id = Path(run_dir).name
+                except Exception:
+                    run_id = None
+
 
             # 6) Compose a single payload for the UI
             requested_metrics = list(_safe_get(cfg, "eval", "metrics", default=[]))
@@ -200,7 +209,10 @@ class EvalWorker(QRunnable):
                     "arch": str(_safe_get(cfg, "model", "name", default="")) or str(_safe_get(cfg, "model", "arch", default="?")),
                     "duration": metrics.get("duration") or (artifacts or {}).get("runtime_sec"),
                 },
+                "run_id": run_id,
+                "run_dir": run_dir,
             }
+
 
             # 7) Emit result and finished
             self.signals.result.emit(payload)

@@ -3,6 +3,8 @@ from typing import Optional, Dict, Any
 import threading
 import os
 import cv2
+from pathlib import Path
+from ui.components.run_download_link import RunDownloadLink
 
 # Qt (PyQt6 preferred)
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
@@ -136,10 +138,12 @@ class RunnerScreen(QWidget):
         self.chk_show_current_only.setChecked(True)
         self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
         hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
-
+        self.download_link = RunDownloadLink(self)
+        self.download_link.setVisible(False)
+        right_l.addWidget(self.download_link)
         self.progress_panel = ProgressPanel()
         self.metrics_table = MetricsTable(self.state)
-
+        
         right_l.addWidget(self.progress_panel)
         right_l.addWidget(filter_bar)
         right_l.addWidget(self.metrics_table)
@@ -439,12 +443,31 @@ class RunnerScreen(QWidget):
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
-    def _on_finished(self, _result: Dict[str, Any]) -> None:
-        """End-of-run cleanup. Rows are appended in _on_worker_result()."""
+    def _on_finished(self, result: Dict[str, Any]) -> None:
+        """
+        End-of-run cleanup and one-click artifacts download link activation.
+        Expects the worker's payload to include 'run_id' and 'run_dir'.
+        Falls back to AppState if needed.
+        """
         self.run_controls.set_running(False)
         self.worker = None
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
+
+        # ---- Activate the one-click download link (current run only) ----
+        try:
+            run_id = (result or {}).get("run_id") or getattr(self.state, "run_id", None)
+            run_dir = (result or {}).get("run_dir") or getattr(self.state, "run_dir", None)
+            if run_id and run_dir:
+                from pathlib import Path
+                self.download_link.show_for_run(str(run_id), Path(str(run_dir)))
+                self.download_link.setVisible(True)
+            else:
+                # Optional: log why the link is not shown
+                self.progress_panel.on_log("[UI] Download link not armed: missing run_id/run_dir")
+        except Exception as e:
+            self.progress_panel.on_log(f"[UI] Failed to arm download link: {e}")
+
 
     # ---------------- external API ----------------
 
