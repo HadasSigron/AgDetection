@@ -307,10 +307,12 @@ ALTER TABLE ONLY public.jobs
 -- Name: models models_name_domain_key; Type: CONSTRAINT; Schema: public; Owner: aguser
 --
 
-ALTER TABLE ONLY public.models
-    ADD CONSTRAINT models_name_domain_key UNIQUE (name, domain);
+CREATE UNIQUE INDEX IF NOT EXISTS models_path_unique
+  ON public.models ((lower(path)));
 
-
+CREATE UNIQUE INDEX IF NOT EXISTS models_weights_sha256_unique
+  ON public.models ((metadata->>'weights_sha256'))
+  WHERE (metadata ? 'weights_sha256');
 --
 -- Name: models models_pkey; Type: CONSTRAINT; Schema: public; Owner: aguser
 --

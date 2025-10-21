@@ -303,6 +303,12 @@ class RunnerScreen(QWidget):
             overrides["model"]["id"] = model_id
             overrides.setdefault("task", getattr(task_val, "value", task_val))
             overrides.setdefault("domain", getattr(domain_val, "value", domain_val))
+            # Ensure the exact benchmark UUID is passed to the worker
+            if getattr(self.state, "benchmark_id", None):
+                overrides.setdefault("benchmark", {})
+                overrides["benchmark"]["id"] = str(self.state.benchmark_id)
+
+
 
             self.state.model_id = model_id
             self.state.run_overrides = overrides
@@ -440,6 +446,18 @@ class RunnerScreen(QWidget):
                 normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
 
             self.metrics_table.replace_with_history(normalized)
+
+            # debug & graceful fallback
+            shown_before = len(self.metrics_table._filtered_rows())
+            self.progress_panel.on_log(
+                f"[UI] history loaded: {len(normalized)} rows (current bench: {b_id}); "
+                f"visible after filter: {shown_before}"
+            )
+            if shown_before == 0 and len(normalized) > 0:
+                # If filtering by benchmark somehow hides rows, show all so the user sees something.
+                self.metrics_table.set_filter_mode("all")
+                self.progress_panel.on_log("[UI] no rows under current filter → switched 'Results' view to: all")
+
 
         except Exception as e:
             try:
