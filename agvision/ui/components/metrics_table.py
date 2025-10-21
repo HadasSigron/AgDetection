@@ -21,9 +21,12 @@ FilterMode = Literal["current", "all"]
 def _display_name(key: str) -> str:
     """
     Map a raw YAML metric key to a friendly column header.
+    Keep canonical uppercase for AP/mAP variants.
     """
     k = (key or "").strip()
     low = k.lower()
+
+    # exact known keys
     mapping = {
         "miou": "mIoU",
         "mean_iou": "mIoU",
@@ -35,21 +38,29 @@ def _display_name(key: str) -> str:
         "precision": "Precision",
         "recall": "Recall",
         "accuracy": "Accuracy",
-        "ap50": "AP@0.5",
-        "ap5095": "AP@0.5:0.95",
         "map@0.5": "mAP@0.5",
         "map@0.5:0.95": "mAP@0.5:0.95",
         "map50": "mAP@0.5",
         "map5095": "mAP@0.5:0.95",
+        "ap50": "AP@0.5",
+        "ap5095": "AP@0.5:0.95",
         "runtime_sec": "Run time (s)",
         "duration": "Run time (s)",
+        # add raw “ap@...” as well
+        "ap@0.5": "AP@0.5",
+        "ap@0.5:0.95": "AP@0.5:0.95",
     }
     if low in mapping:
         return mapping[low]
+
+    # Normalization rules
     if low.startswith("map@") or low.startswith("map"):
         return "m" + k[1:] if k and k[0] in ("m", "M") else f"m{k}"
-    return k.replace("_", " ").title()
+    if low.startswith("ap@"):
+        # force canonical uppercase prefix
+        return "AP@" + k.split("@", 1)[1]
 
+    return k.replace("_", " ").title()
 
 def _unique(seq: Iterable[str]) -> List[str]:
     seen: set[str] = set()
@@ -83,11 +94,12 @@ def _lookup_metric(raw_key: str, metrics: Dict[str, Any], metrics_display: Optio
     """
     Resolve a value for a YAML *raw* key from:
       1) metrics (exact / case-insensitive / aliases)
-      2) metrics_display (matched by display title)
+      2) metrics_display (matched by display title, case-insensitive)
     """
     metrics = metrics or {}
     ml = {str(k).lower(): v for k, v in metrics.items()}
 
+    # 1) exact / case-insensitive / aliases from "metrics"
     if raw_key in metrics:
         return metrics[raw_key]
     v = ml.get(raw_key.lower())
@@ -96,13 +108,17 @@ def _lookup_metric(raw_key: str, metrics: Dict[str, Any], metrics_display: Optio
     for alt in _ALIASES.get(raw_key.lower(), []):
         if alt in ml:
             return ml[alt]
+
+    # 2) lookup by display title (case-insensitive) from "metrics_display"
     if metrics_display:
         disp = _display_name(raw_key)
         if disp in metrics_display:
             return metrics_display[disp]
-        v2 = {str(k).lower(): v for k, v in metrics_display.items()}.get(disp.lower())
+        md = {str(k).lower(): v for k, v in metrics_display.items()}
+        v2 = md.get(disp.lower())
         if v2 is not None:
             return v2
+
     return None
 
 
@@ -194,24 +210,19 @@ class MetricsTable(QWidget):
         self.table.setRowCount(0)
 
     def replace_with_history(self, rows: list[dict]) -> None:
-        """
-        Replace table content with historical rows.
-        Each row: {"meta": {...}, "metrics": {...}, "benchmark": <id>}
-        """
         self.clear_all()
-        # Try to keep the column set stable; if empty, infer from first row
         inferred: List[str] = []
         for r in rows:
             inferred.extend(list((r.get("metrics") or {}).keys()))
         if inferred and not self._metric_raw_keys and not self._metric_cols:
-            # We were never initialized – accept incoming keys as-is
             self.set_metric_keys(inferred)
         for r in rows:
-            meta = r.get("meta", {})
-            metrics = r.get("metrics", {})
-            bench = r.get("benchmark")
-            # Use the "meta + metrics_display" signature to avoid re-mapping
-            self.append_result(meta, metrics, bench)
+            self.append_result({
+                "meta": r.get("meta", {}),
+                "metrics": r.get("metrics", {}),   # <-- metrics (raw), not metrics_display
+                "benchmark": r.get("benchmark"),
+            })
+
 
     # ---------------------- Flexible result intake -----------------------
 
@@ -307,14 +318,17 @@ class MetricsTable(QWidget):
 
     def _read_metric_keys_from_state(self) -> List[str]:
         """
-        Extract RAW YAML keys from AppState at runtime.
-        Tries:
-          1) state.current_config.eval.metrics / state.config.eval.metrics
-          2) state.eval.metrics
-          3) state.selected_benchmark['eval']['metrics']
+        Extract RAW YAML metric keys from AppState at runtime.
+
+        Priority order:
+        1) state.current_config.eval.metrics / state.config.eval.metrics
+        2) state.eval.metrics
+        3) state.benchmark_summary['eval']['metrics']  or  state.benchmark_summary['metadata']['eval']['metrics']
+        4) (legacy) state.selected_benchmark['eval']['metrics']
         """
         s = self.state
 
+        # 1) current_config / config
         try:
             cfg = getattr(s, "current_config", None) or getattr(s, "config", None)
             if cfg is not None:
@@ -327,6 +341,7 @@ class MetricsTable(QWidget):
         except Exception:
             pass
 
+        # 2) state.eval
         try:
             eval_obj = getattr(s, "eval", None)
             if eval_obj is not None:
@@ -337,16 +352,46 @@ class MetricsTable(QWidget):
         except Exception:
             pass
 
+        # 3) benchmark_summary (preferred when coming from DB-backed picker)
+        try:
+            summ = getattr(s, "benchmark_summary", None)
+            if isinstance(summ, dict):
+                # YAML-like location first
+                m = _coerce_list((summ.get("eval") or {}).get("metrics"))
+                # DB shape fallback: metadata.eval.metrics
+                if not m:
+                    md = summ.get("metadata") or {}
+                    m = _coerce_list((md.get("eval") or {}).get("metrics"))
+                if m:
+                    return _unique(m)
+        except Exception:
+            pass
+
+        # 4) legacy fallback (only if some old code still sets selected_benchmark)
         try:
             sel = getattr(s, "selected_benchmark", None)
             if isinstance(sel, dict):
-                m = _coerce_list(sel.get("eval", {}).get("metrics"))
+                m = _coerce_list((sel.get("eval") or {}).get("metrics"))
                 if m:
                     return _unique(m)
         except Exception:
             pass
 
         return []
+
+
+        # 4) legacy fallback (only if some old code still sets selected_benchmark)
+        try:
+            sel = getattr(s, "selected_benchmark", None)
+            if isinstance(sel, dict):
+                m = _coerce_list((sel.get("eval") or {}).get("metrics"))
+                if m:
+                    return _unique(m)
+        except Exception:
+            pass
+
+        return []
+
 
     def _filtered_rows(self) -> List[Dict[str, Any]]:
         if self._filter_mode == "all":

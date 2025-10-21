@@ -202,33 +202,41 @@ class ModelRegistry:
         extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> str:
         """
-        Idempotent: returns existing model UUID if found by exact path,
-        else by (name, domain), else registers new.
+        Idempotent registration:
+        1) If an exact absolute path exists -> return its id.
+        2) Else, if content hash matches an existing row -> update its path and return id.
+        3) Else, create a NEW row (do NOT merge by name/domain).
         """
-        # 1) by exact path
-        row = self.db.get_model_by_path(str(Path(weights_path).resolve()))
+        abs_path = Path(weights_path).resolve()
+
+        # 1) exact path
+        row = self.db.get_model_by_path(str(abs_path))
         if row and row.get("id"):
             return str(row["id"])
 
-        # 2) by name (and same domain)
-        row = self.db.get_model_by_name(name)
-        if row and row.get("id") and str(row.get("domain", "")).lower() == str(domain.value if hasattr(domain, "value") else domain).lower():
-            # ensure latest path/metadata are up to date
-            self.update_model(
-                model_id=str(row["id"]),
-                weights_path=weights_path,
-                config=config,
-                extra_metadata=extra_metadata,
-            )
-            return str(row["id"])
+        # 2) same file (by SHA256) at a different path
+        file_hash = _sha256(abs_path)
+        if file_hash:
+            try:
+                row = self.db.get_model_by_hash(file_hash)  # implement in DBClient
+            except AttributeError:
+                row = None
+            if row and row.get("id"):
+                self.update_model(
+                    model_id=str(row["id"]),
+                    weights_path=abs_path,
+                    config=config,
+                    extra_metadata=extra_metadata,
+                )
+                return str(row["id"])
 
-        # 3) create new
+        # 3) brand new row
         return self.register_model(
             name=name,
             format=format,
             task=task,
             domain=domain,
-            weights_path=weights_path,
+            weights_path=abs_path,
             num_classes=num_classes,
             config=config,
             extra_metadata=extra_metadata,

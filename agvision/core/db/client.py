@@ -595,3 +595,18 @@ class DBClient:
                 r["dataset_config"] = (md or {}).get("dataset", {}) or {}
                 r["eval_config"] = (md or {}).get("eval", {}) or {}
             return rows
+
+
+    def get_model_by_hash(self, sha256: str) -> Optional[dict]:
+        with self.transaction() as cur:
+            cur.execute(
+                """
+                SELECT id, name, task, domain, format, path, metadata
+                FROM public.models
+                WHERE metadata->>'weights_sha256' = %s
+                LIMIT 1;
+                """,
+                (sha256,),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
