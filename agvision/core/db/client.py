@@ -1,5 +1,5 @@
 """
-Database connection and operations module (aligned with current DB schema).
+Database connection and operations module (JOBS-only; RUNS removed).
 """
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ from typing import Any, Dict, List, Optional, Union
 from psycopg2.pool import SimpleConnectionPool
 from psycopg2.extras import RealDictCursor
 
-# NEW: safe JSON conversion for Paths/Enums/etc.
+# Safe JSON conversion for Paths/Enums/etc.
 from core.utils.jsonify import to_jsonable
+
+log = logging.getLogger(__name__)
 
 
 class TaskType(str, Enum):
@@ -75,7 +77,7 @@ def _coerce_uuid(value):
 
 
 class DBClient:
-    """PostgreSQL database client for AGDetection."""
+    """PostgreSQL database client for AGDetection (jobs-first)."""
 
     def __init__(self):
         """Initialize database connection pool using environment variables."""
@@ -130,7 +132,7 @@ class DBClient:
             self.pool.putconn(conn)
 
     # ------------------------------
-    # Lookups to help worker resolve IDs
+    # MODELS / BENCHMARKS lookups
     # ------------------------------
     def get_model_by_name(self, name: str) -> Optional[Dict[str, Any]]:
         query = """
@@ -174,84 +176,76 @@ class DBClient:
             return row
 
     # ------------------------------
-    # RUNS (FKs are UUID, runs.id is SERIAL/INT)
+    # JOBS (primary execution record)
     # ------------------------------
-    def create_run(
+    def create_job(
         self,
         model_id: Union[str, uuid.UUID],
         benchmark_id: Union[str, uuid.UUID],
         config: Dict[str, Any],
-    ) -> int:
+        run_id_hint: Optional[str] = None,
+    ) -> str:
         """
-        Create a new benchmark run. Returns run id (INT).
+        Create a new job. Returns job id (UUID as string).
+        jobs.run_id is a unique text field – we fill it with a generated value unless provided.
         """
         model_id = _coerce_uuid(model_id)
         benchmark_id = _coerce_uuid(benchmark_id)
+        run_id = run_id_hint or uuid.uuid4().hex
 
         query = """
-        INSERT INTO runs (
-            model_id, benchmark_id, config, status, started_at
+        INSERT INTO jobs (
+            run_id, model_id, benchmark_id, status, config, started_at, created_at, updated_at
         ) VALUES (
-            %s, %s, %s, 'running', CURRENT_TIMESTAMP
+            %s, %s, %s, 'running', %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         ) RETURNING id;
         """
         with self.transaction() as cur:
-            cur.execute(query, (model_id, benchmark_id, json.dumps(to_jsonable(config))))
+            cur.execute(query, (run_id, model_id, benchmark_id, json.dumps(to_jsonable(config))))
             result = cur.fetchone()
-            return result['id']
+            return str(result['id'])
 
-    def get_run(self, run_id: int) -> Optional[Dict[str, Any]]:
+    def get_job(self, job_id: Union[str, uuid.UUID]) -> Optional[Dict[str, Any]]:
+        job_id = _coerce_uuid(job_id)
         query = """
-        SELECT
-            id,
-            model_id,
-            benchmark_id,
-            status,
-            config,
-            metrics,
-            artifacts_path,
-            error_message,
-            runtime_sec,
-            started_at,
-            completed_at,
-            created_at,
-            updated_at
-        FROM runs
+        SELECT id, run_id, model_id, benchmark_id, status, progress, metrics, config,
+               started_at, completed_at, created_at, updated_at
+        FROM jobs
         WHERE id = %s;
         """
         with self.transaction() as cur:
-            cur.execute(query, (run_id,))
+            cur.execute(query, (job_id,))
             result = cur.fetchone()
             if result:
                 if isinstance(result.get('config'), str):
                     result['config'] = json.loads(result['config'])
                 if isinstance(result.get('metrics'), str):
                     result['metrics'] = json.loads(result['metrics'])
+                if isinstance(result.get('progress'), str):
+                    result['progress'] = json.loads(result['progress'])
             return result
 
-    def update_run_status(
+    def update_job_status(
         self,
-        run_id: int,
+        job_id: Union[str, uuid.UUID],
         status: str,
-        metrics: Optional[Dict[str, Any]] = None,
-        artifacts_path: Optional[str] = None,
+        *,
         error_message: Optional[str] = None,
+        progress: Optional[Dict[str, Any]] = None,
     ) -> bool:
         """
-        Update run status and optional metrics/artifacts.
-        Returns True if update affected a row.
+        Update job status (+ optional progress and error_message).
         """
+        job_id = _coerce_uuid(job_id)
         updates = {"status": status}
-        if metrics is not None:
-            updates["metrics"] = json.dumps(to_jsonable(metrics))
-        if artifacts_path is not None:
-            updates["artifacts_path"] = artifacts_path
         if error_message is not None:
-            updates["error_message"] = error_message
+            updates["metrics"] = json.dumps({"error": error_message})  # keep simple
+        if progress is not None:
+            updates["progress"] = json.dumps(to_jsonable(progress))
 
-        if status == "running":
+        if status == JobStatus.RUNNING.value:
             updates["started_at"] = "CURRENT_TIMESTAMP"
-        elif status in ("completed", "failed", "cancelled"):
+        elif status in (JobStatus.COMPLETED.value, JobStatus.FAILED.value, JobStatus.CANCELLED.value):
             updates["completed_at"] = "CURRENT_TIMESTAMP"
 
         set_clauses = []
@@ -262,22 +256,51 @@ class DBClient:
             else:
                 set_clauses.append(f"{key} = %s")
                 values.append(value)
-
         set_clauses.append("updated_at = CURRENT_TIMESTAMP")
 
-        query = f"""
-        UPDATE runs 
-        SET {', '.join(set_clauses)}
-        WHERE id = %s
-        RETURNING id;
-        """
-        values.append(run_id)
+        query = f"UPDATE jobs SET {', '.join(set_clauses)} WHERE id = %s RETURNING id;"
+        values.append(job_id)
 
         with self.transaction() as cur:
             cur.execute(query, tuple(values))
             return cur.fetchone() is not None
 
-    def list_runs(
+    def save_job_results(
+        self,
+        job_id: Union[str, uuid.UUID],
+        *,
+        metrics: Optional[Dict[str, Any]] = None,
+        status: str = JobStatus.COMPLETED.value,
+    ) -> bool:
+        """
+        Save final results to jobs (metrics JSON + status).
+        """
+        job_id = _coerce_uuid(job_id)
+
+        updates: Dict[str, Any] = {"status": status}
+        if metrics is not None:
+            updates["metrics"] = json.dumps(to_jsonable(metrics))
+        if status in (JobStatus.COMPLETED.value, JobStatus.FAILED.value, JobStatus.CANCELLED.value):
+            updates["completed_at"] = "CURRENT_TIMESTAMP"
+
+        set_clauses = []
+        values: List[Any] = []
+        for key, value in updates.items():
+            if key == "completed_at":
+                set_clauses.append(f"{key} = {value}")
+            else:
+                set_clauses.append(f"{key} = %s")
+                values.append(value)
+        set_clauses.append("updated_at = CURRENT_TIMESTAMP")
+
+        query = f"UPDATE jobs SET {', '.join(set_clauses)} WHERE id = %s RETURNING id;"
+        values.append(job_id)
+
+        with self.transaction() as cur:
+            cur.execute(query, tuple(values))
+            return cur.fetchone() is not None
+
+    def list_jobs(
         self,
         model_id: Optional[Union[uuid.UUID, str]] = None,
         benchmark_id: Optional[Union[uuid.UUID, str]] = None,
@@ -301,78 +324,49 @@ class DBClient:
         limit_clause = f"LIMIT {limit}" if limit is not None else ""
 
         query = f"""
-        SELECT
-            id,
-            model_id,
-            benchmark_id,
-            status,
-            config,
-            metrics,
-            artifacts_path,
-            started_at,
-            completed_at,
-            created_at,
-            updated_at
-        FROM runs
+        SELECT id, run_id, model_id, benchmark_id, status, progress, metrics, config,
+               started_at, completed_at, created_at, updated_at
+        FROM jobs
         WHERE {where_clause}
         ORDER BY created_at DESC
         {limit_clause};
         """
         with self.transaction() as cur:
             cur.execute(query, tuple(params))
-            results = cur.fetchall()
-            for result in results:
-                if isinstance(result.get('config'), str):
-                    result['config'] = json.loads(result['config'])
-                if isinstance(result.get('metrics'), str):
-                    result['metrics'] = json.loads(result['metrics'])
-            return results
+            rows = cur.fetchall() or []
+            for r in rows:
+                if isinstance(r.get("config"), str):
+                    r["config"] = json.loads(r["config"])
+                if isinstance(r.get("metrics"), str):
+                    r["metrics"] = json.loads(r["metrics"])
+                if isinstance(r.get("progress"), str):
+                    r["progress"] = json.loads(r["progress"])
+            return rows
 
-    def save_run_results(
-        self,
-        run_id: int,
-        metrics: Optional[Dict[str, Any]] = None,
-        artifacts_path: Optional[str] = None,
-        runtime_sec: Optional[float] = None,
-        status: str = 'completed'
-    ) -> bool:
-        updates: Dict[str, Any] = {}
-        if metrics is not None:
-            updates["metrics"] = json.dumps(to_jsonable(metrics))
-        if artifacts_path is not None:
-            updates["artifacts_path"] = artifacts_path
-        if runtime_sec is not None:
-            updates["runtime_sec"] = runtime_sec
-
-        updates["status"] = status
-
-        if status in ("completed", "failed", "cancelled"):
-            updates["completed_at"] = "CURRENT_TIMESTAMP"
-
-        set_clauses = []
-        values: List[Any] = []
-        for key, value in updates.items():
-            if key == "completed_at":
-                set_clauses.append(f"{key} = {value}")
-            else:
-                set_clauses.append(f"{key} = %s")
-                values.append(value)
-
-        set_clauses.append("updated_at = CURRENT_TIMESTAMP")
-
-        query = f"""
-        UPDATE runs 
-        SET {', '.join(set_clauses)}
-        WHERE id = %s
-        RETURNING id;
+    def list_latest_job_per_model_for_benchmark(self, benchmark_id: Union[uuid.UUID, str]) -> List[Dict[str, Any]]:
+        benchmark_id = _coerce_uuid(benchmark_id)
+        query = """
+        WITH ranked AS (
+            SELECT j.*,
+                   ROW_NUMBER() OVER (PARTITION BY j.model_id ORDER BY j.created_at DESC) AS rn
+            FROM jobs j
+            WHERE j.benchmark_id = %s
+        )
+        SELECT * FROM ranked
+        WHERE rn = 1
+        ORDER BY created_at DESC;
         """
-        values.append(run_id)
-
         with self.transaction() as cur:
-            cur.execute(query, tuple(values))
-            return cur.fetchone() is not None
+            cur.execute(query, (benchmark_id,))
+            rows = cur.fetchall() or []
+            for r in rows:
+                if isinstance(r.get("config"), str):
+                    r["config"] = json.loads(r["config"])
+                if isinstance(r.get("metrics"), str):
+                    r["metrics"] = json.loads(r["metrics"])
+            return rows
 
-    def get_best_run(
+    def get_best_job(
         self,
         model_id: Optional[Union[uuid.UUID, str]] = None,
         benchmark_id: Optional[Union[uuid.UUID, str]] = None,
@@ -395,23 +389,13 @@ class DBClient:
         query = f"""
         WITH MetricValues AS (
             SELECT
-                id,
-                model_id,
-                benchmark_id,
-                status,
-                config,
-                metrics,
-                artifacts_path,
-                started_at,
-                completed_at,
-                created_at,
-                updated_at,
+                id, model_id, benchmark_id, status, config, metrics,
+                started_at, completed_at, created_at, updated_at,
                 CAST(metrics->>%s AS FLOAT) as metric_value
-            FROM runs
+            FROM jobs
             WHERE {where_clause}
         )
-        SELECT *
-        FROM MetricValues
+        SELECT * FROM MetricValues
         WHERE metric_value IS NOT NULL
         ORDER BY metric_value {order_dir}
         LIMIT 1;
@@ -426,39 +410,35 @@ class DBClient:
                     result['metrics'] = json.loads(result['metrics'])
             return result
 
-    def list_runs_for_model_and_benchmark(
-        self, model_id: Union[uuid.UUID, str], benchmark_id: Union[uuid.UUID, str]
-    ) -> List[Dict[str, Any]]:
-        return self.list_runs(model_id=model_id, benchmark_id=benchmark_id, status=None, limit=None)
-
-    def list_latest_run_per_model_for_benchmark(
-        self, benchmark_id: Union[uuid.UUID, str]
-    ) -> List[Dict[str, Any]]:
-        benchmark_id = _coerce_uuid(benchmark_id)
+    # ------------------------------
+    # ARTIFACTS (optional helper)
+    # ------------------------------
+    def create_artifact(
+        self,
+        job_id: Union[str, uuid.UUID],
+        *,
+        name: str,
+        type: str,
+        path: str,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """
+        Upsert an artifact row (unique by job_id+name).
+        """
+        job_id = _coerce_uuid(job_id)
+        meta_json = json.dumps(to_jsonable(metadata or {}))
         query = """
-        WITH ranked AS (
-        SELECT r.*,
-               ROW_NUMBER() OVER (PARTITION BY r.model_id ORDER BY r.created_at DESC) AS rn
-        FROM runs r
-        WHERE r.benchmark_id = %s
-        )
-        SELECT *
-        FROM ranked
-        WHERE rn = 1
-        ORDER BY created_at DESC;
+        INSERT INTO artifacts (job_id, name, type, path, metadata, created_at)
+        VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+        ON CONFLICT (job_id, name)
+        DO UPDATE SET path = EXCLUDED.path,
+                      metadata = EXCLUDED.metadata;
         """
         with self.transaction() as cur:
-            cur.execute(query, (benchmark_id,))
-            rows = cur.fetchall() or []
-            for r in rows:
-                if isinstance(r.get("config"), str):
-                    r["config"] = json.loads(r["config"])
-                if isinstance(r.get("metrics"), str):
-                    r["metrics"] = json.loads(r["metrics"])
-            return rows
+            cur.execute(query, (job_id, name, type, path, meta_json))
 
     # ------------------------------
-    # MODELS / BENCHMARKS misc
+    # MODELS / BENCHMARKS admin
     # ------------------------------
     def register_model(
         self,
@@ -487,10 +467,8 @@ class DBClient:
     def get_model(self, model_id: Union[uuid.UUID, str]) -> Optional[Dict[str, Any]]:
         model_id = _coerce_uuid(model_id)
         query = """
-        SELECT
-            id, name, format, task, domain, path, metadata, created_at, updated_at
-        FROM models
-        WHERE id = %s;
+        SELECT id, name, format, task, domain, path, metadata, created_at, updated_at
+        FROM models WHERE id = %s;
         """
         with self.transaction() as cur:
             cur.execute(query, (model_id,))
@@ -521,8 +499,7 @@ class DBClient:
         where_clause = " AND ".join(conditions) if conditions else "TRUE"
 
         query = f"""
-        SELECT
-            id, name, format, task, domain, path, metadata, created_at, updated_at
+        SELECT id, name, format, task, domain, path, metadata, created_at, updated_at
         FROM models
         WHERE {where_clause}
         ORDER BY name;
@@ -538,9 +515,8 @@ class DBClient:
     def get_benchmark(self, benchmark_id: Union[uuid.UUID, str]) -> Optional[Dict[str, Any]]:
         benchmark_id = _coerce_uuid(benchmark_id)
         query = """
-        SELECT
-            id, name, task, domain, path, metadata, dataset_kind,
-            created_at, updated_at, created_by
+        SELECT id, name, task, domain, path, metadata, dataset_kind,
+               created_at, updated_at, created_by
         FROM benchmarks
         WHERE id = %s;
         """
@@ -578,9 +554,8 @@ class DBClient:
         where_clause = " AND ".join(conditions) if conditions else "TRUE"
 
         query = f"""
-        SELECT
-            id, name, task, domain, path, metadata, dataset_kind,
-            created_at, updated_at, created_by
+        SELECT id, name, task, domain, path, metadata, dataset_kind,
+               created_at, updated_at, created_by
         FROM benchmarks
         WHERE {where_clause}
         ORDER BY name;
@@ -595,8 +570,7 @@ class DBClient:
                 r["dataset_config"] = (md or {}).get("dataset", {}) or {}
                 r["eval_config"] = (md or {}).get("eval", {}) or {}
             return rows
-
-
+    
     def get_model_by_hash(self, sha256: str) -> Optional[dict]:
         with self.transaction() as cur:
             cur.execute(
