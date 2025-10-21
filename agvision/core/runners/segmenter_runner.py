@@ -5,8 +5,8 @@ import time
 import importlib.util
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Union
-
 import numpy as np
+import os
 from PIL import Image
 
 from agvision.core.runners.base import BaseRunner
@@ -24,7 +24,12 @@ try:
 except Exception:
     ModelConverter = None  # graceful fallback if conversion manager missing
 
+from agvision.core.io.storage_service import upload_file, download_file, list_objects
+from agvision.core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
+
 # ------------------------------- helpers --------------------------------------
+
+
 
 def _is_cancelled(token: Any | None) -> bool:
     """Best-effort cancellation check. Supports tokens with .is_set() or truthy flags."""
@@ -115,6 +120,33 @@ def _image_ids(dataset: Any) -> List[int]:
             continue
 
     return out
+
+def _safe_str(x: object) -> str:
+    try:
+        val = getattr(x, "value", x)
+    except Exception:
+        val = x
+    s = str(val)
+    return s.replace(os.sep, "_").replace(":", "_").strip()
+
+def _resolve_domain(cfg: AppConfig) -> str:
+    if hasattr(cfg, "domain") and cfg.domain is not None:
+        return _safe_str(cfg.domain)
+    if hasattr(cfg, "benchmark") and getattr(cfg.benchmark, "domain", None) is not None:
+        return _safe_str(cfg.benchmark.domain)
+    return "default"
+
+def _resolve_benchmark(cfg: AppConfig) -> str:
+    for key in ("benchmark_id", "benchmark_name"):
+        if hasattr(cfg, key) and getattr(cfg, key):
+            return _safe_str(getattr(cfg, key))
+    if hasattr(cfg, "benchmark"):
+        for key in ("id", "name"):
+            if hasattr(cfg.benchmark, key) and getattr(cfg.benchmark, key):
+                return _safe_str(getattr(cfg.benchmark, key))
+    return "benchmark"
+
+
 
 
 def _out_dir(cfg: AppConfig) -> Path:
@@ -373,6 +405,25 @@ def _save_mask(mask: Union[str, Path, np.ndarray, Image.Image], dst_dir: Path, s
     raise TypeError(f"Unsupported mask type: {type(mask)!r}")
 
 
+# Add helper functions for run_id and resume
+def _resolve_run_id(out_dir: Path) -> str:
+    return os.getenv("RUN_ID") or out_dir.name
+
+def _list_completed_image_ids(run_id: str) -> set[int]:
+    try:
+        keys = list_objects(os.getenv("ARTIFACTS_BUCKET", "artifacts"), f"artifacts/{run_id}/")
+    except Exception:
+        return set()
+    done: set[int] = set()
+    for k in keys:
+        name = k.rsplit("/", 1)[-1]
+        if name.startswith("overlay_") and name.endswith(".png"):
+            mid = name[len("overlay_"):-len(".png")]
+            if mid.isdigit():
+                done.add(int(mid))
+    return done
+
+
 # --------------------------------- runner --------------------------------------
 
 class SegmenterRunner(BaseRunner):
@@ -393,6 +444,25 @@ class SegmenterRunner(BaseRunner):
         out_dir = _out_dir(cfg)
         preds_path = out_dir / "predictions.json"
         masks_dir = out_dir / "masks"
+
+        # Resolve run_id and resume settings
+        run_id = _resolve_run_id(out_dir)
+        resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
+        already_done = _list_completed_image_ids(run_id) if resume_enabled else set()
+
+        # MinIO: one-time model registration
+        try:
+            local_weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
+            if not local_weights:
+                raise ValueError("cfg.model.weights/path is not set.")
+            local_weights_path = Path(str(local_weights)).expanduser().resolve()
+            if not local_weights_path.exists():
+                raise FileNotFoundError(f"Local model weights not found: {local_weights_path}")
+
+            name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
+            ensure_model_registered_once(local_weights_path, name_hint=name_hint)
+        except Exception as e:
+            print(f"[WARN] MinIO model registration skipped: {e}")
 
         # --------- (A) Eval-only: use precomputed predictions ----------
         pred_json_path = getattr(cfg.eval, "params", {}).get("predictions_json")
@@ -449,13 +519,15 @@ class SegmenterRunner(BaseRunner):
         for sample in _iter_samples(dataset):
             if _is_cancelled(cancel_token):
                 break
+            if resume_enabled and int(sample.get("id", -1)) in already_done:
+                continue
             batch.append(sample)
             if len(batch) >= bs:
-                self._flush_batch(model, batch, masks_dir, all_preds, y_true_paths, y_pred_paths)
+                self._flush_batch(model, batch, masks_dir, all_preds, y_true_paths, y_pred_paths, run_id=run_id)
                 batch.clear()
 
         if batch and not _is_cancelled(cancel_token):
-            self._flush_batch(model, batch, masks_dir, all_preds, y_true_paths, y_pred_paths)
+            self._flush_batch(model, batch, masks_dir, all_preds, y_true_paths, y_pred_paths, run_id=run_id)
 
         preds_path.write_text(json.dumps(all_preds, ensure_ascii=False), encoding="utf-8")
 
@@ -468,6 +540,19 @@ class SegmenterRunner(BaseRunner):
         metrics = compute_metrics_from_config(
             y_true_paths, y_pred_paths, requested=requested, params=extra
         )
+
+        # Save and upload metrics.json to metrics/{run_id}/metrics.json
+        metrics_path = out_dir / "metrics.json"
+        metrics_path.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+        try:
+            metrics_key = f"metrics/{run_id}/metrics.json"
+            upload_file(os.getenv("METRICS_BUCKET", "metrics"), metrics_key, metrics_path)
+        except Exception as e:
+            print(f"[WARN] metrics upload failed: {e}")
+
+        # Optional: upload the whole run directory for convenience
+        self._maybe_upload_artifacts(cfg, out_dir)
+
         return ensure_runner_result({
             "metrics": metrics,
             "artifacts": {
@@ -477,17 +562,10 @@ class SegmenterRunner(BaseRunner):
             },
         })
 
-    # ---------------------------- internal ---------------------------------
-
     @staticmethod
-    def _flush_batch(
-        model: Any,
-        batch: List[Dict[str, Any]],
-        masks_dir: Path,
-        out_json: List[Dict[str, Any]],
-        y_true_paths: List[Path],
-        y_pred_paths: List[Path],
-    ) -> None:
+    def _flush_batch(model: Any, batch: List[Dict[str, Any]], masks_dir: Path,
+                     out_json: List[Dict[str, Any]], y_true_paths: List[Path],
+                     y_pred_paths: List[Path], run_id: str | None = None) -> None:
         """
         Run a batch, normalize predictions to file paths, collect GT/pred pairs,
         and append rows to predictions.json buffer.
@@ -519,3 +597,19 @@ class SegmenterRunner(BaseRunner):
                 "path": str(s["path"]),
                 "mask": str(pred_path),
             })
+
+    def _maybe_upload_artifacts(self, cfg: AppConfig, out_dir: Path) -> None:
+        """
+        Upload the run directory to S3 if ARTIFACTS_* env is configured.
+        """
+        try:
+            ts = out_dir.name  # timestamp leaf
+            ctx = {
+                "task": "Segmentation",
+                "domain": _resolve_domain(cfg),
+                "benchmark": _resolve_benchmark(cfg),
+                "timestamp": ts,
+            }
+            upload_run_artifacts(out_dir, ctx)
+        except Exception as e:
+            print(f"[WARN] artifacts upload skipped: {e}")

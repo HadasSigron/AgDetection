@@ -11,9 +11,8 @@ dataset:
   kind: "masks_segmentation"
   remote:
     bucket: "datasets"
-    prefix: "segmentation/coco8-seg-masks/v1"
+    prefix: "segmentation/coco8-seg-masks/v1/coco8-seg-masks"
   cache_dir: "~/.cache/agvision/datasets/coco8_seg_masks"
-  root: "data/benchmarks/segmentation/coco8-seg-masks"
   img_dir: "images"
   mask_dir: "masks"
   version: "v1"

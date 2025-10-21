@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "agvision"
 version = "0.1.0"
 requires-python = ">=3.10"
-loguru>=0.7.0
+loguru=">=0.7.0"
 description = "AgVision core + UI"
 readme = "README.md"
 
@@ -14,8 +14,3 @@ readme = "README.md"
 where = ["."]
 include = ["agvision*"]
 exclude = ["agvision/tests*", "agvision/runs*", "agvision/data*", "agvision/configs*", "agvision/server*"]
-dependencies = [
-  # your existing deps...
-  "boto3>=1.28.0",
-  "botocore>=1.31.0",
-]
