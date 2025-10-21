@@ -11,9 +11,8 @@ dataset:
   kind: "coco_detection"
   remote:
     bucket: "datasets"
-    prefix: "apple_coco/v1"
+    prefix: "apple_coco/v1/apple_coco"
   cache_dir: "~/.cache/agvision/datasets/apple_coco"
-  root: "data/benchmarks/apple_coco"
   img_dir: "images"
   ann_file: "annotations.json"
   version: "v1"
