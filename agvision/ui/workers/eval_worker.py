@@ -1,7 +1,9 @@
+# agvision/ui/workers/eval_worker.py
 from __future__ import annotations
 from typing import Any, Dict, Optional, Tuple
 from pathlib import Path
 import traceback
+import time
 
 # Qt (prefer PyQt6; allow PyQt5)
 try:  # pragma: no cover
@@ -13,8 +15,11 @@ from core.datasets.factory import build_dataset_adapter
 from core.runners.registry import get_runner
 from ui.workers.eval_worker_merge import build_appconfig
 
-# Ensure config/metrics/artifacts are JSON-serializable (Path/Enum/etc.)
+# JSON-ability helpers (Path/Enum/etc.)
 from core.utils.jsonify import to_jsonable
+
+# DB (JOBS-first)
+from core.db.client import DBClient, JobStatus
 
 
 # ----------------------------- helpers -----------------------------
@@ -58,7 +63,7 @@ def _model_label(cfg: Any) -> str:
         return "?"
 
 
-# ----------------------------- API -----------------------------
+# ----------------------------- signals -----------------------------
 
 class WorkerSignals(QObject):
     """
@@ -79,10 +84,13 @@ class WorkerSignals(QObject):
     finished = pyqtSignal(object)
 
 
+# ------------------------------ worker ------------------------------
+
 class EvalWorker(QRunnable):
     """
     QRunnable that executes a model evaluation on a background thread.
     Emits a SINGLE dict payload shaped for the UI (MetricsTable).
+    Persists to DB **JOBS** (no RUNS).
     """
 
     def __init__(
@@ -118,6 +126,8 @@ class EvalWorker(QRunnable):
     def run(self) -> None:
         self.signals.started.emit()
         self.signals.message.emit("[EvalWorker] Starting evaluation...")
+        job_id: Optional[str] = None
+
         try:
             if self._mode != "yaml":
                 raise ValueError("EvalWorker: YAML mode is required.")
@@ -136,9 +146,8 @@ class EvalWorker(QRunnable):
             benchmark_uuid = getattr(cfg, "benchmark_id", None) \
                              or _safe_get(self.overrides, "benchmark", "id", default=None)
 
-            # 3) Try connecting DB (for optional ID resolution + run persistence)
+            # 3) Try connecting DB (for ID resolution + JOB persistence)
             try:
-                from core.db.client import DBClient
                 db_client = DBClient()
             except Exception as e:
                 db_client = None
@@ -149,13 +158,13 @@ class EvalWorker(QRunnable):
                 try:
                     model_path = _safe_get(cfg, "model", "weights", default=None) \
                                  or _safe_get(self.auto_model, "path", default=None)
-                    if model_path and hasattr(db_client, "get_model_by_path") and callable(db_client.get_model_by_path):
+                    if model_path and hasattr(db_client, "get_model_by_path"):
                         row = db_client.get_model_by_path(str(model_path))
                         if row and row.get("id"):
                             model_uuid = row["id"]
                     if not model_uuid:
                         mname = _safe_get(cfg, "model", "name", default=None)
-                        if mname and hasattr(db_client, "get_model_by_name") and callable(db_client.get_model_by_name):
+                        if mname and hasattr(db_client, "get_model_by_name"):
                             row = db_client.get_model_by_name(str(mname))
                             if row and row.get("id"):
                                 model_uuid = row["id"]
@@ -165,7 +174,8 @@ class EvalWorker(QRunnable):
             if db_client and not benchmark_uuid:
                 try:
                     bname = getattr(cfg, "benchmark_name", None)
-                    bdomain = str(getattr(getattr(cfg, "domain", None), "value", getattr(cfg, "domain", "")) or "fruit").lower()
+                    bdomain = str(getattr(getattr(cfg, "domain", None), "value",
+                                   getattr(cfg, "domain", "")) or "fruit").lower()
                     if bname and hasattr(db_client, "get_benchmark_by_name_domain"):
                         brow = db_client.get_benchmark_by_name_domain(str(bname), bdomain)
                         if brow and brow.get("id"):
@@ -175,13 +185,13 @@ class EvalWorker(QRunnable):
 
             can_persist_to_db = bool(db_client)
             if not benchmark_uuid:
-                self.signals.message.emit("[EvalWorker] Warning: missing benchmark_id; run will NOT be saved to DB.")
+                self.signals.message.emit("[EvalWorker] Warning: missing benchmark_id; job will NOT be saved to DB.")
                 can_persist_to_db = False
             if not model_uuid:
-                self.signals.message.emit("[EvalWorker] Warning: missing model_id; run will NOT be saved to DB.")
+                self.signals.message.emit("[EvalWorker] Warning: missing model_id; job will NOT be saved to DB.")
                 can_persist_to_db = False
 
-            # Log IDs before creating a run
+            # Log IDs before creating a job
             self.signals.message.emit(
                 f"[EvalWorker] IDs → model_id={model_uuid}, benchmark_id={benchmark_uuid}"
             )
@@ -205,20 +215,22 @@ class EvalWorker(QRunnable):
             if n <= 0:
                 raise RuntimeError("Dataset is empty. Check dataset paths / matching file names / COCO instances JSON.")
 
-            # 5) Create run record (optional)
-            run_id = None
+            # 5) Create JOB record (optional)
             if can_persist_to_db:
                 try:
                     config_dict = cfg.model_dump() if hasattr(cfg, 'model_dump') else {}
-                    run_id = db_client.create_run(
+                    # Optional: stable-ish run id seed
+                    run_id_hint = f"{getattr(cfg,'task','?')}-{getattr(cfg,'benchmark_name','?')}-{int(time.time())}"
+                    job_id = db_client.create_job(
                         model_id=model_uuid,
                         benchmark_id=benchmark_uuid,
-                        config=to_jsonable(config_dict)  # ensure JSON-serializable
+                        config=to_jsonable(config_dict),
+                        run_id_hint=run_id_hint,
                     )
-                    self.signals.message.emit(f"[EvalWorker] Created run record (id: {run_id})")
+                    self.signals.message.emit(f"[EvalWorker] Created job record (id: {job_id})")
                 except Exception as e:
-                    self.signals.message.emit(f"[EvalWorker] Warning: failed to create run in DB: {e}")
-                    run_id = None  # continue without DB persistence
+                    self.signals.message.emit(f"[EvalWorker] Warning: failed to create job in DB: {e}")
+                    job_id = None  # continue without DB persistence
 
             # 6) Runner
             self.signals.message.emit(
@@ -236,7 +248,8 @@ class EvalWorker(QRunnable):
             metrics, artifacts = _normalize_result(raw)
 
             # 7) Local artifacts directory
-            out_dir = Path("runs") / str(cfg.task) / str(cfg.benchmark_name) / f"{int(getattr(cfg,'created_at',0)):d}"
+            ts = int(getattr(cfg, 'created_at', 0) or time.time())
+            out_dir = Path("runs") / str(cfg.task) / str(cfg.benchmark_name) / f"{ts:d}"
             try:
                 out_dir.mkdir(parents=True, exist_ok=True)
             except Exception as e:
@@ -259,24 +272,7 @@ class EvalWorker(QRunnable):
                 except Exception:
                     runtime_sec = metrics["duration"]
 
-            # 8) Save results to DB (optional)
-            if run_id is not None and db_client:
-                try:
-                    self.signals.message.emit(
-                        f"[EvalWorker] Saving results: metrics_keys={list(metrics.keys())}"
-                    )
-                    db_client.save_run_results(
-                        run_id=run_id,
-                        metrics=to_jsonable(metrics),
-                        artifacts_path=str(out_dir),
-                        runtime_sec=runtime_sec,
-                        status="completed"
-                    )
-                    self.signals.message.emit(f"[EvalWorker] Results saved to database (run_id: {run_id})")
-                except Exception as e:
-                    self.signals.message.emit(f"[EvalWorker] Warning: failed to save results to DB: {e}")
-
-            # 9) Ensure 'duration' exists in metrics for UI
+            # Ensure 'duration' in metrics for UI & DB
             try:
                 if "duration" not in metrics and isinstance(artifacts, dict) and artifacts.get("runtime_sec") is not None:
                     metrics = dict(metrics)
@@ -287,7 +283,7 @@ class EvalWorker(QRunnable):
             except Exception as e:
                 self.signals.message.emit(f"[EvalWorker] Warning: Failed to add duration to metrics: {e}")
 
-            # 10) If runner returned its own output dir, save config there too
+            # 8) If runner returned its own output dir, save config there too
             runner_out_dir = (artifacts or {}).get("run_dir") or (artifacts or {}).get("out_dir")
             if runner_out_dir:
                 try:
@@ -301,7 +297,35 @@ class EvalWorker(QRunnable):
                 except Exception as e:
                     self.signals.message.emit(f"[EvalWorker] Warning: failed writing run_config.json to runner dir: {e}")
 
-            # 11) Emit payload to UI (MetricsTable)
+            # 9) Persist results to DB → JOBS
+            if job_id is not None and db_client:
+                try:
+                    # Save artifacts directory as an artifact row (optional, idempotent by UNIQUE(job_id,name))
+                    try:
+                        db_client.create_artifact(
+                            job_id,
+                            name="run_dir",
+                            type="folder",
+                            path=str(out_dir),
+                            metadata={"runner_out_dir": str(runner_out_dir) if runner_out_dir else None},
+                        )
+                    except Exception as e:
+                        self.signals.message.emit(f"[EvalWorker] Warning: failed to upsert artifact: {e}")
+
+                    # Save final metrics (status=completed)
+                    self.signals.message.emit(
+                        f"[EvalWorker] Saving results to jobs: metric_keys={list(metrics.keys())}"
+                    )
+                    db_client.save_job_results(
+                        job_id=job_id,
+                        metrics=to_jsonable(metrics),
+                        status=JobStatus.COMPLETED.value
+                    )
+                    self.signals.message.emit(f"[EvalWorker] Results saved to database (job_id: {job_id})")
+                except Exception as e:
+                    self.signals.message.emit(f"[EvalWorker] Warning: failed to save results to jobs: {e}")
+
+            # 10) Emit payload to UI (MetricsTable)
             requested_metrics = list(_safe_get(cfg, "eval", "metrics", default=[]))
             payload = {
                 "task": str(getattr(getattr(cfg, "task", None), "value", getattr(cfg, "task", "Unknown"))),
@@ -323,4 +347,10 @@ class EvalWorker(QRunnable):
         except Exception:
             tb = traceback.format_exc()
             self.signals.error.emit(tb)
+            # If we already created a job, mark it failed
+            try:
+                if job_id and 'db_client' in locals() and db_client:
+                    db_client.update_job_status(job_id, JobStatus.FAILED.value, error_message=tb)
+            except Exception:
+                pass
             self.signals.finished.emit({"cancelled": True, "error": tb})
