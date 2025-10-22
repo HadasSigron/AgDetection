@@ -18,27 +18,32 @@ def test_redis_connection():
         client = redis.Redis.from_url("redis://localhost:6379/0", decode_responses=True)
         client.ping()
         print("✅ Redis connection: OK")
-        return True
+    except ImportError as e:
+        print(f"❌ Redis module not installed: {e}")
+        assert False, f"Redis module missing: {e}. Install with: pip install redis"
     except Exception as e:
         print(f"❌ Redis connection failed: {e}")
-        return False
+        assert False, f"Redis connection failed: {e}. Make sure Redis is running."
 
 
 def test_server_health():
     """Test FastAPI server health."""
     try:
         response = requests.get("http://localhost:8000/api/v1/health", timeout=5)
+        response.raise_for_status()
         data = response.json()
         
         print(f"✅ Server health: OK")
         print(f"   - Redis connected: {data.get('redis_connected')}")
         print(f"   - Celery workers: {data.get('celery_workers')}")
         print(f"   - Queue stats: {data.get('queue_stats')}")
-        return True
         
+    except requests.exceptions.ConnectionError as e:
+        print(f"❌ Server connection failed: {e}")
+        assert False, "Server is not running. Start with: python start_server.py"
     except Exception as e:
         print(f"❌ Server health check failed: {e}")
-        return False
+        assert False, f"Server health check failed: {e}"
 
 
 def test_async_evaluation():
@@ -80,20 +85,20 @@ def test_async_evaluation():
                 if status_response.status_code == 200:
                     status_data = status_response.json()
                     print(f"✅ Task status check: OK (status: {status_data.get('status')})")
-                    return True
                 else:
-                    print(f"⚠️  Task status check failed: {status_response.status_code}")
+                    assert False, f"Task status check failed: {status_response.status_code}"
                     
             else:
-                print("⚠️  No task_id in response")
+                assert False, "No task_id in response"
         else:
-            print(f"⚠️  Task submission failed: {response.status_code}")
-            print(f"   Response: {response.text}")
+            assert False, f"Task submission failed: {response.status_code} - {response.text}"
             
+    except requests.exceptions.ConnectionError as e:
+        print(f"❌ Async evaluation test failed: {e}")
+        assert False, "Server is not running. Start with: python start_server.py"
     except Exception as e:
         print(f"❌ Async evaluation test failed: {e}")
-        
-    return False
+        assert False, f"Async evaluation failed: {e}"
 
 
 def test_sync_evaluation():
@@ -123,16 +128,17 @@ def test_sync_evaluation():
             data = response.json()
             if data.get("success"):
                 print("✅ Sync evaluation: OK")
-                return True
             else:
-                print(f"⚠️  Sync evaluation failed: {data.get('error')}")
+                assert False, f"Sync evaluation failed: {data.get('error')}"
         else:
-            print(f"⚠️  Sync evaluation HTTP error: {response.status_code}")
+            assert False, f"Sync evaluation HTTP error: {response.status_code} - {response.text}"
             
+    except requests.exceptions.ConnectionError as e:
+        print(f"❌ Sync evaluation test failed: {e}")
+        assert False, "Server is not running. Start with: python start_server.py"
     except Exception as e:
         print(f"❌ Sync evaluation test failed: {e}")
-        
-    return False
+        assert False, f"Sync evaluation failed: {e}"
 
 
 def main():
