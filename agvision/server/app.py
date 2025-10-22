@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import sys
+import os
 from pathlib import Path
 from typing import Dict, Any, Optional
 import traceback
@@ -105,6 +106,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Simple connection logging (no complex rate limiting needed)
+logger.info("Server configured for high-concurrency multi-client support")
+
 # In-memory storage (minimal implementation)
 uploaded_models: Dict[str, Dict[str, Any]] = {}
 recent_results: Dict[str, Dict[str, Any]] = {}
@@ -118,37 +122,145 @@ async def health_check():
     
     # Check Redis connection
     redis_connected = False
+    redis_error = None
     if redis_client:
         try:
             redis_client.ping()
             redis_connected = True
-        except Exception:
-            pass
+        except Exception as e:
+            redis_error = str(e)
+            logger.warning(f"Redis health check failed: {e}")
     
     # Check Celery workers
     celery_workers = 0
     queue_stats = {}
+    celery_error = None
     
     try:
-        # Get active workers
-        inspect = celery_app.control.inspect()
+        # Get active workers with timeout
+        inspect = celery_app.control.inspect(timeout=5.0)
         active_workers = inspect.active()
         celery_workers = len(active_workers) if active_workers else 0
         
         # Get queue statistics
-        if redis_client:
+        if redis_client and redis_connected:
             for queue_name in ["classification", "detection", "segmentation", "default"]:
-                queue_length = redis_client.llen(f"celery:{queue_name}")
-                queue_stats[queue_name] = {"pending": queue_length}
-                
+                try:
+                    queue_length = redis_client.llen(f"celery:{queue_name}")
+                    queue_stats[queue_name] = {"pending": queue_length}
+                except Exception as e:
+                    queue_stats[queue_name] = {"pending": -1, "error": str(e)}
+                    
     except Exception as e:
+        celery_error = str(e)
         logger.warning(f"Failed to get Celery stats: {e}")
     
-    return HealthResponse(
+    # Determine overall health status
+    status = "healthy"
+    if not redis_connected:
+        status = "degraded"
+    if celery_workers == 0:
+        status = "degraded" if status == "healthy" else "unhealthy"
+    
+    response = HealthResponse(
+        status=status,
+        message=f"AgVision FastAPI Server (Instance {os.getenv('SERVER_INSTANCE', 'unknown')})",
         redis_connected=redis_connected,
         celery_workers=celery_workers,
         queue_stats=queue_stats if queue_stats else None
     )
+    
+    # Add error details if any
+    if redis_error or celery_error:
+        response_dict = response.dict()
+        response_dict["errors"] = {}
+        if redis_error:
+            response_dict["errors"]["redis"] = redis_error
+        if celery_error:
+            response_dict["errors"]["celery"] = celery_error
+        return JSONResponse(
+            status_code=503 if status == "unhealthy" else 200,
+            content=response_dict
+        )
+    
+    return response
+
+
+@app.get("/health")
+async def simple_health_check():
+    """Simple health check for load balancer (no authentication required)."""
+    try:
+        # Quick Redis ping
+        redis_ok = False
+        if redis_client:
+            redis_client.ping()
+            redis_ok = True
+        
+        # Basic server status
+        return {
+            "status": "ok",
+            "server_instance": os.getenv('SERVER_INSTANCE', 'unknown'),
+            "redis": "ok" if redis_ok else "error",
+            "timestamp": datetime.utcnow().isoformat()
+        }
+    except Exception as e:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "error", 
+                "server_instance": os.getenv('SERVER_INSTANCE', 'unknown'),
+                "error": str(e),
+                "timestamp": datetime.utcnow().isoformat()
+            }
+        )
+
+
+@app.get("/ready")
+async def readiness_check():
+    """Readiness check - server ready to accept traffic."""
+    try:
+        # Check critical dependencies
+        redis_ready = False
+        if redis_client:
+            redis_client.ping()
+            redis_ready = True
+        
+        # Check if at least one worker is available
+        workers_ready = False
+        try:
+            inspect = celery_app.control.inspect(timeout=2.0)
+            active_workers = inspect.active()
+            workers_ready = bool(active_workers and len(active_workers) > 0)
+        except:
+            pass
+        
+        if redis_ready and workers_ready:
+            return {
+                "status": "ready",
+                "server_instance": os.getenv('SERVER_INSTANCE', 'unknown'),
+                "timestamp": datetime.utcnow().isoformat()
+            }
+        else:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "not_ready",
+                    "server_instance": os.getenv('SERVER_INSTANCE', 'unknown'),
+                    "redis_ready": redis_ready,
+                    "workers_ready": workers_ready,
+                    "timestamp": datetime.utcnow().isoformat()
+                }
+            )
+    except Exception as e:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "error",
+                "server_instance": os.getenv('SERVER_INSTANCE', 'unknown'),
+                "error": str(e),
+                "timestamp": datetime.utcnow().isoformat()
+            }
+        )
 
 
 @app.post("/api/v1/evaluate")
