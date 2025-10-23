@@ -29,8 +29,7 @@ class BenchmarkStore:
     We keep:
       - `path` (YAML file location)
       - `dataset_kind` (taken from dataset_config["kind"])
-      - `metadata` JSONB with keys:
-          {'dataset': <dict>, 'eval': <dict or null>}
+      - `metadata` JSONB with keys: {'dataset': <dict>, 'eval': <dict or null>}
     """
 
     def __init__(self, db_client: DBClient):
@@ -142,7 +141,8 @@ class BenchmarkStore:
         if not isinstance(data, dict):
             raise ValueError("YAML must contain a dictionary at top-level")
 
-        name = data.get("name") or yaml_path.stem
+        # Prefer the YAML's name; fallback to filename stem for legacy files.
+        name = data.get("name") or data.get("benchmark_name") or yaml_path.stem
 
         task_str = data.get("task")
         if not task_str:
@@ -171,31 +171,45 @@ class BenchmarkStore:
         Import all YAML files in a directory.
 
         Returns a stats dict:
-          {
-            "scanned": int,              # total *.yaml files discovered
+        {
+            "scanned": int,
             "ids": [uuid, ...],          # only for created/updated (not for skipped)
             "created": int,
             "updated": int,
-            "skipped": int
-          }
+            "skipped": int,
+            "changed": bool,             # created+updated > 0
+            "events": [                  # per-file outcome for UI logs
+            {"id": "<uuid>", "action": "created|updated|skipped", "path": "<file>"},
+            ...
+            ]
+        }
         """
         yaml_dir = Path(yaml_dir)
         if not yaml_dir.is_dir():
             raise NotADirectoryError(f"Not a directory: {yaml_dir}")
 
         files = list(yaml_dir.rglob("*.yaml"))
-        stats: Dict[str, Any] = {"scanned": len(files), "ids": [], "created": 0, "updated": 0, "skipped": 0}
+        stats: Dict[str, Any] = {
+            "scanned": len(files),
+            "ids": [],
+            "created": 0,
+            "updated": 0,
+            "skipped": 0,
+            "events": [],
+        }
 
         for p in files:
             try:
                 bid, action = self.import_from_yaml(p)
-                if action != "skipped":
-                    stats["ids"].append(bid)
                 stats[action] += 1
+                stats["events"].append({"id": str(bid), "action": action, "path": p.as_posix()})
+                if action in ("created", "updated"):
+                    stats["ids"].append(bid)
             except Exception as e:
                 logger.error(f"Failed to migrate {p}: {e}")
 
-        # Friendly summary for logs
+        stats["changed"] = (stats["created"] + stats["updated"]) > 0
+
         logger.info(
             f"[Benchmarks] migrate_yaml_directory: scanned={stats['scanned']}, "
             f"created={stats['created']}, updated={stats['updated']}, skipped={stats['skipped']}"
