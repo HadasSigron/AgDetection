@@ -26,7 +26,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public;
 
 
 --
--- Name: EXTENSION "uuid-ossp"; Type: COMMENT; Schema: -; Owner: 
+-- Name: EXTENSION "uuid-ossp"; Type: COMMENT; Schema: -; Owner:
 --
 
 COMMENT ON EXTENSION "uuid-ossp" IS 'generate universally unique identifiers (UUIDs)';
@@ -150,7 +150,7 @@ ALTER TABLE public.benchmarks OWNER TO aguser;
 
 CREATE TABLE public.jobs (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
-    run_id character varying(255) NOT NULL,
+    -- run_id column removed
     model_id uuid,
     benchmark_id uuid,
     status public.job_status DEFAULT 'pending'::public.job_status NOT NULL,
@@ -188,52 +188,6 @@ CREATE TABLE public.models (
 ALTER TABLE public.models OWNER TO aguser;
 
 --
--- Name: runs; Type: TABLE; Schema: public; Owner: aguser
---
-
-CREATE TABLE public.runs (
-    id integer NOT NULL,
-    model_id uuid NOT NULL,
-    benchmark_id uuid NOT NULL,
-    status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
-    config jsonb NOT NULL,
-    metrics jsonb,
-    artifacts_path text,
-    error_message text,
-    runtime_sec double precision,
-    started_at timestamp without time zone,
-    completed_at timestamp without time zone,
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT valid_status_runs CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'completed'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
-);
-
-
-ALTER TABLE public.runs OWNER TO aguser;
-
---
--- Name: runs_id_seq; Type: SEQUENCE; Schema: public; Owner: aguser
---
-
-CREATE SEQUENCE public.runs_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
-ALTER TABLE public.runs_id_seq OWNER TO aguser;
-
---
--- Name: runs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: aguser
---
-
-ALTER SEQUENCE public.runs_id_seq OWNED BY public.runs.id;
-
-
---
 -- Name: users; Type: TABLE; Schema: public; Owner: aguser
 --
 
@@ -247,13 +201,6 @@ CREATE TABLE public.users (
 
 
 ALTER TABLE public.users OWNER TO aguser;
-
---
--- Name: runs id; Type: DEFAULT; Schema: public; Owner: aguser
---
-
-ALTER TABLE ONLY public.runs ALTER COLUMN id SET DEFAULT nextval('public.runs_id_seq'::regclass);
-
 
 --
 -- Name: artifacts artifacts_job_id_name_key; Type: CONSTRAINT; Schema: public; Owner: aguser
@@ -296,37 +243,11 @@ ALTER TABLE ONLY public.jobs
 
 
 --
--- Name: jobs jobs_run_id_key; Type: CONSTRAINT; Schema: public; Owner: aguser
---
-
-ALTER TABLE ONLY public.jobs
-    ADD CONSTRAINT jobs_run_id_key UNIQUE (run_id);
-
-
---
--- Name: models models_name_domain_key; Type: CONSTRAINT; Schema: public; Owner: aguser
---
-
-CREATE UNIQUE INDEX IF NOT EXISTS models_path_unique
-  ON public.models ((lower(path)));
-
-CREATE UNIQUE INDEX IF NOT EXISTS models_weights_sha256_unique
-  ON public.models ((metadata->>'weights_sha256'))
-  WHERE (metadata ? 'weights_sha256');
---
 -- Name: models models_pkey; Type: CONSTRAINT; Schema: public; Owner: aguser
 --
 
 ALTER TABLE ONLY public.models
     ADD CONSTRAINT models_pkey PRIMARY KEY (id);
-
-
---
--- Name: runs runs_pkey; Type: CONSTRAINT; Schema: public; Owner: aguser
---
-
-ALTER TABLE ONLY public.runs
-    ADD CONSTRAINT runs_pkey PRIMARY KEY (id);
 
 
 --
@@ -445,31 +366,15 @@ CREATE INDEX idx_models_task_domain ON public.models USING btree (task, domain);
 
 
 --
--- Name: idx_runs_benchmark_id; Type: INDEX; Schema: public; Owner: aguser
+-- Name: models models_name_domain_key; Type: CONSTRAINT; Schema: public; Owner: aguser
 --
 
-CREATE INDEX idx_runs_benchmark_id ON public.runs USING btree (benchmark_id);
+CREATE UNIQUE INDEX IF NOT EXISTS models_path_unique
+  ON public.models ((lower(path)));
 
-
---
--- Name: idx_runs_created_at; Type: INDEX; Schema: public; Owner: aguser
---
-
-CREATE INDEX idx_runs_created_at ON public.runs USING btree (created_at);
-
-
---
--- Name: idx_runs_model_id; Type: INDEX; Schema: public; Owner: aguser
---
-
-CREATE INDEX idx_runs_model_id ON public.runs USING btree (model_id);
-
-
---
--- Name: idx_runs_status; Type: INDEX; Schema: public; Owner: aguser
---
-
-CREATE INDEX idx_runs_status ON public.runs USING btree (status);
+CREATE UNIQUE INDEX IF NOT EXISTS models_weights_sha256_unique
+  ON public.models ((metadata->>'weights_sha256'))
+  WHERE (metadata ? 'weights_sha256');
 
 
 --
@@ -548,25 +453,8 @@ ALTER TABLE ONLY public.models
     ADD CONSTRAINT models_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
 
 
---
--- Name: runs runs_benchmark_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: aguser
---
+-- (RUNS table, indexes, sequence and FKs were deliberately removed)
 
-ALTER TABLE ONLY public.runs
-    ADD CONSTRAINT runs_benchmark_id_fkey FOREIGN KEY (benchmark_id) REFERENCES public.benchmarks(id);
-
-
---
--- Name: runs runs_model_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: aguser
---
-
-ALTER TABLE ONLY public.runs
-    ADD CONSTRAINT runs_model_id_fkey FOREIGN KEY (model_id) REFERENCES public.models(id);
-
-
---
 -- PostgreSQL database dump complete
---
 
 \unrestrict XEpGcUrA6dv0Hpq0FBB7m5bBNnjjYCvcBxiYSw8vBl6OPfERCmMxwyn0ebitlMr
-

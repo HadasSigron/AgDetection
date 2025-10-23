@@ -175,6 +175,128 @@ class DBClient:
             row["eval_config"] = (md or {}).get("eval", {}) or {}
             return row
 
+    def get_benchmark(self, benchmark_id: Union[uuid.UUID, str]) -> Optional[Dict[str, Any]]:
+        benchmark_id = _coerce_uuid(benchmark_id)
+        query = """
+        SELECT id, name, task, domain, path, metadata, dataset_kind,
+               created_at, updated_at, created_by
+        FROM benchmarks
+        WHERE id = %s;
+        """
+        with self.transaction() as cur:
+            cur.execute(query, (benchmark_id,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            md = row.get("metadata") or {}
+            if isinstance(md, str):
+                md = json.loads(md)
+            row["dataset_config"] = (md or {}).get("dataset", {}) or {}
+            row["eval_config"] = (md or {}).get("eval", {}) or {}
+            return row
+    # ------------------------------
+    # BENCHMARKS admin
+    # ------------------------------
+# core/db/client.py
+
+    def create_benchmark(
+        self,
+        *,
+        name: str,
+        task: Union[str, TaskType],
+        domain: Union[str, Domain],
+        path: str,
+        # UI-friendly fields:
+        dataset_config: Optional[Dict[str, Any]] = None,
+        eval_config: Optional[Dict[str, Any]] = None,
+        # Back-compat:
+        metadata: Optional[Dict[str, Any]] = None,
+        dataset_kind: str = "unknown",
+        created_by: Optional[Union[str, uuid.UUID]] = None,
+    ) -> tuple[str, str]:
+        """
+        Upsert a benchmark and return (id, action).
+        action ∈ {'created','updated','skipped'}.
+        We explicitly compare current vs incoming values to detect 'skipped'.
+        """
+        # Normalize enums to strings
+        task_str = getattr(task, "value", task)
+        domain_str = getattr(domain, "value", domain)
+
+        # Merge incoming pieces into a single metadata dict
+        meta: Dict[str, Any] = {}
+        if isinstance(metadata, dict):
+            meta.update(metadata)
+        if dataset_config is not None:
+            meta["dataset"] = to_jsonable(dataset_config)
+        if eval_config is not None:
+            meta["eval"] = to_jsonable(eval_config)
+
+        created_by_uuid = _coerce_uuid(created_by) if created_by else None
+        meta_json = json.dumps(to_jsonable(meta or {}))
+
+        # 1) Check if row exists
+        with self.transaction() as cur:
+            cur.execute(
+                """
+                SELECT id, task, domain, path, metadata, dataset_kind
+                FROM benchmarks
+                WHERE name = %s AND domain = %s
+                LIMIT 1;
+                """,
+                (name, str(domain_str)),
+            )
+            row = cur.fetchone()
+
+            # 2) If exists → detect 'skipped' vs 'updated'
+            if row:
+                # Convert metadata to canonical Python object for robust comparison
+                current_meta = row.get("metadata") or {}
+                if isinstance(current_meta, str):
+                    current_meta = json.loads(current_meta)
+
+                is_same = (
+                    str(row.get("task") or "") == str(task_str or "") and
+                    str(row.get("path") or "") == str(path or "") and
+                    str(row.get("dataset_kind") or "") == str(dataset_kind or "") and
+                    current_meta == (meta or {})
+                )
+
+                if is_same:
+                    # Nothing to change
+                    return str(row["id"]), "skipped"
+
+                # Apply update
+                cur.execute(
+                    """
+                    UPDATE benchmarks
+                    SET task = %s,
+                        path = %s,
+                        metadata = %s,
+                        dataset_kind = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING id;
+                    """,
+                    (str(task_str), str(path), meta_json, str(dataset_kind), row["id"]),
+                )
+                updated = cur.fetchone()
+                return str(updated["id"]), "updated"
+
+            # 3) Not exists → insert
+            cur.execute(
+                """
+                INSERT INTO benchmarks
+                    (id, name, task, domain, path, metadata, dataset_kind, created_by, created_at, updated_at)
+                VALUES
+                    (uuid_generate_v4(), %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                RETURNING id;
+                """,
+                (name, str(task_str), str(domain_str), str(path), meta_json, str(dataset_kind), created_by_uuid),
+            )
+            created = cur.fetchone()
+            return str(created["id"]), "created"
+
     # ------------------------------
     # JOBS (primary execution record)
     # ------------------------------
@@ -183,32 +305,30 @@ class DBClient:
         model_id: Union[str, uuid.UUID],
         benchmark_id: Union[str, uuid.UUID],
         config: Dict[str, Any],
-        run_id_hint: Optional[str] = None,
+        run_id_hint: Optional[str] = None,  # kept for backward-compatibility; ignored
     ) -> str:
         """
         Create a new job. Returns job id (UUID as string).
-        jobs.run_id is a unique text field – we fill it with a generated value unless provided.
         """
         model_id = _coerce_uuid(model_id)
         benchmark_id = _coerce_uuid(benchmark_id)
-        run_id = run_id_hint or uuid.uuid4().hex
 
         query = """
         INSERT INTO jobs (
-            run_id, model_id, benchmark_id, status, config, started_at, created_at, updated_at
+            model_id, benchmark_id, status, config, started_at, created_at, updated_at
         ) VALUES (
-            %s, %s, %s, 'running', %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            %s, %s, 'running', %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         ) RETURNING id;
         """
         with self.transaction() as cur:
-            cur.execute(query, (run_id, model_id, benchmark_id, json.dumps(to_jsonable(config))))
+            cur.execute(query, (model_id, benchmark_id, json.dumps(to_jsonable(config))))
             result = cur.fetchone()
             return str(result['id'])
 
     def get_job(self, job_id: Union[str, uuid.UUID]) -> Optional[Dict[str, Any]]:
         job_id = _coerce_uuid(job_id)
         query = """
-        SELECT id, run_id, model_id, benchmark_id, status, progress, metrics, config,
+        SELECT id, model_id, benchmark_id, status, progress, metrics, config,
                started_at, completed_at, created_at, updated_at
         FROM jobs
         WHERE id = %s;
@@ -239,7 +359,7 @@ class DBClient:
         job_id = _coerce_uuid(job_id)
         updates = {"status": status}
         if error_message is not None:
-            updates["metrics"] = json.dumps({"error": error_message})  # keep simple
+            updates["metrics"] = json.dumps({"error": error_message})
         if progress is not None:
             updates["progress"] = json.dumps(to_jsonable(progress))
 
@@ -324,7 +444,7 @@ class DBClient:
         limit_clause = f"LIMIT {limit}" if limit is not None else ""
 
         query = f"""
-        SELECT id, run_id, model_id, benchmark_id, status, progress, metrics, config,
+        SELECT id, model_id, benchmark_id, status, progress, metrics, config,
                started_at, completed_at, created_at, updated_at
         FROM jobs
         WHERE {where_clause}
@@ -347,8 +467,10 @@ class DBClient:
         benchmark_id = _coerce_uuid(benchmark_id)
         query = """
         WITH ranked AS (
-            SELECT j.*,
-                   ROW_NUMBER() OVER (PARTITION BY j.model_id ORDER BY j.created_at DESC) AS rn
+            SELECT
+                j.id, j.model_id, j.benchmark_id, j.status, j.progress, j.metrics, j.config,
+                j.started_at, j.completed_at, j.created_at, j.updated_at,
+                ROW_NUMBER() OVER (PARTITION BY j.model_id ORDER BY j.created_at DESC) AS rn
             FROM jobs j
             WHERE j.benchmark_id = %s
         )
@@ -438,7 +560,7 @@ class DBClient:
             cur.execute(query, (job_id, name, type, path, meta_json))
 
     # ------------------------------
-    # MODELS / BENCHMARKS admin
+    # MODELS admin
     # ------------------------------
     def register_model(
         self,
@@ -512,32 +634,16 @@ class DBClient:
                     r["metadata"] = json.loads(r["metadata"])
             return rows
 
-    def get_benchmark(self, benchmark_id: Union[uuid.UUID, str]) -> Optional[Dict[str, Any]]:
-        benchmark_id = _coerce_uuid(benchmark_id)
-        query = """
-        SELECT id, name, task, domain, path, metadata, dataset_kind,
-               created_at, updated_at, created_by
-        FROM benchmarks
-        WHERE id = %s;
-        """
-        with self.transaction() as cur:
-            cur.execute(query, (benchmark_id,))
-            row = cur.fetchone()
-            if not row:
-                return None
-            md = row.get("metadata") or {}
-            if isinstance(md, str):
-                md = json.loads(md)
-            row["dataset_config"] = (md or {}).get("dataset", {}) or {}
-            row["eval_config"] = (md or {}).get("eval", {}) or {}
-            return row
-
     def list_benchmarks(
         self,
         task: Optional[str] = None,
         domain: Optional[str] = None,
         dataset_kind: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
+        """
+        Returns list of benchmarks with derived dataset_config/eval_config from metadata.
+        (Logic preserved.)
+        """
         conditions: List[str] = []
         params: List[Any] = []
 
@@ -570,7 +676,8 @@ class DBClient:
                 r["dataset_config"] = (md or {}).get("dataset", {}) or {}
                 r["eval_config"] = (md or {}).get("eval", {}) or {}
             return rows
-    
+
+    # Convenience
     def get_model_by_hash(self, sha256: str) -> Optional[dict]:
         with self.transaction() as cur:
             cur.execute(
