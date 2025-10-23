@@ -1,4 +1,5 @@
-"""PostgreSQL-based benchmark storage implementation (metadata JSONB)."""
+# core/registry/benchmarks.py
+"""PostgreSQL-based benchmark storage (metadata JSONB) with created/updated/skipped status."""
 from __future__ import annotations
 
 import json
@@ -6,7 +7,7 @@ import logging
 import yaml
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union, Tuple
 
 from core.config.schema import TaskType, Domain, DatasetConfig
 from core.db.client import DBClient
@@ -16,70 +17,102 @@ logger = logging.getLogger(__name__)
 
 class BenchmarkStore:
     """
-    PostgreSQL-based benchmark storage for AgVision.
+    Stores benchmark definitions in the `benchmarks` table.
 
-    Works with the schema:
-      benchmarks(id UUID, name TEXT, task task_type, domain domain_type,
-                 path TEXT, metadata JSONB, dataset_kind VARCHAR, ...)
+    Schema (relevant columns):
+      benchmarks(
+        id UUID, name TEXT, task task_type, domain domain_type,
+        path TEXT, metadata JSONB, dataset_kind VARCHAR,
+        created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ, created_by UUID
+      )
 
-    We store:
-      - path (TEXT)
-      - dataset_kind (VARCHAR) from dataset_config["kind"]
-      - metadata JSONB with keys: {'dataset': <dict>, 'eval': <dict or null>}
+    We keep:
+      - `path` (YAML file location)
+      - `dataset_kind` (taken from dataset_config["kind"])
+      - `metadata` JSONB with keys:
+          {'dataset': <dict>, 'eval': <dict or null>}
     """
 
     def __init__(self, db_client: DBClient):
         self.db = db_client
 
+    # ---------- helpers ----------
+    @staticmethod
+    def _equal_dict(a: Dict[str, Any] | None, b: Dict[str, Any] | None) -> bool:
+        """Stable equality for nested dicts by comparing canonical JSON strings."""
+        return json.dumps(a or {}, sort_keys=True) == json.dumps(b or {}, sort_keys=True)
+
     # ---------- CRUD ----------
     def create_benchmark(
         self,
+        *,
         name: str,
         task: TaskType,
         domain: Domain,
         path: Union[str, Path],
         dataset_config: Union[DatasetConfig, Dict[str, Any]],
         eval_config: Optional[Dict[str, Any]] = None,
-    ) -> uuid.UUID:
+    ) -> Tuple[uuid.UUID, str]:
         """
-        Create/Upsert a benchmark definition (UUID id), using metadata JSONB.
+        Create or update a benchmark (upsert).
+
+        Returns:
+          (benchmark_id, action) where action ∈ {"created", "updated", "skipped"}.
+
+        "skipped" means an identical record already exists (no DB write needed).
         """
         # Normalize dataset_config
         if isinstance(dataset_config, DatasetConfig):
             dataset_config = dataset_config.model_dump()
 
-        # Validate dataset kind
-        dataset_kind = dataset_config.get("kind")
+        dataset_kind = str(dataset_config.get("kind") or "").strip()
         if not dataset_kind:
-            raise ValueError("dataset_config must include 'kind' key")
+            raise ValueError("dataset_config must include 'kind'")
 
-        # Normalize path to POSIX string
+        # Normalize path
         if isinstance(path, Path):
             path = path.as_posix()
 
-        # Call DB layer (task/domain as enum labels)
-        benchmark_id = self.db.create_benchmark(
+        task_str = task.value if isinstance(task, TaskType) else str(task)
+        domain_str = domain.value if isinstance(domain, Domain) else str(domain)
+
+        # Check existing row for exact match → skip
+        existing = self.db.get_benchmark_by_name_domain(name, domain_str)
+        if existing:
+            same_task = str(existing.get("task")) == task_str
+            same_kind = str(existing.get("dataset_kind") or "") == dataset_kind
+            same_path = str(existing.get("path") or "") == str(path)
+
+            md = existing.get("metadata") or {}
+            if not isinstance(md, dict):
+                try:
+                    md = json.loads(md or "{}")
+                except Exception:
+                    md = {}
+            same_ds = self._equal_dict(md.get("dataset"), dataset_config)
+            same_ev = self._equal_dict(md.get("eval"), eval_config)
+
+            if same_task and same_kind and same_path and same_ds and same_ev:
+                logger.info(f"[Benchmarks] No changes for '{name}'/{domain_str} → skipped")
+                return uuid.UUID(str(existing["id"])), "skipped"
+
+        # Upsert via DB layer (merges dataset_config/eval_config into metadata)
+        bid = self.db.create_benchmark(
             name=name,
-            task=task.value if isinstance(task, TaskType) else str(task),
-            domain=domain.value if isinstance(domain, Domain) else str(domain),
+            task=task_str,
+            domain=domain_str,
             path=path,
-            dataset_kind=str(dataset_kind),
+            dataset_kind=dataset_kind,
             dataset_config=dataset_config,
             eval_config=eval_config,
         )
 
-        logger.info(
-            f"Created/updated benchmark {name} (ID: {benchmark_id}) "
-            f"for {task}/{domain} kind={dataset_kind}"
-        )
-
-        
-        return benchmark_id
+        action = "created" if not existing else "updated"
+        logger.info(f"[Benchmarks] {action}: {name} • {domain_str}/{task_str} (id={bid})")
+        return uuid.UUID(bid), action
 
     def get_benchmark(self, benchmark_id: uuid.UUID) -> Optional[Dict[str, Any]]:
-        """
-        Get benchmark details by UUID. Returns None if not found.
-        """
+        """Return a single benchmark row enriched with dataset_config/eval_config."""
         return self.db.get_benchmark(benchmark_id)
 
     def list_benchmarks(
@@ -88,41 +121,24 @@ class BenchmarkStore:
         domain: Optional[Domain] = None,
         dataset_kind: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        List benchmarks with optional filtering by task/domain/dataset_kind.
-        Each row contains: id, name, task, domain, path, dataset_kind,
-                           metadata, dataset_config, eval_config, created_at, updated_at
-        """
+        """Thin wrapper that passes normalized filters into DB layer."""
         task_str = task.value if isinstance(task, TaskType) else (task if task else None)
         domain_str = domain.value if isinstance(domain, Domain) else (domain if domain else None)
-
-        return self.db.list_benchmarks(
-            task=task_str,
-            domain=domain_str,
-            dataset_kind=dataset_kind,
-        )
+        return self.db.list_benchmarks(task=task_str, domain=domain_str, dataset_kind=dataset_kind)
 
     # ---------- YAML I/O ----------
-    def import_from_yaml(self, yaml_path: Union[str, Path]) -> uuid.UUID:
+    def import_from_yaml(self, yaml_path: Union[str, Path]) -> Tuple[uuid.UUID, str]:
         """
-        Import benchmark definition from a YAML file into DB (upsert).
-        YAML schema expected:
-            name: str (optional; filename used if missing)
-            task: str  ('detection' | 'segmentation' | 'classification')  [required]
-            domain: str ('weed' | 'plant_disease' | 'fruit' | 'uav')       [optional, default 'plant_disease']
-            dataset: dict  (must include 'kind')
-            eval: dict     (optional)
+        Import a single YAML file into the DB (upsert) and return (id, action).
+
+        action ∈ {"created", "updated", "skipped"}.
         """
         yaml_path = Path(yaml_path)
         if not yaml_path.exists():
             raise FileNotFoundError(f"Benchmark YAML not found: {yaml_path}")
 
-        try:
-            with open(yaml_path, "r", encoding="utf-8") as f:
-                data = yaml.safe_load(f)
-        except Exception as e:
-            raise ValueError(f"Failed to parse YAML {yaml_path}: {e}")
-
+        with open(yaml_path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
         if not isinstance(data, dict):
             raise ValueError("YAML must contain a dictionary at top-level")
 
@@ -131,22 +147,13 @@ class BenchmarkStore:
         task_str = data.get("task")
         if not task_str:
             raise ValueError("YAML must specify 'task'")
-        try:
-            task = TaskType(task_str)
-        except ValueError:
-            raise ValueError(f"Invalid task type: {task_str}")
+        task = TaskType(task_str)
 
-        domain_str = data.get("domain", "plant_disease")
-        try:
-            domain = Domain(domain_str)
-        except ValueError:
-            raise ValueError(f"Invalid domain: {domain_str}")
+        domain = Domain(data.get("domain", "plant_disease"))
 
         dataset_config = data.get("dataset")
-        if not dataset_config or not isinstance(dataset_config, dict):
-            raise ValueError("YAML must contain 'dataset' dict")
-        if "kind" not in dataset_config:
-            raise ValueError("dataset.kind is required")
+        if not isinstance(dataset_config, dict) or "kind" not in dataset_config:
+            raise ValueError("YAML must contain 'dataset' dict with a 'kind' field")
 
         eval_config = data.get("eval")
 
@@ -154,48 +161,43 @@ class BenchmarkStore:
             name=name,
             task=task,
             domain=domain,
-            path=yaml_path.as_posix(),  # store YAML path in DB
+            path=yaml_path.as_posix(),
             dataset_config=dataset_config,
             eval_config=eval_config,
         )
 
-    def export_to_yaml(self, benchmark_id: uuid.UUID, yaml_path: Union[str, Path]) -> None:
+    def migrate_yaml_directory(self, yaml_dir: Union[str, Path]) -> Dict[str, Any]:
         """
-        Export benchmark definition to a YAML file.
-        """
-        benchmark = self.get_benchmark(benchmark_id)
-        if not benchmark:
-            raise ValueError(f"Benchmark not found: {benchmark_id}")
+        Import all YAML files in a directory.
 
-        data = {
-            "name": benchmark["name"],
-            "task": benchmark["task"],
-            "domain": benchmark["domain"],
-            "dataset": benchmark.get("dataset_config", {}),
-        }
-        if benchmark.get("eval_config"):
-            data["eval"] = benchmark["eval_config"]
-
-        yaml_path = Path(yaml_path)
-        yaml_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(yaml_path, "w", encoding="utf-8") as f:
-            yaml.safe_dump(data, f, sort_keys=False)
-
-    def migrate_yaml_directory(self, yaml_dir: Union[str, Path]) -> List[uuid.UUID]:
-        """
-        Migrate all benchmark YAML files from a directory to the database.
-        Returns list of created/updated benchmark UUIDs.
+        Returns a stats dict:
+          {
+            "scanned": int,              # total *.yaml files discovered
+            "ids": [uuid, ...],          # only for created/updated (not for skipped)
+            "created": int,
+            "updated": int,
+            "skipped": int
+          }
         """
         yaml_dir = Path(yaml_dir)
         if not yaml_dir.is_dir():
             raise NotADirectoryError(f"Not a directory: {yaml_dir}")
 
-        benchmark_ids: List[uuid.UUID] = []
-        for yaml_path in yaml_dir.rglob("*.yaml"):
+        files = list(yaml_dir.rglob("*.yaml"))
+        stats: Dict[str, Any] = {"scanned": len(files), "ids": [], "created": 0, "updated": 0, "skipped": 0}
+
+        for p in files:
             try:
-                bid = self.import_from_yaml(yaml_path)
-                benchmark_ids.append(bid)
-                logger.info(f"Migrated benchmark from {yaml_path}")
+                bid, action = self.import_from_yaml(p)
+                if action != "skipped":
+                    stats["ids"].append(bid)
+                stats[action] += 1
             except Exception as e:
-                logger.error(f"Failed to migrate {yaml_path}: {e}")
-        return benchmark_ids
+                logger.error(f"Failed to migrate {p}: {e}")
+
+        # Friendly summary for logs
+        logger.info(
+            f"[Benchmarks] migrate_yaml_directory: scanned={stats['scanned']}, "
+            f"created={stats['created']}, updated={stats['updated']}, skipped={stats['skipped']}"
+        )
+        return stats
