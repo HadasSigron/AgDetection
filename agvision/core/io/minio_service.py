@@ -21,16 +21,20 @@ from botocore.exceptions import ClientError
 from .minio_config import get_s3_config
 
 
+
 def _client():
     cfg = get_s3_config()
     return boto3.session.Session().client(
         "s3",
-        aws_access_key_id=cfg.access_key,
-        aws_secret_access_key=cfg.secret_key,
-        endpoint_url=cfg.endpoint,
-        use_ssl=cfg.secure,
-        region_name=cfg.region,
-        config=BotoConfig(signature_version="s3v4"),
+        aws_access_key_id=cfg.access_key,          # S3_ACCESS_KEY
+        aws_secret_access_key=cfg.secret_key,      # S3_SECRET_KEY
+        endpoint_url=cfg.endpoint,                 # http://localhost:9000
+        region_name=cfg.region,                    # us-east-1
+        use_ssl=bool(cfg.secure),                
+        config=BotoConfig(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"}      
+        ),
     )
 
 
