@@ -20,6 +20,8 @@ from ui.state.app_state import AppState
 logger = logging.getLogger(__name__)
 
 
+# ---------- helpers ----------
+
 def _normalize_domain(domain_val: Any) -> Optional[Domain]:
     """Accept UI codes (P1..P4), enum, or plain string → Domain enum or None."""
     if domain_val is None:
@@ -59,7 +61,7 @@ def _normalize_task(task_val: Any) -> Optional[TaskType]:
 
 def _task_to_dir(task: Optional[TaskType | str]) -> str:
     """
-    Map task to the directory name under configs/benchmarks/<dir>.
+    Map task to the directory name under configs/benchmarks/<task>/<domain>.
     Returns lowercase "detection"/"segmentation"/"classification".
     """
     if isinstance(task, TaskType):
@@ -68,6 +70,18 @@ def _task_to_dir(task: Optional[TaskType | str]) -> str:
         return task.strip().lower()
     return "detection"
 
+
+def _domain_to_dir(domain: Optional[Domain | str]) -> str:
+    """Map domain to directory segment under configs/benchmarks/<task>/<domain>."""
+    if isinstance(domain, Domain):
+        return domain.value
+    if isinstance(domain, str) and domain:
+        return domain.strip().lower()
+    # Default that matches existing repo layout
+    return "plant_disease"
+
+
+# ---------- widget ----------
 
 class BenchmarkPicker(QWidget):
     """Benchmark selection panel with DB-backed storage."""
@@ -116,6 +130,8 @@ class BenchmarkPicker(QWidget):
             self.cmb_benchmarks.setEnabled(False)
             self.btn_import.setEnabled(False)
 
+    # ---------- interactions ----------
+
     def on_domain_changed(self) -> None:
         """Called by the parent when the user switches tabs (P1..P4)."""
         logger.info(f"Domain changed to: {self.state.domain}")
@@ -159,7 +175,7 @@ class BenchmarkPicker(QWidget):
         if index <= 0 or not self.store:
             self.txt_summary.clear()
             self.state.benchmark_id = None
-            if hasattr(self.state, "benchmark_summary") and isinstance(self.state, "benchmark_summary"):
+            if hasattr(self.state, "benchmark_summary") and isinstance(self.state.benchmark_summary, dict):
                 try:
                     self.state.benchmark_summary.clear()
                 except Exception:
@@ -173,7 +189,7 @@ class BenchmarkPicker(QWidget):
                 raise ValueError(f"Benchmark not found: {benchmark_id}")
 
             self.state.benchmark_id = benchmark_id
-            self.state.benchmark_summary = benchmark
+            self.state.benchmark_summary = dict(benchmark)
 
             yaml_path = benchmark.get("path")
             if not yaml_path:
@@ -220,8 +236,7 @@ class BenchmarkPicker(QWidget):
 
     def _import_yaml(self) -> None:
         """
-        Import all YAMLs for the current task directory.
-        Shows a clear message when everything is already up to date.
+        Import all YAMLs for the current task+domain directory and show an accurate summary.
         """
         if not self.store:
             msg = "[Import] Cannot import benchmarks: database connection not available"
@@ -230,9 +245,10 @@ class BenchmarkPicker(QWidget):
             return
 
         try:
-            _, task = self._current_filters()
+            domain, task = self._current_filters()
             task_dir = _task_to_dir(task)
-            yaml_dir = Path(f"configs/benchmarks/{task_dir}")
+            domain_dir = _domain_to_dir(domain)
+            yaml_dir = Path(f"configs/benchmarks/{task_dir}/{domain_dir}")
 
             if not yaml_dir.exists():
                 msg = f"[Import] Cannot import benchmarks: directory {yaml_dir} not found"
@@ -241,40 +257,35 @@ class BenchmarkPicker(QWidget):
                 return
 
             stats = self.store.migrate_yaml_directory(yaml_dir)
-            created, updated, skipped = (
-                stats.get("created", 0),
-                stats.get("updated", 0),
-                stats.get("skipped", 0),
-            )
+            created = int(stats.get("created", 0))
+            updated = int(stats.get("updated", 0))
+            skipped = int(stats.get("skipped", 0))
+            events = list(stats.get("events", []))
 
-            # Refresh dropdown after import
+            # If store didn't provide "changed", derive it from counters
+            changed = bool(stats.get("changed", (created + updated) > 0))
+
+            # Always refresh the list after import
             self._update_benchmark_list()
 
-            if created == 0 and updated == 0:
-                # Nothing new or changed → friendly message
+            if not changed:
                 human = f"✔ Everything is already up to date. Nothing to import (skipped: {skipped})."
                 logger.info("[Import] No changes; all benchmarks already exist.")
                 self.txt_summary.setPlainText(human)
                 return
 
-            # Show short details + counters
-            details: list[str] = [
+            # Show concise details for created/updated only
+            lines = [
                 f"Imported from: {yaml_dir}",
                 f"Created: {created}, Updated: {updated}, Unchanged: {skipped}",
                 ""
             ]
-            for bid in stats.get("ids", []):
-                info = self.store.get_benchmark(bid)
-                if info:
-                    details.extend([
-                        f"YAML: {info.get('path')}",
-                        f"Task: {info.get('task')}",
-                        f"Domain: {info.get('domain')}",
-                        "",
-                    ])
+            for e in events:
+                if e.get("action") in ("created", "updated"):
+                    lines.append(f"{e['action'].upper()}: {e.get('path')} (id={e.get('id')})")
 
             logger.info(f"[Import] Done. Created={created}, Updated={updated}, Skipped={skipped}")
-            self.txt_summary.setPlainText("\n".join(details))
+            self.txt_summary.setPlainText("\n".join(lines))
 
         except Exception as e:
             msg = f"Failed to import benchmarks: {e}"
