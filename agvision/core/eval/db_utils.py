@@ -5,10 +5,9 @@ from .store import RunsDB as SQLiteRunsDB
 
 def open_runsdb(cfg, runs_root: Path):
     """
-    פותח חיבור ל־RunsDB:
-      - אם יש cfg.storage.runs_postgres_dsn → PostgresRunsDB (שרת)
-      - אחרת → SQLiteRunsDB בתוך runs_root/.runs.sqlite (לוקאלי)
-    מחזיר (db, backend_name)
+    Open the RunsDB according to cfg.
+    If cfg.storage.runs_postgres_dsn is set, use PostgresRunsDB; else SQLiteRunsDB.
+    Return (runsdb_instance, "postgres" or "sqlite")
     """
     dsn = getattr(getattr(cfg, "storage", object()), "runs_postgres_dsn", None)
     if dsn:
