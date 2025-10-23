@@ -5,28 +5,35 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Tuple, Optional
 
-from agvision.core.runners.base import BaseRunner
-from agvision.core.config.schema import AppConfig, ModelFormat
-from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.eval.store import make_run_dir
-from agvision.core.eval.reporter import save_predictions, save_summary
-from agvision.core.metrics.detection import compute_metrics_from_config
+from core.runners.base import BaseRunner
+from core.config.schema import AppConfig, ModelFormat
+from core.types.runner_result import RunnerResult, ensure_runner_result
+from core.eval.runs import make_run_dir
+from core.eval.reporter import save_predictions, save_summary
+from core.metrics.detection import compute_metrics_from_config
 
 # Prefer-ONNX conversion orchestrator (optional; keep graceful fallback)
 try:
-    from agvision.core.convert.manager import ModelConverter  # noqa: F401
+    from core.convert.manager import ModelConverter  # noqa: F401
 except Exception:
     ModelConverter = None  # type: ignore[assignment]
 
+from core.eval.incremental import (
+    PredictionsWriter, ResumeContext, discover_done_ids,
+    mark_done_local, mark_done_s3,
+    compute_config_signature, should_disable_resume, write_config_signature,
+)
+
+
 # Detector registry loader (optional, depending on your registry module)
 try:
-    from agvision.core.models.registry import load_detector as _registry_load_detector  # noqa: F401
+    from core.models.registry import load_detector as _registry_load_detector  # noqa: F401
 except Exception:
     _registry_load_detector = None  # type: ignore[assignment]
 
 # S3/MinIO integration (exact same surface as classifier/segmenter)
-from agvision.core.io.storage_service import upload_file, download_file, list_objects
-from agvision.core.io.minio_integration import (
+from core.io.storage_service import upload_file, download_file, list_objects
+from core.io.minio_integration import (
     ensure_model_registered_once,
     upload_run_artifacts,
 )
@@ -55,6 +62,9 @@ def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
     if hasattr(dataset, "iter_images"):
         return dataset.iter_images()
     return iter(dataset)
+
+
+
 
 
 def _image_ids(dataset: Any) -> List[int]:
@@ -106,6 +116,22 @@ def _resolve_benchmark(cfg: AppConfig) -> str:
             if hasattr(cfg.benchmark, key) and getattr(cfg.benchmark, key):
                 return _safe_str(getattr(cfg.benchmark, key))
     return "benchmark"
+
+
+
+def _build_s3_artifacts_prefix(cfg: AppConfig, run_dir: Path) -> str:
+    """
+    Canonical S3 prefix aligned with upload_run_artifacts():
+      <ARTIFACTS_PREFIX>/<Task>/<Domain>/<Benchmark>/<timestamp>/
+    """
+    base = os.getenv("ARTIFACTS_PREFIX", "agvision").rstrip("/")
+    task = "Detection"
+    domain = _resolve_domain(cfg)
+    bench = _resolve_benchmark(cfg)
+    ts = run_dir.name
+    return f"{base}/{task}/{domain}/{bench}/{ts}"
+
+
 
 
 def _resolve_run_id(out_dir: Path) -> str:
@@ -355,16 +381,29 @@ class DetectorRunner(BaseRunner):
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
+        """
+        Detection runner with cloud-aware resume (local + MinIO markers),
+        atomic predictions writing (optional), and config-signature guard.
+        Produces COCO-style predictions and standard metrics via compute_metrics_from_config.
+        """
         # ---------------- paths / ids ----------------
         run_dir = _out_dir(cfg)
         img_ids = _image_ids(dataset)
-
         run_id = _resolve_run_id(run_dir)
+
+        # ---------------- resume switches + config guard ----------------
         resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
-        already_done = _list_completed_image_ids(run_id) if resume_enabled else set()
+        cfg_sig = compute_config_signature(cfg)
+        if resume_enabled and should_disable_resume(run_dir, cfg_sig):
+            resume_enabled = False
+        write_config_signature(run_dir, cfg_sig)
+
+        # Buckets + canonical S3 prefix (aligned with upload_run_artifacts)
+        artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
+        metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
+        s3_prefix = _build_s3_artifacts_prefix(cfg, run_dir)
 
         # ---------------- pre-run: model sync (optional) ----------------
-        # If you want 1:1 with the spec: pull model by key if local weights missing.
         try:
             model_name = getattr(cfg.model, "name", None)
             model_ver = getattr(cfg.model, "version", None)
@@ -383,7 +422,6 @@ class DetectorRunner(BaseRunner):
             local_weights_path = Path(str(local_weights)).expanduser().resolve()
             if not local_weights_path.exists():
                 raise FileNotFoundError(f"Local model weights not found: {local_weights_path}")
-
             name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
             ensure_model_registered_once(local_weights_path, name_hint=name_hint)
         except Exception as e:
@@ -406,41 +444,100 @@ class DetectorRunner(BaseRunner):
             # Build class maps once (dataset<->model)
             _, model_to_dataset = _normalize_class_map(cfg)
 
+            # --- discover done set (local + S3 markers) ---
+            # COCO-style uses 'image_id' in predictions; some adapters expose 'id'.
+            done_ids: set[str] = set()
+            if resume_enabled:
+                ctx = ResumeContext(run_dir=run_dir, s3_bucket=artifacts_bucket, s3_prefix=s3_prefix, id_keys=["image_id", "id"])
+                done_ids = discover_done_ids(ctx)
+
+            # Option A (recommended): atomic, streaming predictions writer
+            preds_path = Path(run_dir) / "predictions.json"
+            writer = PredictionsWriter(preds_path)
+
             bs = int(getattr(cfg.eval, "batch_size", 1) or 1)
-            preds_coco: List[Dict[str, Any]] = []
             batch: List[Dict[str, Any]] = []
             metas: List[Dict[str, Any]] = []
+
+            def _append_coco_records(records: List[Dict[str, Any]]) -> None:
+                """
+                Append COCO records to predictions.json atomically.
+                """
+                writer.append_many(records)
 
             for sample in _iter_samples(dataset):
                 if _is_cancelled(cancel_token):
                     break
-                # Resume strategy (effective only if you upload per-sample overlays during run)
-                if resume_enabled and int(sample.get("id", -1)) in already_done:
+
+                sid = int(sample.get("id", -1))
+                if resume_enabled and str(sid) in done_ids:
                     continue
 
-                metas.append({"id": int(sample["id"])})
+                metas.append({"id": sid})
                 batch.append(sample)
+
                 if len(batch) >= bs:
-                    _flush_batch(model, batch, metas, preds_coco, model_to_dataset_cls=model_to_dataset)
-                    # --- OPTIONAL: per-batch/per-sample overlay upload (enable if you generate them) ---
-                    # for m in metas:
-                    #     img_id = int(m["id"])
-                    #     overlay_path = generate_overlay_for(img_id)  # your function to draw/save overlay
-                    #     if overlay_path and Path(overlay_path).exists():
-                    #         key = f"artifacts/{run_id}/{img_id // 1000}/overlay_{img_id}.png"
-                    #         try:
-                    #             upload_file(os.getenv("ARTIFACTS_BUCKET", "artifacts"), key, overlay_path)
-                    #         except Exception as e:
-                    #             print(f"[WARN] overlay upload failed for id={img_id}: {e}")
+                    # Run model and append predictions
+                    paths = [str(s["path"]) for s in batch]
+                    batch_records: List[Dict[str, Any]] = []
+                    for dets, meta in zip(model.predict_batch(paths), metas):
+                        img_id = int(meta["id"])
+                        for (x1, y1, x2, y2, score, cls_id) in dets:
+                            cls_id = int(cls_id)
+                            ds_cat = int(model_to_dataset.get(cls_id, cls_id))  # model class -> dataset category
+                            batch_records.append({
+                                "image_id": img_id,
+                                "category_id": ds_cat,
+                                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],  # COCO [x,y,w,h]
+                                "score": float(score),
+                            })
+                    if batch_records:
+                        _append_coco_records(batch_records)
+
+                    # Mark progress (local + S3) per sample to enable cross-machine resume
+                    for m in metas:
+                        sid_str = str(int(m["id"]))
+                        try:
+                            mark_done_local(run_dir, sid_str)
+                            if artifacts_bucket and s3_prefix:
+                                mark_done_s3(artifacts_bucket, s3_prefix, sid_str)
+                        except Exception as e:
+                            print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
+
                     batch.clear()
                     metas.clear()
 
             if batch and not _is_cancelled(cancel_token):
-                _flush_batch(model, batch, metas, preds_coco, model_to_dataset_cls=model_to_dataset)
-                # (same optional overlay block could be here)
+                paths = [str(s["path"]) for s in batch]
+                batch_records: List[Dict[str, Any]] = []
+                for dets, meta in zip(model.predict_batch(paths), metas):
+                    img_id = int(meta["id"])
+                    for (x1, y1, x2, y2, score, cls_id) in dets:
+                        cls_id = int(cls_id)
+                        ds_cat = int(model_to_dataset.get(cls_id, cls_id))
+                        batch_records.append({
+                            "image_id": img_id,
+                            "category_id": ds_cat,
+                            "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
+                            "score": float(score),
+                        })
+                if batch_records:
+                    _append_coco_records(batch_records)
 
-            # Persist predictions (COCO format) in the run dir
-            preds_path = save_predictions(run_dir, preds_coco)
+                for m in metas:
+                    sid_str = str(int(m["id"]))
+                    try:
+                        mark_done_local(run_dir, sid_str)
+                        if artifacts_bucket and s3_prefix:
+                            mark_done_s3(artifacts_bucket, s3_prefix, sid_str)
+                    except Exception as e:
+                        print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
+
+            # Option B (legacy): accumulate in memory and save once at end.
+            # If you prefer that, you can keep using save_predictions(run_dir, preds_coco).
+
+            # Make sure preds_path is a str for downstream metrics call
+            preds_path = str(preds_path)
 
         # ---------------- metrics ----------------
         metrics = compute_metrics_from_config(
@@ -449,7 +546,7 @@ class DetectorRunner(BaseRunner):
 
         # Keep the classic reporter summary (CSV/JSON/etc.)
         save_summary(run_dir, metrics, {
-            "task": getattr(cfg.task, "value", "Detection"),
+            "task": "Detection",
             "domain": _resolve_domain(cfg),
             "benchmark": _resolve_benchmark(cfg),
         })
@@ -461,17 +558,17 @@ class DetectorRunner(BaseRunner):
         # Upload metrics.json to metrics/{run_id}/metrics.json
         try:
             metrics_key = f"metrics/{run_id}/metrics.json"
-            upload_file(os.getenv("METRICS_BUCKET", "metrics"), metrics_key, metrics_path)
+            upload_file(metrics_bucket, metrics_key, metrics_path)
         except Exception as e:
             print(f"[WARN] metrics upload failed: {e}")
 
-        # Upload the whole run dir as artifacts (nice complete snapshot)
+        # Upload the whole run dir as artifacts (complete snapshot)
         try:
             ctx = {
                 "task": "Detection",
                 "domain": _resolve_domain(cfg),
                 "benchmark": _resolve_benchmark(cfg),
-                "timestamp": run_dir.name,  # usually your timestamp leaf
+                "timestamp": run_dir.name,
             }
             upload_run_artifacts(run_dir, ctx)
         except Exception as e:
@@ -482,5 +579,6 @@ class DetectorRunner(BaseRunner):
             "artifacts": {
                 "predictions_json": str(preds_path),
                 "run_dir": str(run_dir),
+                "run_id": run_id,
             },
         })

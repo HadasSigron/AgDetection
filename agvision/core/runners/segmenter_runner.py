@@ -1,12 +1,13 @@
+# agvision/core/runners/segmenter_runner.py
 from __future__ import annotations
 
 import json
-import time
-import importlib.util
-from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Union
-import numpy as np
 import os
+import time
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+
+import numpy as np
 from PIL import Image
 
 from agvision.core.runners.base import BaseRunner
@@ -15,49 +16,58 @@ from agvision.core.models.registry import load_segmenter
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 from agvision.core.metrics.segmentation import compute_metrics_from_config
 
-from core.eval.store import make_run_dir
-from core.eval.reporter import save_predictions, save_summary
+# Use your project eval helpers (consistent with DetectorRunner)
+from agvision.core.eval.runs import make_run_dir
+from agvision.core.eval.reporter import save_predictions, save_summary
 
-# New: ModelConverter orchestrator (prefer-ONNX conversion)
+# NEW: incremental resume utilities (same ones used by classifier/detector)
+from agvision.core.eval.incremental import (
+    PredictionsWriter, ResumeContext, discover_done_ids,
+    mark_done_local, mark_done_s3,
+    compute_config_signature, should_disable_resume, write_config_signature,
+)
+
+
+# Optional ONNX conversion orchestrator (graceful fallback)
 try:
-    from core.convert.manager import ModelConverter
+    from agvision.core.convert.manager import ModelConverter  # type: ignore
 except Exception:
-    ModelConverter = None  # graceful fallback if conversion manager missing
+    ModelConverter = None  # type: ignore
 
+# S3/MinIO integration (same surface across runners)
 from agvision.core.io.storage_service import upload_file, download_file, list_objects
-from agvision.core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
+from agvision.core.io.minio_integration import (
+    ensure_model_registered_once,
+    upload_run_artifacts,
+)
 
-# ------------------------------- helpers --------------------------------------
 
-
+# ============================== small utils ===================================
 
 def _is_cancelled(token: Any | None) -> bool:
-    """Best-effort cancellation check. Supports tokens with .is_set() or truthy flags."""
+    """Best-effort cancellation check (supports Event-like .is_set() or truthy flags)."""
     try:
         return bool(token and token.is_set())
     except Exception:
         return bool(token)
 
 
-def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
+def _iter_samples(dataset: Any) -> Iterable[Any]:
     """
-    Robust iterator helper:
-      - prefer dataset.iter_samples()
-      - then dataset.iter_images()
-      - then try iter(dataset)
-      - if dataset defines __iter__ as attribute that is a callable, call it
-    Returns an iterator of sample dicts/tuples consistent with tests.
+    Robust iterator:
+      1) dataset.iter_samples() if available
+      2) dataset.iter_images() if available
+      3) iter(dataset) (incl. generators, lists)
+      4) call dataset.__iter__() if it's a plain attribute function
     """
     try:
         if hasattr(dataset, "iter_samples"):
             return dataset.iter_samples()
         if hasattr(dataset, "iter_images"):
             return dataset.iter_images()
-        # try standard iterator protocol (works for lists/generators)
         try:
             return iter(dataset)
         except TypeError:
-            # Some MagicMocks assign __iter__ as a plain attribute that needs calling
             it = getattr(dataset, "__iter__", None)
             if callable(it):
                 return it()
@@ -66,62 +76,8 @@ def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
         return iter([])
 
 
-def _image_ids(dataset: Any) -> List[int]:
-    """
-    Robust extraction of image ids from various dataset shapes.
-
-    Try order:
-      1. dataset.image_ids() -> list-like
-      2. dataset.coco_gt().getImgIds() -> list-like (COCO)
-      3. iterate samples from _iter_samples(dataset):
-         - sample can be dict with 'id'
-         - or tuple/list (image, meta) where meta is dict with 'id'
-    Returns list[int] (possibly empty).
-    """
-    # 1) explicit image_ids method
-    if hasattr(dataset, "image_ids"):
-        try:
-            xs = dataset.image_ids()
-            return xs if isinstance(xs, list) else list(xs)
-        except Exception:
-            pass
-
-    # 2) COCO-style accessor
-    if hasattr(dataset, "coco_gt"):
-        try:
-            coco = dataset.coco_gt()
-            if coco is not None and hasattr(coco, "getImgIds"):
-                return list(coco.getImgIds())
-        except Exception:
-            pass
-
-    # 3) iterate samples and extract ids
-    out: List[int] = []
-    for s in _iter_samples(dataset):
-        try:
-            # dict-like sample: {"id": ...}
-            if isinstance(s, dict) and "id" in s:
-                out.append(int(s["id"]))
-                continue
-
-            # tuple/list-like: (image, meta) or (image, meta, ...)
-            if isinstance(s, (list, tuple)) and len(s) >= 2:
-                meta = s[1]
-                if isinstance(meta, dict) and "id" in meta:
-                    out.append(int(meta["id"]))
-                    continue
-
-            # fallback: if first element is a dict with 'id' (some variants)
-            if isinstance(s, (list, tuple)) and len(s) >= 1 and isinstance(s[0], dict) and "id" in s[0]:
-                out.append(int(s[0]["id"]))
-                continue
-        except Exception:
-            # ignore malformed samples
-            continue
-
-    return out
-
 def _safe_str(x: object) -> str:
+    """Make safe path segments from enums/objects."""
     try:
         val = getattr(x, "value", x)
     except Exception:
@@ -129,12 +85,14 @@ def _safe_str(x: object) -> str:
     s = str(val)
     return s.replace(os.sep, "_").replace(":", "_").strip()
 
+
 def _resolve_domain(cfg: AppConfig) -> str:
     if hasattr(cfg, "domain") and cfg.domain is not None:
         return _safe_str(cfg.domain)
     if hasattr(cfg, "benchmark") and getattr(cfg.benchmark, "domain", None) is not None:
         return _safe_str(cfg.benchmark.domain)
     return "default"
+
 
 def _resolve_benchmark(cfg: AppConfig) -> str:
     for key in ("benchmark_id", "benchmark_name"):
@@ -148,226 +106,95 @@ def _resolve_benchmark(cfg: AppConfig) -> str:
 
 
 
+def _build_s3_artifacts_prefix(cfg: AppConfig, out_dir: Path) -> str:
+    """
+    Canonical S3 prefix aligned with upload_run_artifacts():
+      <ARTIFACTS_PREFIX>/<Task>/<Domain>/<Benchmark>/<timestamp>/
+    """
+    base = os.getenv("ARTIFACTS_PREFIX", "agvision").rstrip("/")
+    task = "Segmentation"
+    domain = _resolve_domain(cfg)
+    bench = _resolve_benchmark(cfg)
+    ts = out_dir.name
+    return f"{base}/{task}/{domain}/{bench}/{ts}"
+
 
 def _out_dir(cfg: AppConfig) -> Path:
     """
-    Resolve the output directory:
-
-    Priority:
-      1) Respect cfg.eval.params['out_dir'] if provided.
-      2) Try reporter.make_run_dir() with modern or legacy signatures.
-      3) Fallback to: <runs_root>/<Task>/<domain>/<benchmark>/<timestamp-like stub>
-
-    Always avoids double 'runs/' and ensures the directory exists.
+    Standard run dir (consistent with DetectorRunner):
+      agvision/core/eval/store.make_run_dir(cfg) decides the structure.
     """
-    params = getattr(cfg.eval, "params", {}) if hasattr(cfg, "eval") else {}
-    user_out = params.get("out_dir")
-    if user_out:
-        p = Path(str(user_out))
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+    out = make_run_dir(cfg)
+    p = Path(str(out))
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
-    # ---- Try reporter.make_run_dir with multiple signatures ----
-    rel: Path | None = None
+
+def _resolve_run_id(out_dir: Path) -> str:
+    """RUN_ID from env or use the output directory leaf (timestamp)."""
+    return os.getenv("RUN_ID") or out_dir.name
+
+
+def _list_completed_image_ids(run_id: str) -> set[int]:
+    """
+    Resume scaffold: scan S3 artifacts namespace and collect IDs from overlay_<id>.png.
+    """
     try:
-        # Newer API: make_run_dir(task, domain, benchmark)
-        rel = Path(make_run_dir("Segmentation", cfg.domain.value, cfg.benchmark_name))  # type: ignore[arg-type]
-    except TypeError:
-        try:
-            # Legacy API: make_run_dir() returns a relative path
-            rel = Path(make_run_dir())  # type: ignore[misc]
-        except Exception:
-            rel = None
-
-    # ---- Fallback if reporter API is not as expected ----
-    if rel is None:
-        # Minimal deterministic fallback (no real timestamp; fine for tests)
-        rel = Path("runs") / "Segmentation" / str(cfg.domain.value) / str(cfg.benchmark_name) / "test"
-
-    # Avoid "runs/runs/*" if reporter already prefixed it
-    if not rel.is_absolute() and rel.parts and rel.parts[0].lower() == "runs":
-        rel = Path(*rel.parts[1:])
-
-    out = rel if rel.is_absolute() else (cfg.paths.runs_root / rel)
-    out.mkdir(parents=True, exist_ok=True)
-    return out
-
-
-def _dynamic_import(script_path: Path) -> Any:
-    """
-    Import a Python module from a filesystem path.
-
-    The module is expected to expose a callable entrypoint (default: 'build')
-    that returns a segmenter implementing either:
-      - predict_batch(paths: List[str]) -> List[MaskLike]
-      - predict(path: str) -> MaskLike
-
-    MaskLike:
-      - str | Path                         # path to an EXISTING saved mask file
-      - np.ndarray (H,W) or (H,W,1)       # in-memory mask
-      - PIL.Image.Image                   # in-memory mask
-    """
-    sp = script_path.resolve()
-    if not sp.exists():
-        raise FileNotFoundError(f"Script plugin not found: {sp}")
-    spec = importlib.util.spec_from_file_location(sp.stem, sp)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Failed to load module spec for: {sp}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[assignment]
-    return module
-
-
-def _build_segmenter_from_script(cfg: AppConfig) -> Any:
-    """
-    Build a segmenter from a user script.
-
-    Lookup order:
-      - cfg.model.extra['script_path']
-      - models/<cfg.model.name>.py
-
-    Entrypoint name:
-      - cfg.model.extra['entrypoint'] or 'build'
-    """
-    extra = dict(cfg.model.extra or {})
-    entry_name = str(extra.get("entrypoint", "build"))
-    script_path = Path(str(extra["script_path"])) if extra.get("script_path") else (Path("models") / f"{cfg.model.name}.py")
-
-    module = _dynamic_import(script_path)
-    if not hasattr(module, entry_name):
-        raise AttributeError(
-            f"Entrypoint '{entry_name}' not found in {script_path}. "
-            f"Expected a callable that returns a model."
-        )
-    return getattr(module, entry_name)(cfg)
-
-
-def _load_segmenter(cfg: AppConfig) -> Any:
-    """
-    Backwards-compatible loader that uses registry loaders (no ONNX conversion).
-    Kept for compatibility; newer flow uses _load_segmenter_with_onnx.
-    """
-    fmt = cfg.model.format
-
-    if fmt == ModelFormat.script:
-        return _build_segmenter_from_script(cfg)
-
-    # Registry-backed loaders (e.g., '.onnx' -> core.models.onnx_segmenter)
-    weights = (getattr(cfg.model, "weights", None) or cfg.model.path)
-    weights = Path(str(weights)).as_posix()
-
-    device = (cfg.eval.device or "cpu").lower()
-    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
-
-    # Thresholds: model.* overrides eval.params.*
-    params = dict(getattr(cfg.eval, "params", {}) or {})
-    conf_thr = float(getattr(cfg.model, "conf_threshold", params.get("conf_threshold", 0.25)) or 0.25)
-    iou_thr  = float(getattr(cfg.model, "iou_threshold",  params.get("iou_threshold",  0.50)) or 0.50)
-    mask_thr = float(getattr(cfg.model, "mask_threshold", params.get("mask_threshold", 0.50)) or 0.50)
-
-    return load_segmenter({
-        "model_path": weights,
-        "device": device,
-        "imgsz": imgsz,
-        "conf_threshold": conf_thr,
-        "iou_threshold": iou_thr,
-        "mask_threshold": mask_thr,
-    })
-
-
-
-def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
-    """
-    ONNX-aware loader with robust error handling.
-    """
-    print("[DEBUG _load_segmenter_with_onnx] START")
-    
-    # 1) script plugin (unchanged)
-    if cfg.model.format == ModelFormat.script:
-        print("[DEBUG] Using script format")
-        return _build_segmenter_from_script(cfg)
-
-    # Resolve weights/path
-    weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
-    if weights_obj is None:
-        raise ValueError("Model weights/path not specified")
-    weights = Path(str(weights_obj)).expanduser().resolve()
-    print(f"[DEBUG] Model weights: {weights}")
-
-    # Device + params
-    device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
-    try:
-        import torch
-        device = "cuda:0" if torch.cuda.is_available() and str(device_raw).lower() == "auto" else str(device_raw)
+        keys = list_objects(os.getenv("ARTIFACTS_BUCKET", "artifacts"), f"artifacts/{run_id}/")
     except Exception:
-        device = str(device_raw)
+        return set()
+    done: set[int] = set()
+    for k in keys:
+        tail = k.rsplit("/", 1)[-1]
+        if tail.startswith("overlay_") and tail.endswith(".png"):
+            mid = tail[len("overlay_"):-len(".png")]
+            if mid.isdigit():
+                done.add(int(mid))
+    return done
 
-    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
-    params = getattr(cfg.eval, "params", {}) or {}
-    extra = getattr(cfg.model, "extra", {}) or {}
-    
-    conf_thr = float(getattr(cfg.model, "conf_threshold", params.get("conf_threshold", 0.25)) or 0.25)
-    iou_thr = float(getattr(cfg.model, "iou_threshold", params.get("iou_threshold", 0.50)) or 0.50)
-    mask_thr = float(getattr(cfg.model, "mask_threshold", params.get("mask_threshold", 0.50)) or 0.50)
 
-    # Try ModelConverter with robust error handling
-    if ModelConverter is not None:
-        print("[DEBUG] Attempting ONNX conversion")
-        try:
-            from inspect import signature
-            conv = ModelConverter()
+# ========================= robust sample extraction ============================
 
-            candidate_kwargs = {
-                "imgsz": imgsz,
-                "opset": extra.get("opset", params.get("opset", None)),
-                "simplify": bool(extra.get("simplify", params.get("simplify", True))),
-                "dynamic": bool(extra.get("dynamic", params.get("dynamic", False))),
-                "trusted": bool(extra.get("trusted", params.get("trusted", False))),
-            }
+def _extract_path_and_gt(sample: Any) -> Tuple[Optional[str], Optional[str], int]:
+    """
+    Robustly extract (img_path, gt_mask_path, sample_id) from different sample shapes.
 
-            sig = signature(conv.ensure_onnx)
-            allowed = {k: v for k, v in candidate_kwargs.items() if k in sig.parameters}
-            
-            print(f"[DEBUG] Calling ensure_onnx with: {allowed}")
-            report = conv.ensure_onnx(weights, **allowed)
-            print(f"[DEBUG] Conversion report: success={report.success}")
+    Supports:
+      - dict with keys: path, id, and GT under one of:
+        mask_path | gt_mask_path | mask | gt | seg_mask_path
+      - tuple/list: (image, meta) or (..., meta, ...), where meta is a dict with same keys.
 
-            if report.success and report.onnx:
-                onnx_path = Path(report.onnx)
-                if onnx_path.exists():
-                    print(f"[DEBUG] Loading ONNX: {onnx_path}")
-                    model = load_segmenter({
-                        "model_path": str(onnx_path.as_posix()),
-                        "device": device,
-                        "imgsz": imgsz,
-                        "conf_threshold": conf_thr,
-                        "iou_threshold": iou_thr,
-                        "mask_threshold": mask_thr,
-                    })
-                    print(f"[DEBUG] ONNX model loaded successfully")
-                    return model
+    Returns (img_path, gt_path, id). Missing values → (None/None/-1).
+    """
+    meta = None
+    if isinstance(sample, dict):
+        meta = sample
+    elif isinstance(sample, (list, tuple)):
+        # common shapes: (image, meta) or (image, meta, ...)
+        if len(sample) >= 2 and isinstance(sample[1], dict):
+            meta = sample[1]
+        elif len(sample) >= 1 and isinstance(sample[0], dict):
+            meta = sample[0]
 
-        except SystemExit as se:
-            print(f"[CRITICAL] sys.exit() caught during conversion: {se.code}")
-            # Continue to fallback
-        except Exception as e:
-            import traceback
-            print(f"[ERROR] Conversion failed: {e}")
-            traceback.print_exc()
+    if not isinstance(meta, dict):
+        return None, None, -1
 
-    # Fallback to original weights
-    print(f"[DEBUG] Loading original weights: {weights}")
-    model = load_segmenter({
-        "model_path": str(weights.as_posix()),
-        "device": device,
-        "imgsz": imgsz,
-        "conf_threshold": conf_thr,
-        "iou_threshold": iou_thr,
-        "mask_threshold": mask_thr,
-    })
-    print(f"[DEBUG] Model loaded")
-    return model
+    sid = int(meta.get("id", -1))
+    img_path = meta.get("path") or meta.get("image_path") or meta.get("img_path")
 
+    gt = (
+        meta.get("mask_path")
+        or meta.get("gt_mask_path")
+        or meta.get("mask")
+        or meta.get("gt")
+        or meta.get("seg_mask_path")
+    )
+    return (str(img_path) if img_path else None,
+            str(gt) if gt else None,
+            sid)
+
+
+# ============================ mask save utilities ==============================
 
 def _to_uint8_mask(arr: np.ndarray) -> np.ndarray:
     """Convert a numeric mask to uint8 [0..255] for safe PNG writing."""
@@ -405,52 +232,161 @@ def _save_mask(mask: Union[str, Path, np.ndarray, Image.Image], dst_dir: Path, s
     raise TypeError(f"Unsupported mask type: {type(mask)!r}")
 
 
-# Add helper functions for run_id and resume
-def _resolve_run_id(out_dir: Path) -> str:
-    return os.getenv("RUN_ID") or out_dir.name
+# =============================== model loading =================================
 
-def _list_completed_image_ids(run_id: str) -> set[int]:
+def _build_segmenter_from_script(cfg: AppConfig) -> Any:
+    """
+    Build a segmenter from a user script: models/<cfg.model.name>.py (default entry 'build').
+    """
+    import importlib.util
+    extra = dict(getattr(cfg.model, "extra", {}) or {})
+    entry_name = str(extra.get("entrypoint", "build"))
+    script_path = Path(str(extra["script_path"])) if extra.get("script_path") \
+        else (Path("models") / f"{cfg.model.name}.py")
+
+    sp = script_path.resolve()
+    if not sp.exists():
+        raise FileNotFoundError(f"Script plugin not found: {sp}")
+    spec = importlib.util.spec_from_file_location(sp.stem, sp)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Failed to load module spec for: {sp}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # type: ignore
+    if not hasattr(module, entry_name):
+        raise AttributeError(f"Entrypoint '{entry_name}' not found in {script_path}.")
+    return getattr(module, entry_name)(cfg)
+
+
+def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
+    """
+    ONNX-aware loader with robust fallback to original weights.
+    """
+    if cfg.model.format == ModelFormat.script:
+        return _build_segmenter_from_script(cfg)
+
+    weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+    if weights_obj is None:
+        raise ValueError("Model weights/path not specified.")
+    weights = Path(str(weights_obj)).expanduser().resolve()
+
+    # Device
+    device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
     try:
-        keys = list_objects(os.getenv("ARTIFACTS_BUCKET", "artifacts"), f"artifacts/{run_id}/")
+        import torch  # type: ignore
+        device = "cuda:0" if (str(device_raw).lower() == "auto" and torch.cuda.is_available()) else str(device_raw)
     except Exception:
-        return set()
-    done: set[int] = set()
-    for k in keys:
-        name = k.rsplit("/", 1)[-1]
-        if name.startswith("overlay_") and name.endswith(".png"):
-            mid = name[len("overlay_"):-len(".png")]
-            if mid.isdigit():
-                done.add(int(mid))
-    return done
+        device = str(device_raw)
+
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
+    params = getattr(cfg.eval, "params", {}) or {}
+    extra = getattr(cfg.model, "extra", {}) or {}
+
+    conf_thr = float(getattr(cfg.model, "conf_threshold", params.get("conf_threshold", 0.25)) or 0.25)
+    iou_thr = float(getattr(cfg.model, "iou_threshold", params.get("iou_threshold", 0.50)) or 0.50)
+    mask_thr = float(getattr(cfg.model, "mask_threshold", params.get("mask_threshold", 0.50)) or 0.50)
+
+    # Try ONNX conversion if available
+    if ModelConverter is not None:
+        try:
+            from inspect import signature
+            conv = ModelConverter()
+            candidate_kwargs = {
+                "imgsz": imgsz,
+                "opset": extra.get("opset", params.get("opset", None)),
+                "simplify": bool(extra.get("simplify", params.get("simplify", True))),
+                "dynamic": bool(extra.get("dynamic", params.get("dynamic", False))),
+                "trusted": bool(extra.get("trusted", params.get("trusted", False))),
+            }
+            sig = signature(conv.ensure_onnx)
+            allowed = {k: v for k, v in candidate_kwargs.items() if k in sig.parameters}
+            report = conv.ensure_onnx(weights, **allowed)
+            if report.success and report.onnx and Path(report.onnx).exists():
+                return load_segmenter({
+                    "model_path": str(Path(report.onnx).as_posix()),
+                    "device": device,
+                    "imgsz": imgsz,
+                    "conf_threshold": conf_thr,
+                    "iou_threshold": iou_thr,
+                    "mask_threshold": mask_thr,
+                })
+        except Exception as e:
+            print(f"[WARN] ONNX conversion failed or unavailable: {e}")
+
+    # Fallback: original weights
+    return load_segmenter({
+        "model_path": str(weights.as_posix()),
+        "device": device,
+        "imgsz": imgsz,
+        "conf_threshold": conf_thr,
+        "iou_threshold": iou_thr,
+        "mask_threshold": mask_thr,
+    })
 
 
-# --------------------------------- runner --------------------------------------
+# ================================= runner ======================================
 
 class SegmenterRunner(BaseRunner):
     """
-    AppConfig-native segmentation runner.
-
-    Metrics policy:
-      - Computes exactly the metrics listed in cfg.eval.metrics via compute_metrics_from_config.
-      - If cfg.eval.metrics is empty/missing -> ValueError (defaults live in defaults.py).
-
-    Plugin flexibility:
-      - Model may return mask file paths OR in-memory masks (np.ndarray/PIL).
-      - Runner normalizes by saving masks when needed and writes predictions.json.
+    Segmentation runner with:
+      - Robust dataset sample parsing (dict or (image, meta) tuples)
+      - Proper GT mask key discovery (mask_path/gt_mask_path/mask/gt/seg_mask_path)
+      - ONNX-prefer loading (graceful fallback)
+      - S3/MinIO integration:
+          * optional one-time model registration
+          * metrics.json upload to metrics/{run_id}/metrics.json
+          * full run-dir upload to artifacts/... (if configured)
+      - Returns run_id/run_dir for the UI download button
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
+        """
+        Segmentation runner with:
+        - Cloud-aware resume (local predictions/masks + MinIO markers)
+        - Atomic predictions writing (Windows-friendly)
+        - Config signature guard (auto-disables resume when config changes)
+        - Standard metrics via compute_metrics_from_config
+        """
         t0 = time.time()
         out_dir = _out_dir(cfg)
         preds_path = out_dir / "predictions.json"
         masks_dir = out_dir / "masks"
+        
 
-        # Resolve run_id and resume settings
+        # ---------------- Run identity & resume switches ----------------
         run_id = _resolve_run_id(out_dir)
         resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
-        already_done = _list_completed_image_ids(run_id) if resume_enabled else set()
 
-        # MinIO: one-time model registration
+        # Disable resume automatically if "prediction-affecting" config changed
+        cfg_sig = compute_config_signature(cfg)
+        if resume_enabled and should_disable_resume(out_dir, cfg_sig):
+            resume_enabled = False
+        write_config_signature(out_dir, cfg_sig)
+
+        artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
+        metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
+        s3_prefix = _build_s3_artifacts_prefix(cfg, out_dir)
+
+
+        # Pre-run model download (idempotent)
+        try:
+            model_name = getattr(cfg.model, "name", None)
+            model_ver  = getattr(cfg.model, "version", None)
+            local_w    = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
+            if model_name and model_ver and local_w:
+                key = f"models/{model_name}/{model_ver}/model.onnx"
+                download_file(os.getenv("MODEL_BUCKET", "models"), key, Path(str(local_w)), skip_if_exists=True)
+        except Exception as e:
+            print(f"[WARN] pre-run model download skipped: {e}")
+
+        # Discover already-completed IDs (local + S3). For segmentation we store masks,
+        # so discover_done_ids will scan both overlays/ and masks/ subfolders.
+        done_ids: set[str] = set()
+        if resume_enabled:
+            # Use both "id" and "image_id" to be robust across adapters
+            ctx = ResumeContext(run_dir=out_dir, s3_bucket=artifacts_bucket, s3_prefix=s3_prefix, id_keys=["id", "image_id"])
+            done_ids = discover_done_ids(ctx)
+
+        # ---------------- Optional: one-time model registration ----------------
         try:
             local_weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
             if not local_weights:
@@ -458,23 +394,22 @@ class SegmenterRunner(BaseRunner):
             local_weights_path = Path(str(local_weights)).expanduser().resolve()
             if not local_weights_path.exists():
                 raise FileNotFoundError(f"Local model weights not found: {local_weights_path}")
-
             name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
             ensure_model_registered_once(local_weights_path, name_hint=name_hint)
         except Exception as e:
             print(f"[WARN] MinIO model registration skipped: {e}")
 
-        # --------- (A) Eval-only: use precomputed predictions ----------
+        # ---------------- (A) Eval-only path ----------------
         pred_json_path = getattr(cfg.eval, "params", {}).get("predictions_json")
         if pred_json_path:
             preds = json.loads(Path(str(pred_json_path)).read_text(encoding="utf-8"))
 
-            # Build id -> GT path map from dataset
+            # Build id -> GT path map robustly from dataset
             id_to_gt: Dict[int, Optional[Path]] = {}
             for s in _iter_samples(dataset):
-                sid = int(s.get("id", 0))
-                gt = s.get("mask_path") or s.get("gt_mask_path")
-                id_to_gt[sid] = Path(str(gt)) if gt else None
+                img_path, gt_path, sid = _extract_path_and_gt(s)
+                if sid >= 0:
+                    id_to_gt[sid] = Path(gt_path) if gt_path else None
 
             # Align pairs (only where GT exists)
             y_true_paths: List[Path] = []
@@ -483,7 +418,7 @@ class SegmenterRunner(BaseRunner):
                 sid = int(p.get("id", 0))
                 gt = id_to_gt.get(sid)
                 pr = Path(str(p.get("mask"))) if p.get("mask") else None
-                if gt is not None and pr is not None:
+                if gt is not None and pr is not None and gt.exists() and pr.exists():
                     y_true_paths.append(gt)
                     y_pred_paths.append(pr)
 
@@ -492,10 +427,33 @@ class SegmenterRunner(BaseRunner):
                 raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','pixel_accuracy']).")
             extra = dict(getattr(cfg.eval, "params", {}) or {})
 
-            # IMPORTANT: pass params=extra (do not unpack)
             metrics = compute_metrics_from_config(
                 y_true_paths, y_pred_paths, requested=requested, params=extra
             )
+
+            # metrics.json + upload
+            metrics_path = out_dir / "metrics.json"
+            metrics_path.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+            try:
+                upload_file(metrics_bucket, f"metrics/{run_id}/metrics.json", metrics_path)
+            except Exception as e:
+                print(f"[WARN] metrics upload failed: {e}")
+
+
+            save_summary(out_dir, metrics, {
+                "task": "Segmentation",
+                "domain": _resolve_domain(cfg),
+                "benchmark": _resolve_benchmark(cfg),
+            })
+
+            # Upload report.csv to metrics/{run_id}/report.csv
+            try:
+                upload_file(os.getenv("METRICS_BUCKET", "metrics"), f"metrics/{run_id}/report.csv", out_dir / "report.csv")
+            except Exception as e:
+                print(f"[WARN] report upload failed: {e}")
+
+            # Optional: upload the whole run dir
+            self._maybe_upload_artifacts(cfg, out_dir)
 
             return ensure_runner_result({
                 "metrics": metrics,
@@ -503,54 +461,122 @@ class SegmenterRunner(BaseRunner):
                     "predictions_json": str(pred_json_path),
                     "runtime_sec": f"{time.time() - t0:.3f}",
                     "run_dir": str(out_dir),
+                    "run_id": run_id,
                 },
             })
 
-        # --------- (B) Inference ----------
-        # NOTE: use ONNX-aware loader that tries conversion first
+        # ---------------- (B) Inference path ----------------
         model = _load_segmenter_with_onnx(cfg)
         bs = int(getattr(cfg.eval, "batch_size", 1) or 1)
 
-        all_preds: List[Dict[str, Any]] = []
+        # Atomic, streaming predictions writer (Windows-friendly)
+        writer = PredictionsWriter(preds_path)
+
         y_true_paths: List[Path] = []
         y_pred_paths: List[Path] = []
 
-        batch: List[Dict[str, Any]] = []
+        batch: List[Any] = []  # samples can be dict or tuples
+        metas: List[Tuple[Optional[str], Optional[str], int]] = []  # (img_path, gt_path, sid)
+
+        def _flush_batch_streaming() -> None:
+            """
+            Run one batch, persist predicted masks, append to predictions.json atomically,
+            and mark progress locally + in S3 (enables cross-machine resume).
+            """
+            if not batch:
+                return
+
+            # Prepare paths & metas
+            paths: List[str] = []
+            filtered_metas: List[Tuple[Optional[str], Optional[str], int]] = []
+            for s in batch:
+                img_path, gt_path, sid = _extract_path_and_gt(s)
+                if img_path is None or sid < 0:
+                    continue
+                paths.append(img_path)
+                filtered_metas.append((img_path, gt_path, sid))
+
+            if not paths:
+                return
+
+            # Predict
+            if hasattr(model, "predict_batch"):
+                masks = list(model.predict_batch(paths))  # type: ignore
+            else:
+                masks = [model.predict(p) for p in paths]  # type: ignore
+
+            if len(masks) != len(filtered_metas):
+                raise RuntimeError("predict/predict_batch must return one mask per input.")
+
+            # Persist masks, collect pairs for metrics, and build JSON records
+            masks_dir.mkdir(parents=True, exist_ok=True)
+            records: List[Dict[str, Any]] = []
+            for (img_path, gt_path, sid), m in zip(filtered_metas, masks):
+                pred_path = _save_mask(m, masks_dir, f"{sid:08d}")
+                if gt_path and Path(gt_path).exists():
+                    y_true_paths.append(Path(gt_path))
+                    y_pred_paths.append(pred_path)
+                records.append({
+                    "id": int(sid),
+                    "path": str(img_path),
+                    "mask": str(pred_path),
+                })
+
+            # Append predictions atomically
+            if records:
+                writer.append_many(records)
+
+            # Mark completion (local + S3) per-sample
+            for _, _, sid in filtered_metas:
+                sid_str = str(int(sid))
+                try:
+                    mark_done_local(out_dir, sid_str)  # creates overlays/overlay_<id>.png (tiny file)
+                    if artifacts_bucket and s3_prefix:
+                        mark_done_s3(artifacts_bucket, s3_prefix, sid_str)
+                except Exception as e:
+                    print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
+
+        # Main loop
         for sample in _iter_samples(dataset):
             if _is_cancelled(cancel_token):
                 break
-            if resume_enabled and int(sample.get("id", -1)) in already_done:
-                continue
+            # Resume: skip samples already processed
+            try:
+                sid_probe = _extract_path_and_gt(sample)[2]
+                if resume_enabled and str(sid_probe) in done_ids:
+                    continue
+            except Exception:
+                pass
+
             batch.append(sample)
+            metas.append(_extract_path_and_gt(sample))
             if len(batch) >= bs:
-                self._flush_batch(model, batch, masks_dir, all_preds, y_true_paths, y_pred_paths, run_id=run_id)
+                _flush_batch_streaming()
                 batch.clear()
+                metas.clear()
 
         if batch and not _is_cancelled(cancel_token):
-            self._flush_batch(model, batch, masks_dir, all_preds, y_true_paths, y_pred_paths, run_id=run_id)
+            _flush_batch_streaming()
 
-        preds_path.write_text(json.dumps(all_preds, ensure_ascii=False), encoding="utf-8")
-
+        # ---------------- Metrics ----------------
         requested = list(getattr(cfg.eval, "metrics", []) or [])
         if not requested:
             raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','pixel_accuracy']).")
         extra = dict(getattr(cfg.eval, "params", {}) or {})
 
-        # IMPORTANT: pass params=extra (not **extra)
         metrics = compute_metrics_from_config(
             y_true_paths, y_pred_paths, requested=requested, params=extra
         )
 
-        # Save and upload metrics.json to metrics/{run_id}/metrics.json
+        # metrics.json + upload
         metrics_path = out_dir / "metrics.json"
         metrics_path.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
         try:
-            metrics_key = f"metrics/{run_id}/metrics.json"
-            upload_file(os.getenv("METRICS_BUCKET", "metrics"), metrics_key, metrics_path)
+            upload_file(metrics_bucket, f"metrics/{run_id}/metrics.json", metrics_path)
         except Exception as e:
             print(f"[WARN] metrics upload failed: {e}")
 
-        # Optional: upload the whole run directory for convenience
+        # Upload full run dir (optional, handy snapshot)
         self._maybe_upload_artifacts(cfg, out_dir)
 
         return ensure_runner_result({
@@ -559,42 +585,56 @@ class SegmenterRunner(BaseRunner):
                 "predictions_json": str(preds_path),
                 "runtime_sec": f"{time.time() - t0:.3f}",
                 "run_dir": str(out_dir),
+                "run_id": run_id,
             },
         })
 
+    # --------------------------- internals ---------------------------------
+
     @staticmethod
-    def _flush_batch(model: Any, batch: List[Dict[str, Any]], masks_dir: Path,
-                     out_json: List[Dict[str, Any]], y_true_paths: List[Path],
-                     y_pred_paths: List[Path], run_id: str | None = None) -> None:
+    def _flush_batch(model: Any,
+                     batch: List[Any],
+                     masks_dir: Path,
+                     out_json: List[Dict[str, Any]],
+                     y_true_paths: List[Path],
+                     y_pred_paths: List[Path]) -> None:
         """
         Run a batch, normalize predictions to file paths, collect GT/pred pairs,
-        and append rows to predictions.json buffer.
+        and append rows to predictions.json buffer. Works with dict or (image, meta) tuples.
         """
-        paths = [str(s["path"]) for s in batch]
+        paths: List[str] = []
+        metas: List[Tuple[Optional[str], Optional[str], int]] = []
+        for s in batch:
+            img_path, gt_path, sid = _extract_path_and_gt(s)
+            if img_path is None or sid < 0:
+                # Skip malformed entries instead of failing the whole batch
+                continue
+            paths.append(img_path)
+            metas.append((img_path, gt_path, sid))
 
-        # run model
+        if not paths:
+            return  # nothing to do
+
+        # Run model
         if hasattr(model, "predict_batch"):
-            masks = list(model.predict_batch(paths))  # type: ignore[assignment]
+            masks = list(model.predict_batch(paths))  # type: ignore
         else:
-            masks = [model.predict(p) for p in paths]  # type: ignore[attr-defined]
+            masks = [model.predict(p) for p in paths]  # type: ignore
 
-        if len(masks) != len(batch):
+        if len(masks) != len(metas):
             raise RuntimeError("predict/predict_batch must return one mask per input.")
 
-        # normalize to file paths and collect
+        # Normalize to file paths and collect
         masks_dir.mkdir(parents=True, exist_ok=True)
-        for s, m in zip(batch, masks):
-            sid = int(s.get("id", 0))
-            pred_path = _save_mask(m, masks_dir, f"{sid:08d}")  # ensures a real file path
-            gt = s.get("mask_path") or s.get("gt_mask_path")
-
-            if gt:
-                y_true_paths.append(Path(str(gt)))
+        for (img_path, gt_path, sid), m in zip(metas, masks):
+            pred_path = _save_mask(m, masks_dir, f"{sid:08d}")
+            if gt_path and Path(gt_path).exists():
+                y_true_paths.append(Path(gt_path))
                 y_pred_paths.append(pred_path)
 
             out_json.append({
-                "id": sid,
-                "path": str(s["path"]),
+                "id": int(sid),
+                "path": str(img_path),
                 "mask": str(pred_path),
             })
 
@@ -603,12 +643,11 @@ class SegmenterRunner(BaseRunner):
         Upload the run directory to S3 if ARTIFACTS_* env is configured.
         """
         try:
-            ts = out_dir.name  # timestamp leaf
             ctx = {
                 "task": "Segmentation",
                 "domain": _resolve_domain(cfg),
                 "benchmark": _resolve_benchmark(cfg),
-                "timestamp": ts,
+                "timestamp": out_dir.name,  # usually the timestamp leaf
             }
             upload_run_artifacts(out_dir, ctx)
         except Exception as e:
