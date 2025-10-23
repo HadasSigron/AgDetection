@@ -1,4 +1,3 @@
-"""Postgres-backed RunsDB (ניהול runs/batches/samples)."""
 from __future__ import annotations
 import json, time
 from typing import Any, Dict, Iterable, List

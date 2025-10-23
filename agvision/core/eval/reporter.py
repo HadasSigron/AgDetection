@@ -12,7 +12,7 @@ def _json_default(o):
     # enums
     if isinstance(o, Enum):
         return getattr(o, "value", str(o))
-    # numpy (אם מותקן)
+    # numpy (if installed)
     try:
         import numpy as np
         if isinstance(o, (np.integer,)):
