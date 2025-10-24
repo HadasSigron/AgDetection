@@ -24,7 +24,6 @@ Failover        Load Balancing     Client Isolation        Queue Management   Re
 ## 🚀 Quick Start
 
 ```bash
-cd agvision
 docker-compose up --build -d
 ```
 
@@ -42,7 +41,7 @@ docker-compose down
 
 ### Load Balancer Settings
 
-Located in `nginx/nginx.conf`:
+Located in `agvision/nginx/nginx.conf`:
 
 - **3 FastAPI server instances** with least-connection load balancing
 - **Simple protection**: 100 req/sec global limit (abuse prevention only)
@@ -86,7 +85,7 @@ npm install -g artillery
 ### Run Load Tests
 
 ```bash
-cd load_tests
+cd agvision/load_tests
 
 # Basic load test (100 concurrent clients)
 artillery run load_test_config.yml
