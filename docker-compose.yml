@@ -9,8 +9,8 @@ services:
       - "80:80"          # Main HTTP port
       - "8080:8080"      # Status page
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/logs:/var/log/nginx
+      - ./agvision/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./agvision/nginx/logs:/var/log/nginx
     depends_on:
       - agvision-server-1
       - agvision-server-2
@@ -49,8 +49,8 @@ services:
     expose:
       - "8000"
     volumes:
-      - ./data:/app/agvision/data
-      - ../logs:/app/logs
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
     environment:
       - REDIS_URL=redis://redis:6379/0
       - SERVER_INSTANCE=1
@@ -81,8 +81,8 @@ services:
     expose:
       - "8000"
     volumes:
-      - ./data:/app/agvision/data
-      - ../logs:/app/logs
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
     environment:
       - REDIS_URL=redis://redis:6379/0
       - SERVER_INSTANCE=2
@@ -113,8 +113,8 @@ services:
     expose:
       - "8000"
     volumes:
-      - ./data:/app/agvision/data
-      - ../logs:/app/logs
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
     environment:
       - REDIS_URL=redis://redis:6379/0
       - SERVER_INSTANCE=3
@@ -144,8 +144,8 @@ services:
     container_name: agvision-worker-classification
     command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=classification --concurrency=4 --hostname=classification@%h
     volumes:
-      - ./data:/app/agvision/data
-      - ../logs:/app/logs
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
     environment:
       - REDIS_URL=redis://redis:6379/0
       - CELERY_WORKER_TYPE=classification
@@ -170,8 +170,8 @@ services:
     container_name: agvision-worker-detection
     command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=detection --concurrency=3 --hostname=detection@%h
     volumes:
-      - ./data:/app/agvision/data
-      - ../logs:/app/logs
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
     environment:
       - REDIS_URL=redis://redis:6379/0
       - CELERY_WORKER_TYPE=detection
@@ -196,8 +196,8 @@ services:
     container_name: agvision-worker-segmentation
     command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=segmentation --concurrency=2 --hostname=segmentation@%h
     volumes:
-      - ./data:/app/agvision/data
-      - ../logs:/app/logs
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
     environment:
       - REDIS_URL=redis://redis:6379/0
       - CELERY_WORKER_TYPE=segmentation
