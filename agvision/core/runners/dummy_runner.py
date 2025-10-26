@@ -4,14 +4,14 @@ from typing import Any, Dict
 
 # Try to inherit from the real base Runner if it exists, otherwise provide a stub.
 try:
-    from core.runners.base import Runner as _BaseRunner  # ABC, if present
+    from agvision.core.runners.base import Runner as _BaseRunner  # ABC, if present
 except Exception:
     class _BaseRunner:
         """Fallback base with the expected interface."""
         def run(self, dataset, config, cancel_token):
             raise NotImplementedError
 
-from core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 
 
 class DummyRunner(_BaseRunner):

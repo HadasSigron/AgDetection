@@ -9,8 +9,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union, Tuple
 
-from core.config.schema import TaskType, Domain, DatasetConfig
-from core.db.client import DBClient
+from agvision.core.config.schema import TaskType, Domain, DatasetConfig
+from agvision.core.db.client import DBClient
 
 logger = logging.getLogger(__name__)
 

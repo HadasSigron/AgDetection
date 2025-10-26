@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Callable, Dict, Any
 from pathlib import Path
-from core.logging_config import get_logger
+from agvision.core.logging_config import get_logger
 
 logger = get_logger("models.registry")
 

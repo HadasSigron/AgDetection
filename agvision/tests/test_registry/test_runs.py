@@ -9,11 +9,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict
 
-from core.config.schema import TaskType, Domain, ModelFormat
-from core.db.client import DBClient
-from core.registry.models import ModelRegistry
-from core.registry.benchmarks import BenchmarkStore
-from core.registry.runs import RunResultsStore, RunStatus
+from agvision.core.config.schema import TaskType, Domain, ModelFormat
+from agvision.core.db.client import DBClient
+from agvision.core.registry.models import ModelRegistry
+from agvision.core.registry.benchmarks import BenchmarkStore
+from agvision.core.registry.runs import RunResultsStore, RunStatus
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():

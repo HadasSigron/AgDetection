@@ -12,9 +12,9 @@ from PyQt6.QtWidgets import (
     QPushButton, QTextEdit, QComboBox,QLineEdit
 )
 
-from core.config.schema import TaskType, Domain
-from core.db.client import DBClient
-from core.registry.benchmarks import BenchmarkStore
+from agvision.core.config.schema import TaskType, Domain
+from agvision.core.db.client import DBClient
+from agvision.core.registry.benchmarks import BenchmarkStore
 from ui.state.app_state import AppState
 
 

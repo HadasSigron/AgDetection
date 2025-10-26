@@ -7,7 +7,7 @@ Ensures consistent signatures, structured outputs, and easy extensibility.
 
 ```python
 from typing import Dict, Any, Protocol
-from core.types.runner_result import RunnerResult
+from agvision.core.types.runner_result import RunnerResult
 
 class BaseRunner(Protocol):
     def run(self, dataset, config: Dict[str, Any], cancel_token) -> RunnerResult:
@@ -34,8 +34,8 @@ class BaseRunner(Protocol):
 ## Usage Example
 
 ```python
-from core.runners.dummy_runner import DummyRunner
-from core.background.cancel_token import CancelToken
+from agvision.core.runners.dummy_runner import DummyRunner
+from agvision.core.background.cancel_token import CancelToken
 
 runner = DummyRunner()
 tok = CancelToken()

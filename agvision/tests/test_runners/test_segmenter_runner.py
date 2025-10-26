@@ -19,8 +19,8 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from core.runners.segmenter_runner import SegmenterRunner
-from core.config.schema import (
+from agvision.core.runners.segmenter_runner import SegmenterRunner
+from agvision.core.config.schema import (
     AppConfig, TaskType, Domain,
     DatasetConfig, DatasetKind,
     ModelConfig, EvalConfig, PathsConfig, LoggingConfig
