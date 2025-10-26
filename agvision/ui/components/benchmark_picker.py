@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 from agvision.core.config.schema import TaskType, Domain
 from agvision.core.db.client import DBClient
 from agvision.core.registry.benchmarks import BenchmarkStore
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 
 logger = logging.getLogger(__name__)
