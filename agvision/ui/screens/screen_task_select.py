@@ -45,5 +45,7 @@ class TaskSelectScreen(QWidget):
     def _on_continue(self):
         # Default to Detection if nothing is selected
         checked = self.group.checkedButton()
-        self.state.taskType = checked.property("task") if checked else "Detection"
+        # Set UI-friendly task name (Detection, Classification, Segmentation)
+        task = checked.property("task") if checked else "Detection"
+        self.state.taskType = task
         self.continue_requested.emit()

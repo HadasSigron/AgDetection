@@ -1,7 +1,7 @@
 # configs/benchmarks/segmentation/coco8-seg-masks.yaml
 name: coco8-seg-masks
 task: segmentation
-domain: segmentation
+domain: plant_disease
 
 dataset:
   kind: masks_segmentation

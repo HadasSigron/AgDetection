@@ -12,7 +12,7 @@ from agvision.core.eval.reporter import save_predictions, save_summary
 from agvision.core.metrics.detection import compute_metrics_from_config
 
 try:
-    from core.models.registry import load_detector as _registry_load_detector  # noqa: F401
+    from agvision.core.models.registry import load_detector as _registry_load_detector  # noqa: F401
 except Exception:
     _registry_load_detector = None  # type: ignore[misc]
 

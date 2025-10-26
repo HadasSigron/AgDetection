@@ -1,6 +1,6 @@
 # Verify pairing for masks_segmentation datasets
 from pathlib import Path
-from core.logging_config import get_logger
+from agvision.core.logging_config import get_logger
 
 logger = get_logger("scripts.convert_yolo_seg_to_masks")
 
