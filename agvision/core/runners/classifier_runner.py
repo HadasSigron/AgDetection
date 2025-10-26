@@ -72,7 +72,7 @@ def _resolve_benchmark(cfg: AppConfig) -> str:
 
 
 def _runs_root(cfg: AppConfig) -> Path:
-    """Resolve runs root directory from cfg (outputs.paths) with default fallback."""
+    """Resolve runs root directory from cfg (outputs/paths) with default fallback."""
     root = getattr(getattr(cfg, "outputs", None), "root_dir", None)
     if root:
         return Path(str(root))
@@ -267,7 +267,7 @@ class ClassifierRunner(BaseRunner):
         out_dir = _out_dir(cfg)
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
 
-        # Minimal additions used for artifact uploads during inference
+        # Minimal additions used for artifact uploads during/after inference
         rid = _resolve_run_id(out_dir)
         artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
         _batch_counter = {"i": 0}
@@ -361,7 +361,7 @@ class ClassifierRunner(BaseRunner):
                 probs = [None] * len(samples)
 
             # Minimal addition: upload a zero-byte placeholder overlay per sample
-            # in order to persist run progress in object storage.
+            # so that progress exists in object storage during the run.
             _batch_counter["i"] += 1
             batch_idx = _batch_counter["i"]
             try:
@@ -447,6 +447,17 @@ class ClassifierRunner(BaseRunner):
             upload_file(metrics_bucket, f"metrics/{rid3}/report.csv", run_dir / "report.csv")
         except Exception as e:
             print(f"[WARN] metrics/report upload failed: {e}")
+
+        # ------------------ Minimal explicit artifact uploads ------------------
+        # Upload core run files to ARTIFACTS_BUCKET under artifacts/{run_id}/
+        try:
+            prefix = f"artifacts/{rid}/"
+            for fname in ("predictions.json", "progress.json", "run_config.json", "config.used.json"):
+                fpath = run_dir / fname
+                if fpath.exists():
+                    upload_file(artifacts_bucket, prefix + fname, fpath)
+        except Exception as e:
+            print(f"[WARN] core artifacts upload failed: {e}")
 
         self._maybe_upload_artifacts(cfg, run_dir)
 

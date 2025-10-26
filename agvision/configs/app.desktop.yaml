@@ -5,3 +5,38 @@ app:
 ui:
   metrics_view_default: current_benchmark
   resource_sampling_ms: 500
+
+nlp:
+  # Primary embedding backend
+  intent_embed_model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+  intent_embed_clf_path: "data/nlp/intent_embed_lr.joblib"
+
+  # Fallback TF-IDF pipeline (optional but recommended)
+  intent_tfidf_clf_path: "data/nlp/intent_tfidf.joblib"
+
+  # Confidence gates
+  intent_threshold: 0.55
+  intent_margin: 0.07
+
+  # Intent -> routing mapping
+  intent_mapping:
+    WEED_DETECTION:
+      task: "detection"
+      tab: "P1"
+      benchmark: "weeds_coco_v1"
+    PLANT_DISEASE:
+      task: "classification"
+      tab: "P2"
+      benchmark: "plantdoc_cls"
+    FRUIT:
+      task: "detection"
+      tab: "P3"
+      benchmark: "fruit_yolo_v1"
+    UAV_LOW_ALT:
+      task: "detection"
+      tab: "P4"
+      benchmark: "uav_low_alt_v1"
+    ERROR:
+      task: null
+      tab: null
+      benchmark: null
