@@ -1,0 +1,39 @@
+# Benchmark config for local segmentation dataset
+# Save as: configs/benchmarks/segmentation/p2-sigmentation.yaml
+
+name: p2-sigmentation
+task: segmentation
+domain: plant_disease
+
+dataset:
+  kind: masks_segmentation
+  # Path is repo-relative. Keep the exact folder name you used ("P2 sigmentation").
+  root: "data/benchmarks/P2 sigmentation"
+  img_dir: images
+  mask_dir: masks
+  # If your masks only contain background (0) and objects encoded differently,
+  # adjust class list accordingly. Keep at least 'background' if unsure.
+  classes: [background]
+  transforms:
+    # Optional: resize input images for model / evaluation. Adjust as needed.
+    resize: [640, 640]
+
+model:
+  # Placeholder — update to match your model format/path if you plan to run inference.
+  format: onnx
+  path: models/weights/yolov8n-seg.onnx
+  # Example model input size (change if your model expects different size)
+  input_size: [512, 512]
+
+eval:
+  batch_size: 4
+  num_workers: 2
+  device: cpu
+  # Metrics: reasonable defaults for segmentation. Adjust if your runner expects other names.
+  metrics: [miou, dice, pixel_accuracy]
+  params:
+    # Optional per-run params: e.g., resize_policy that the segmentation metrics module may accept.
+    resize_policy: max
+
+paths:
+  runs_root: runs

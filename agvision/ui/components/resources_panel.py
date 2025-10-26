@@ -20,7 +20,7 @@ class ResourcesPanel(QWidget):
         self.setObjectName("panel")
         self.setStyleSheet("#panel{border:1px solid #ccc;border-radius:8px;padding:10px}")
         layout = QVBoxLayout(self)
-        title = QLabel("משאבים (CPU/RAM)")
+        title = QLabel("Resources (CPU/RAM)")
         title.setStyleSheet("font-weight:600")
         layout.addWidget(title)
         self.lbl = QLabel("CPU: N/A | RAM: N/A")

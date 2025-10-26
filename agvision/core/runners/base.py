@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable, Any
-from core.config.schema import AppConfig  # Strongly-typed config
-from core.types.runner_result import RunnerResult
+from agvision.core.config.schema import AppConfig  # Strongly-typed config
+from agvision.core.types.runner_result import RunnerResult
 
 @runtime_checkable
 class BaseRunner(Protocol):

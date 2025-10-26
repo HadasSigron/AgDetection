@@ -9,11 +9,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from core.runners.base import BaseRunner
-from core.config.schema import AppConfig, ModelFormat
-from core.models.registry import load_classifier
-from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.metrics.classification import compute_metrics_from_config
+from agvision.core.runners.base import BaseRunner
+from agvision.core.config.schema import AppConfig, ModelFormat
+from agvision.core.models.registry import load_classifier
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.metrics.classification import compute_metrics_from_config
+from agvision.core.models.onnx_classifier import OnnxClassifier  # Existing ONNX classifier
+#from scripts.export_onnx import export_to_onnx  # ONNX export utility
+from pathlib import Path
 
 # ------------------------------- helpers --------------------------------------
 
@@ -151,7 +154,6 @@ def _build_classifier_from_script(cfg: AppConfig) -> Any:
         )
     return getattr(module, entry_name)(cfg)
 
-
 def _load_classifier(cfg: AppConfig) -> Any:
     """
     Build/Load a classifier according to cfg.model.format:
@@ -269,7 +271,7 @@ class ClassifierRunner(BaseRunner):
 
         # Compute metrics
         avg = str(getattr(getattr(cfg, "eval", None), "params", {}).get("average", "macro"))
-        requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or ["accuracy", "precision", "recall", "f1"])
+        requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
 
         probs_list = [p.get("probs") for p in all_preds]
         probs = None

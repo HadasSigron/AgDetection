@@ -9,3 +9,5 @@ opencv-python>=4.7.0
 PyYAML>=6.0
 pytest>=7.3.1
 pytest-qt>=4.2.0
+psutil
+loguru>=0.7.0

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QPushButton, QFileDialog, QCheckBox, QFormLayout, QLineEdit
 )
 
-from ui.state.app_state import AppState
+from agvision.ui.state.app_state import AppState
 
 # DB registration
 
@@ -96,12 +96,17 @@ class ModelUploader(QWidget):
                 self.ed_format.setText("Torch/PyTorch")
             self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
 
-        # ensure model is registered in DB and inject model.id into config/state
-        # try:
-        #     mid = self._ensure_registered(p)
-        #     self.lbl_info.setText((self.lbl_info.text() + f"\nRegistered in DB (id: {mid})").strip())
-        # except Exception as e:
-        #     self.lbl_info.setText((self.lbl_info.text() + f"\nDB registration failed: {e}").strip())
+    @staticmethod
+    def _guess_format(suffix: str) -> Optional[str]:
+        """Infer canonical format from file extension."""
+        mapping = {
+            ".pt": "pytorch",     
+            ".pth": "pytorch",
+            ".onnx": "onnx",
+            ".engine": "tensorrt",
+            # ".xml": "openvino"  
+        }
+        return mapping.get(suffix)
 
     # -------------------- DB registration helper --------------------
 
@@ -175,6 +180,26 @@ class ModelUploader(QWidget):
 
     @staticmethod
     def _canonical_format(s: Optional[str]) -> Optional[str]:
+        """Map user/alias values to canonical schema values."""
+        if not s:
+            return None
+        m = {
+            "torch/pytorch": "pytorch",  
+            "pytorch": "pytorch",
+            "torch": "pytorch",
+            "pt": "pytorch",
+            "script": "script",
+            "ts": "torchscript",
+            "torchscript": "torchscript",
+            "onnx": "onnx",
+            "tensorrt": "tensorrt",
+            "timm": "timm",
+        }
+        return m.get(str(s).strip().lower())
+
+    @staticmethod
+    def _canonical_format(s: Optional[str]) -> Optional[str]:
+        """Map user/alias values to canonical schema values."""
         if not s:
             return None
         m = {
@@ -198,18 +223,23 @@ class ModelUploader(QWidget):
             ".pth": "pytorch",
             ".onnx": "onnx",
             ".engine": "tensorrt",
+            # ".xml": "openvino"  
         }
         return mapping.get(suffix)
 
     @staticmethod
     def _guess_arch_from_name(name: str) -> Optional[str]:
         n = name.lower()
+
+        # YOLO (v5/v8...) with optional "-seg"
         m = re.search(r"(yolov[0-9]+[nxslmxy]?)", n)
         if m:
             arch = m.group(1)
             if "seg" in n and not arch.endswith("-seg"):
                 arch += "-seg"
             return arch
+
+        # Common architectures
         patterns = [
             r"(resnet\d+)",
             r"(efficientnet[-_]?b\d+)",
