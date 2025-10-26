@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
+*.exe
 
 # Packaging / build
 .Python
@@ -97,6 +98,22 @@ runs/
 results.jsonl
 
 agvision/data/
+!agvision/data/.gitkeepagvision/postgresql.exe
+
+*.exe
+
+agvision/postgresql.exe
+
+*.exe
+
+agvision/postgresql.exe
+
+*.exe
+
+agvision/postgresql.exe
+
+*.ex
+
 !agvision/data/.gitkeep
 
 agvision/tests/data/

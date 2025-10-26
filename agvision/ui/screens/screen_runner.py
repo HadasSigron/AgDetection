@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import Optional, Dict, Any
+import hashlib
+from datetime import datetime
+from pathlib import Path
+from typing import Optional, Dict, Any, List
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
-    QCheckBox, QHBoxLayout, QPushButton
+    QHBoxLayout, QPushButton, QComboBox
 )
 
 import threading
@@ -23,14 +26,15 @@ from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.ui.components.settings_panel import SettingsPanel
 from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
-from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
 # Optional:
 # from ui.components.resources_panel import ResourcesPane
 
+from agvision.core.db.client import DBClient
+from agvision.core.registry.models import ModelRegistry
+from agvision.core.config.schema import TaskType, Domain, ModelFormat
 
-# ---------------- metric name mapping ----------------
 
 def _segmentation_aliases() -> dict[str, str]:
     return {
@@ -47,21 +51,12 @@ def _segmentation_aliases() -> dict[str, str]:
 
 
 def _normalize_metrics_for_table(task: str, metrics: dict, artifacts: dict) -> dict[str, Any]:
-    """
-    Map runner metric keys -> the exact headers used by MetricsTable.
-    Keep 'duration' inside metrics for the table's 'Run time' column.
-    """
+    """Map runner metric keys -> the exact headers used by MetricsTable."""
     task = (task or "").lower()
     src = dict(metrics or {})
     out: dict[str, Any] = {}
 
-    # Prefer duration from metrics; if missing, take runtime from artifacts
     duration = src.get("duration")
-    if duration is None:
-        rt = artifacts.get("runtime_sec")
-        if rt is not None:
-            duration = str(rt)
-
     if task == "segmentation":
         alias = _segmentation_aliases()
         for k, v in src.items():
@@ -79,11 +74,42 @@ def _normalize_metrics_for_table(task: str, metrics: dict, artifacts: dict) -> d
     return out
 
 
-# ---------------- main screen ----------------
+def _sha256_file(path: str, chunk: int = 1024 * 1024) -> Optional[str]:
+    """Return SHA256 of a file content. If file not accessible, return None."""
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            while True:
+                b = f.read(chunk)
+                if not b:
+                    break
+                h.update(b)
+        return h.hexdigest()
+    except Exception:
+        return None
+
+
+def _seconds_between(started_at: Any, completed_at: Any) -> Optional[float]:
+    """Compute runtime seconds from timestamp fields if available."""
+    try:
+        if not started_at or not completed_at:
+            return None
+        if isinstance(started_at, str):
+            started_at = datetime.fromisoformat(started_at)
+        if isinstance(completed_at, str):
+            completed_at = datetime.fromisoformat(completed_at)
+        return max(0.0, (completed_at - started_at).total_seconds())
+    except Exception:
+        return None
+
 
 class RunnerScreen(QWidget):
     """
-    Main runner screen: left inputs, right outputs.
+    Main runner screen.
+    Notes:
+    • Benchmarks are validated via state.benchmark_yaml.
+    • Models are registered in DB when RUN is clicked.
+    • History panel now reads JOBS (no RUNS).
     """
 
     image_process_requested = pyqtSignal(object)
@@ -101,10 +127,17 @@ class RunnerScreen(QWidget):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
 
-        # Tabs P1..P4 (domain)
+        # Tabs per domain
         self.tabs = QTabWidget()
-        for name in ("P1", "P2", "P3", "P4"):
-            self.tabs.addTab(QWidget(), name)
+        domain_names = {
+            "P1": "Weed",
+            "P2": "Plant Disease",
+            "P3": "Fruit",
+            "P4": "Low-altitude Drone Imagery"
+        }
+        for code, name in domain_names.items():
+            tab = QWidget()
+            self.tabs.addTab(tab, f"{code} — {name}")
         self.tabs.currentChanged.connect(self._on_domain_change)
         layout.addWidget(self.tabs)
 
@@ -133,16 +166,20 @@ class RunnerScreen(QWidget):
         left_l.addWidget(self.resources_panel)
         left_l.addStretch(1)
 
-        # Right: log + filter + table
+        # Right: log + view selector + table
         filter_bar = QWidget(); hb = QHBoxLayout(filter_bar)
         hb.setContentsMargins(0, 0, 0, 0)
-        self.chk_show_current_only = QCheckBox("Show only current benchmark")
-        self.chk_show_current_only.setChecked(True)
-        self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
-        hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
+
+        self.cmb_view = QComboBox()
+        self.cmb_view.addItems(["All jobs of selected model", "Latest job per model"])
+        self.cmb_view.currentIndexChanged.connect(self._on_view_changed)
+        hb.addWidget(self.cmb_view)
+        hb.addStretch(1)
 
         self.progress_panel = ProgressPanel()
         self.metrics_table = MetricsTable(self.state)
+        self.metrics_table.set_filter_mode("current")
+        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
 
         right_l.addWidget(self.progress_panel)
         right_l.addWidget(filter_bar)
@@ -152,22 +189,19 @@ class RunnerScreen(QWidget):
         split.setStretchFactor(0, 0); split.setStretchFactor(1, 1)
         layout.addWidget(split, 1)
 
-        # Initialize table filter
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
         self.image_process_requested.connect(self._process_image_hook)
 
-    # ---------------- domain/filter ----------------
+    # ---------------- domain/view ----------------
 
     @pyqtSlot(int)
     def _on_domain_change(self, idx: int) -> None:
         self.state.domain = ["P1", "P2", "P3", "P4"][idx]
         self.benchmark_picker.on_domain_changed()
         self.metrics_table.set_current_benchmark(None)
+        self._refresh_metrics_view()
 
-    def _on_filter_toggle(self, _state: int) -> None:
-        mode = "current" if self.chk_show_current_only.isChecked() else "all"
-        self.metrics_table.set_filter_mode(mode)
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+    def _on_view_changed(self, _idx: int) -> None:
+        self._refresh_metrics_view()
 
     # ---------------- image processing ----------------
 
@@ -208,9 +242,7 @@ class RunnerScreen(QWidget):
         self.state.image_processing_algorithm = algorithm if algorithm is not None else None
         self.state.image_processing_params = {}
         try:
-            self.progress_panel.on_log(
-                f"Image processing: {self.state.image_processing_algorithm or 'None'}"
-            )
+            self.progress_panel.on_log(f"Image processing: {self.state.image_processing_algorithm or 'None'}")
         except Exception:
             pass
 
@@ -221,10 +253,14 @@ class RunnerScreen(QWidget):
             QMessageBox.warning(self, "Error", "Please upload a model first.")
             return False
         if not self.state.benchmark_yaml:
-            QMessageBox.warning(self, "Error", "Please enter and load a Benchmark ID (YAML).")
+            QMessageBox.warning(self, "Missing benchmark", "Select and load a Benchmark before running.")
             return False
         return True
 
+    def _maybe_update_model_signature(self) -> None:
+        """Compute a stable signature for the selected model file and store on state."""
+        path = getattr(self.state, "model_file", None)
+        self.state.model_signature = _sha256_file(path) if path else None
     def _start_eval_worker(self, dataset: Dict[str, Any], config: Dict[str, Any]):
         """
         Start the EvalWorker with a standard pattern:
@@ -238,10 +274,10 @@ class RunnerScreen(QWidget):
         self.worker = EvalWorker(dataset, config, self.cancel)
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
-        self.signals.log.connect(self.progress_panel.on_log)
+        # היה self.signals.log.connect(...) – אין כזה סיגנל
+        self.signals.message.connect(self.progress_panel.on_log)
+        self.signals.error.connect(self.progress_panel.on_log)
         self.signals.finished.connect(self._on_finished)
-        self.worker.start()
-        self.run_controls.set_running(True)
         # optional status message
         try:
             self.statusBar().showMessage("Running evaluation...")
@@ -250,7 +286,7 @@ class RunnerScreen(QWidget):
             pass
 
     def _on_run(self) -> None:
-        # Pick a default table layout until the worker returns the real task
+        # Table layout
         self.metrics_table.refresh_metric_keys_from_state()
         self.metrics_table.set_task_type(self.state.taskType or "Detection")
 
@@ -260,6 +296,8 @@ class RunnerScreen(QWidget):
             QMessageBox.information(self, "Run in progress", "A run is already active.")
             return
 
+        # Optional: signature
+        self._maybe_update_model_signature()
         self.progress_panel.reset()
 
         # Build dataset/config placeholders
@@ -423,7 +461,6 @@ class RunnerScreen(QWidget):
         self._preproc_worker = None
         yaml_path = self.state.benchmark_yaml
 
-        # Auto-model from AppState
         fmt = (self.state.model_format or "").strip().lower()
         if fmt in (".onnx",):
             fmt = "onnx"
@@ -431,23 +468,70 @@ class RunnerScreen(QWidget):
             "format": fmt or "onnx",
             "path": self.state.model_file,
             "imgsz": 640,
+            "signature": getattr(self.state, "model_signature", None),
         }
 
-        # Domain override from tabs
-        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
         dom = dom_map.get(self.state.domain, "plant_disease")
 
-        # Device/batch overrides + domain
         dev = (self.state.device or "Auto").strip().lower()
         dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
-        overrides = {
+        overrides: Dict[str, Any] = {
             "domain": dom,
-            "eval": {
-                "device": dev,
-                "batch_size": int(self.state.batch_size or 2),
-            }
+            "eval": {"device": dev, "batch_size": int(self.state.batch_size or 2)}
         }
 
+        # Resolve enums
+        try:
+            task_val = getattr(self.state, "taskType", None)
+            if isinstance(task_val, str):
+                task_val = TaskType(task_val.lower())
+        except Exception:
+            task_val = TaskType.detection
+
+        try:
+            domain_val = Domain(dom)
+        except Exception:
+            domain_val = Domain.plant_disease
+
+        # Register model now
+        weights_path = getattr(self.state, "model_file", None)
+        fmt_str = getattr(self.state, "model_format", None)
+        arch_name = getattr(self.state, "model_arch", None)
+        if not weights_path or not fmt_str:
+            QMessageBox.warning(self, "Missing model", "Model file or format is missing.")
+            return
+
+        try:
+            db = DBClient()
+            registry = ModelRegistry(db)
+            fmt_enum = fmt_str if hasattr(fmt_str, "value") else ModelFormat(fmt_str)
+            name_for_db = arch_name or Path(weights_path).stem
+
+            model_id = registry.ensure_registered(
+                name=name_for_db,
+                format=fmt_enum,
+                task=task_val,
+                domain=domain_val,
+                weights_path=Path(weights_path),
+                extra_metadata={"source": "run_click", "arch": arch_name}
+            )
+            overrides.setdefault("model", {})
+            overrides["model"]["id"] = model_id
+            overrides.setdefault("task", getattr(task_val, "value", task_val))
+            overrides.setdefault("domain", getattr(domain_val, "value", domain_val))
+            if getattr(self.state, "benchmark_id", None):
+                overrides.setdefault("benchmark", {})
+                overrides["benchmark"]["id"] = str(self.state.benchmark_id)
+
+            self.state.model_id = model_id
+            self.state.run_overrides = overrides
+            self.progress_panel.on_log(f"[UI] Model ensured in DB (id: {model_id})")
+        except Exception as e:
+            QMessageBox.critical(self, "DB error", f"Failed to register model in DB:\n{e}")
+            return
+
+        # Start worker
         self.cancel = CancelToken()
         
         # Use simple worker (tries API first, falls back to local automatically)
@@ -469,21 +553,15 @@ class RunnerScreen(QWidget):
         self.signals.progress.connect(self.progress_panel.on_progress)
         self.signals.message.connect(self.progress_panel.on_log)
         self.signals.error.connect(self.progress_panel.on_log)
-
-        # IMPORTANT: add row on 'result' (not on 'finished'), so there is one row per run
         self.signals.result.connect(self._on_worker_result)
         self.signals.finished.connect(self._on_finished)
-
         QThreadPool.globalInstance().start(self.worker)
 
         self.run_controls.set_running(True)
+
+        # Lock view to current benchmark
         self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-        self.metrics_table.set_filter_mode(
-            "current" if self.chk_show_current_only.isChecked() else "all"
-        )
-
-
-
+        self.metrics_table.set_filter_mode("current")
 
     def _on_stop(self) -> None:
         # stop preproc if running
@@ -502,43 +580,32 @@ class RunnerScreen(QWidget):
     # ---------------- worker callbacks ----------------
 
     def _on_worker_result(self, payload: dict) -> None:
-        """
-        Called when EvalWorker emits the result payload:
-          - switch table to correct task
-          - normalize metric keys to table headers
-          - append exactly one row
-        """
         try:
             task = str(payload.get("task", self.state.taskType or "Segmentation"))
             raw_metrics = dict(payload.get("metrics", {}) or {})
             artifacts = dict(payload.get("artifacts", {}) or {})
 
-            # Choose table layout by task (affects header columns)
             self.metrics_table.set_task_type(task)
-
-            # Map metric keys and keep 'duration'
             metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)
 
-            # Meta columns
             meta = {
                 "model": self.state.model_file,
                 "format": self.state.model_format or "?",
                 "arch": self.state.model_arch or "?",
             }
 
-            # NOTE: append_result takes positional args (meta, metrics, benchmark_id)
             self.metrics_table.append_result(
                 meta,
                 metrics_for_table,
                 getattr(self.state, "benchmark_id", None),
             )
+
+            self._refresh_metrics_view()
+
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
     def _on_finished(self, _result: Dict[str, Any]) -> None:
-        """
-        End-of-run cleanup. We do NOT append rows here (already handled in _on_worker_result).
-        """
         self.run_controls.set_running(False)
         self.worker = None
         self.signals = None
@@ -559,9 +626,81 @@ class RunnerScreen(QWidget):
     
     # ---------------- external API ----------------
 
-    def on_task_changed(self) -> None:
-        """Call this after TaskSelectScreen sets state.taskType."""
+    def _resolve_db_model_id(self) -> Optional[str]:
+        """Try to resolve a model id from DB by path or by a display name on state."""
         try:
-            self.metrics_table.set_task_type(self.state.taskType or "Detection")
+            db = DBClient()
+            if getattr(self.state, "model_file", None):
+                row = getattr(db, "get_model_by_path", None)
+                m = db.get_model_by_path(self.state.model_file) if callable(row) else None
+                if m and m.get("id"):
+                    return m["id"]
+            if getattr(self.state, "model_name", None):
+                row = getattr(db, "get_model_by_name", None)
+                m = db.get_model_by_name(self.state.model_name) if callable(row) else None
+                if m and m.get("id"):
+                    return m["id"]
         except Exception:
             pass
+        return None
+
+    def _latest_per_model(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Reduce to the latest job per model_id using created_at."""
+        latest: dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            mid = str(r.get("model_id"))
+            cur = latest.get(mid)
+            if not cur or (r.get("created_at") and r["created_at"] > cur.get("created_at")):
+                latest[mid] = r
+        return sorted(latest.values(), key=lambda x: x.get("created_at"), reverse=True)
+
+    def _refresh_metrics_view(self) -> None:
+        """Refresh history table based on view combo and current benchmark id (JOBS)."""
+        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+
+        b_id = getattr(self.state, "benchmark_id", None)
+        if not b_id:
+            return
+
+        try:
+            db = DBClient()
+            view_idx = self.cmb_view.currentIndex()
+            rows: List[Dict[str, Any]] = []
+
+            if view_idx == 0:
+                m_id = self._resolve_db_model_id()
+                if not m_id:
+                    self.metrics_table.replace_with_history([])
+                    return
+                rows = db.list_jobs(model_id=m_id, benchmark_id=b_id, status=None, limit=None)
+            else:
+                rows = db.list_latest_job_per_model_for_benchmark(benchmark_id=b_id)
+
+            normalized = []
+            for r in rows:
+                # Compute 'duration' from timestamps if possible
+                dur = _seconds_between(r.get("started_at"), r.get("completed_at"))
+                meta = {
+                    "model": r.get("model_id", "?"),
+                    "format": "-",
+                    "arch": "-",
+                    "duration": dur if dur is not None else "-",
+                }
+                metrics = r.get("metrics", {}) or {}
+                normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
+
+            self.metrics_table.replace_with_history(normalized)
+
+            shown_before = len(self.metrics_table._filtered_rows())
+            self.progress_panel.on_log(
+                f"[UI] history (jobs) loaded: {len(normalized)} rows (bench: {b_id}); visible: {shown_before}"
+            )
+            if shown_before == 0 and len(normalized) > 0:
+                self.metrics_table.set_filter_mode("all")
+                self.progress_panel.on_log("[UI] no rows under current filter → switched 'Results' view to: all")
+
+        except Exception as e:
+            try:
+                self.progress_panel.on_log(f"[UI] history load error: {e}")
+            except Exception:
+                pass

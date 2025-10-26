@@ -8,11 +8,11 @@
 # from unittest.mock import MagicMock, patch
 # import json
 
-# from core.config.schema import AppConfig, ModelFormat
-# from core.types.task import Task
-# from core.types.runner_result import ensure_runner_result
-# from core.types.domain import Domain
-# from core.runners.detector_runner import (
+# from agvision.core.config.schema import AppConfig, ModelFormat
+# from agvision.core.types.task import Task
+# from agvision.core.types.runner_result import ensure_runner_result
+# from agvision.core.types.domain import Domain
+# from agvision.core.runners.detector_runner import (
 #     DetectorRunner,
 #     _normalize_class_map,
 #     _build_detector,

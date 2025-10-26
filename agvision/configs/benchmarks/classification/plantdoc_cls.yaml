@@ -1,5 +1,5 @@
 # configs/benchmarks/plantdoc_cls.yaml
-
+name: plantdoc_cls
 task: classification              # <-- REQUIRED at top-level
 domain: weeds             
 

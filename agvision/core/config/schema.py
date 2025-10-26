@@ -25,7 +25,7 @@ class TaskType(str, Enum):
 
 class Domain(str, Enum):
     """High-level application domains (tabs in the UI)."""
-    weeds = "weeds"                  # P1
+    weeds = "weed"                  # P1
     plant_disease = "plant_disease"  # P2
     fruit = "fruit"                  # P3
     uav = "uav"                      # P4
@@ -107,7 +107,7 @@ class DatasetConfig(BaseModel):
 
 class ModelConfig(BaseModel):
     """
-    Model loading parameters. The 'format' selects an implementation from core/models/*.
+    Model loading parameters. The 'format' selects an implementation from agvision.core/models/*.
 
     For 'timm' classification, put the architecture in 'name', e.g. 'resnet50'.
     For exported models (torchscript/onnx/tensorrt), put the artifact path in 'weights'.

@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from core.runners.segmenter_runner import SegmenterRunner
+from agvision.core.runners.segmenter_runner import SegmenterRunner
 
 
 # ------------------------------- fakes ----------------------------------------

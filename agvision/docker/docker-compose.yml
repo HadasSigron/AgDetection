@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: agdetection
+      POSTGRES_USER: aguser
+      POSTGRES_PASSWORD: agpassword
+    ports:
+      - "5432:5432"                       
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init_db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aguser -d agdetection"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrator:
+    image: postgres:15
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db             
+      PGUSER: aguser
+      PGPASSWORD: agpassword
+      PGDATABASE: agdetection
+      PGPORT: 5432
+      MIGRATIONS_DIR: /migrations
+    volumes:
+      - ./migrations:/migrations
+      - ./scripts:/scripts
+    working_dir: /scripts
+    command: ["bash", "migrate.sh"]
+
+volumes:
+  postgres_data:
+    driver: local
