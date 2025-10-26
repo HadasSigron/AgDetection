@@ -16,7 +16,7 @@ from psycopg2.pool import SimpleConnectionPool
 from psycopg2.extras import RealDictCursor
 
 # Safe JSON conversion for Paths/Enums/etc.
-from core.utils.jsonify import to_jsonable
+from agvision.core.utils.jsonify import to_jsonable
 
 log = logging.getLogger(__name__)
 

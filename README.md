@@ -16,8 +16,8 @@ Unified application for Detection / Segmentation / Classification with a shared 
 ### Classification Runner — Quick Start
 
 ```python
-from core.runners.registry import get_runner
-from core.datasets.classification_folder import ClassificationFolder
+from agvision.core.runners.registry import get_runner
+from agvision.core.datasets.classification_folder import ClassificationFolder
 
 # Dataset adapter (ImageFolder-like):
 ds = ClassificationFolder(root_dir="D:/data/P2/flowers")

@@ -107,7 +107,7 @@ class DatasetConfig(BaseModel):
 
 class ModelConfig(BaseModel):
     """
-    Model loading parameters. The 'format' selects an implementation from core/models/*.
+    Model loading parameters. The 'format' selects an implementation from agvision.core/models/*.
 
     For 'timm' classification, put the architecture in 'name', e.g. 'resnet50'.
     For exported models (torchscript/onnx/tensorrt), put the artifact path in 'weights'.

@@ -1,6 +1,6 @@
 """Fixtures for registry tests."""
 import pytest
-from core.db.client import DBClient
+from agvision.core.db.client import DBClient
 
 @pytest.fixture(autouse=True)
 def cleanup_tables():

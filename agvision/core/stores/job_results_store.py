@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from core.db.client import DBClient, JobStatus
+from agvision.core.db.client import DBClient, JobStatus
 
 
 class JobResultsStore:

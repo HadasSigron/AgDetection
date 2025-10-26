@@ -16,10 +16,10 @@ from agvision.core.runners.registry import get_runner
 from agvision.ui.workers.eval_worker_merge import build_appconfig
 
 # JSON-ability helpers (Path/Enum/etc.)
-from core.utils.jsonify import to_jsonable
+from agvision.core.utils.jsonify import to_jsonable
 
 # DB (JOBS-first)
-from core.db.client import DBClient, JobStatus
+from agvision.core.db.client import DBClient, JobStatus
 
 
 # ----------------------------- helpers -----------------------------

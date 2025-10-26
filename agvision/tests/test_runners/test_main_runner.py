@@ -11,9 +11,9 @@ import json
 import tempfile
 import shutil
 
-from core.config.schema import AppConfig, ModelFormat, TaskType, Domain
-from core.runners.detector_runner import DetectorRunner, _build_detector
-from core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.config.schema import AppConfig, ModelFormat, TaskType, Domain
+from agvision.core.runners.detector_runner import DetectorRunner, _build_detector
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 
 # --- Test Fixtures ---
 

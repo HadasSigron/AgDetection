@@ -7,8 +7,8 @@ import hashlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from core.config.schema import TaskType, Domain, ModelFormat
-from core.db.client import DBClient
+from agvision.core.config.schema import TaskType, Domain, ModelFormat
+from agvision.core.db.client import DBClient
 
 logger = logging.getLogger(__name__)
 

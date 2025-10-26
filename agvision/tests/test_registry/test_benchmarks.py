@@ -5,9 +5,9 @@ import yaml
 import pytest
 from pathlib import Path
 
-from core.config.schema import TaskType, Domain, DatasetConfig
-from core.db.client import DBClient
-from core.registry.benchmarks import BenchmarkStore
+from agvision.core.config.schema import TaskType, Domain, DatasetConfig
+from agvision.core.db.client import DBClient
+from agvision.core.registry.benchmarks import BenchmarkStore
 
 @pytest.fixture
 def db_client():

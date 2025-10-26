@@ -17,10 +17,10 @@ from typing import Any, Dict, List
 
 import pytest
 
-from core.runners.classifier_runner import ClassifierRunner
-from core.config.schema import ModelFormat
-from core.datasets.classification_folder import ClassificationFolderAdapter
-from core.background.cancel_token import CancelToken
+from agvision.core.runners.classifier_runner import ClassifierRunner
+from agvision.core.config.schema import ModelFormat
+from agvision.core.datasets.classification_folder import ClassificationFolderAdapter
+from agvision.core.background.cancel_token import CancelToken
 
 
 # ------------------------------ helpers ------------------------------
@@ -274,7 +274,7 @@ def test_inference_batches_and_writes_predictions_with_probs(tmp_path: Path, mon
             return preds, probs
 
     # Patch the *runner's* symbol (not the registry module)
-    import core.runners.classifier_runner as cr
+    import agvision.core.runners.classifier_runner as cr
     monkeypatch.setattr(cr, "load_classifier", lambda opts: DummyModel(), raising=True)
 
     res = ClassifierRunner().run(_DS(), cfg, cancel_token=None)

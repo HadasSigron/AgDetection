@@ -32,9 +32,9 @@ from agvision.core.preprocessing.registry import get_algorithm
 # Optional:
 # from ui.components.resources_panel import ResourcesPane
 
-from core.db.client import DBClient
-from core.registry.models import ModelRegistry
-from core.config.schema import TaskType, Domain, ModelFormat
+from agvision.core.db.client import DBClient
+from agvision.core.registry.models import ModelRegistry
+from agvision.core.config.schema import TaskType, Domain, ModelFormat
 
 
 def _segmentation_aliases() -> dict[str, str]:
