@@ -24,9 +24,7 @@ from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from agvision.core.background.cancel_token import CancelToken
 from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
-from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
-from agvision.core.background.cancel_token import CancelToken
-from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
+
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
 # Optional:
@@ -245,10 +243,10 @@ class RunnerScreen(QWidget):
         self.worker = EvalWorker(dataset, config, self.cancel)
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
-        self.signals.log.connect(self.progress_panel.on_log)
+        # היה self.signals.log.connect(...) – אין כזה סיגנל
+        self.signals.message.connect(self.progress_panel.on_log)
+        self.signals.error.connect(self.progress_panel.on_log)
         self.signals.finished.connect(self._on_finished)
-        self.worker.start()
-        self.run_controls.set_running(True)
         # optional status message
         try:
             self.statusBar().showMessage("Running evaluation...")
