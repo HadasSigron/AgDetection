@@ -167,7 +167,7 @@ class ClassificationFolderAdapter(BaseAdapter):
     def image_count(self, split: str = "val") -> int:
         return len(self._get_split(split).samples)
 
-    # 👉 aliases for workers that expect different names
+    # aliases for workers that expect different names
     def size(self, split: str = "val") -> int:
         """Alias to image_count for compatibility with workers that expect `size()`."""
         return self.image_count(split)

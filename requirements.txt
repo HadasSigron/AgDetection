@@ -11,3 +11,12 @@ pytest>=7.3.1
 pytest-qt>=4.2.0
 psutil
 loguru>=0.7.0
+
+# Minimal FastAPI Server Dependencies
+fastapi>=0.104.0
+uvicorn>=0.24.0
+python-multipart>=0.0.6
+pydantic>=2.0.0
+
+# Simple HTTP client for PyQt
+requests>=2.25.0

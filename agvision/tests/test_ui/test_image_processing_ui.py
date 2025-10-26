@@ -31,7 +31,7 @@ if str(REPO_ROOT) not in sys.path:
 from ui.state.app_state import AppState  # noqa: E402
 from ui.components.image_processing_dialog import ImageProcessingDialog  # noqa: E402
 from ui.screens.screen_runner import RunnerScreen  # noqa: E402
-from ui.workers.eval_worker import EvalWorker  # noqa: E402
+from agvision.ui.workers.eval_worker import EvalWorker  # noqa: E402
 from core.background.cancel_token import CancelToken  # noqa: E402
 
 
