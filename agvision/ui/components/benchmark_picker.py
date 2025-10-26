@@ -9,13 +9,14 @@ from typing import Any, Dict, Optional, Tuple
 import yaml
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel,
-    QPushButton, QTextEdit, QComboBox
+    QPushButton, QTextEdit, QComboBox,QLineEdit
 )
 
 from core.config.schema import TaskType, Domain
 from core.db.client import DBClient
 from core.registry.benchmarks import BenchmarkStore
 from ui.state.app_state import AppState
+
 
 logger = logging.getLogger(__name__)
 

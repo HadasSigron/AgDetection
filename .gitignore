@@ -114,3 +114,7 @@ agvision/postgresql.exe
 
 *.ex
 
+!agvision/data/.gitkeep
+
+agvision/tests/data/
+tests/data/
