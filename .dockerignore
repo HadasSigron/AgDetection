@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Git / IDE
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Data & artifacts 
+agvision/data/
+**/runs/
+**/outputs/
+**/logs/
+**/images/
+**/datasets/
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.zip
+*.tar
+*.tar.gz
+
+# Misc
+node_modules/
+
+
+.git
+**/__pycache__/
+agvision/tests/
+*.log
