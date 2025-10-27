@@ -1,12 +1,11 @@
 # Python
-__pycache__/
+**/__pycache__/
 *.pyc
 .venv/
 .env
 
 # Git / IDE
 .git/
-.gitignore
 .vscode/
 .idea/
 
@@ -26,9 +25,4 @@ agvision/data/
 
 # Misc
 node_modules/
-
-
-.git
-**/__pycache__/
-agvision/tests/
 *.log
