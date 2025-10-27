@@ -16,7 +16,6 @@ agvision/data/
 **/outputs/
 **/logs/
 **/images/
-**/datasets/
 *.onnx
 *.pt
 *.pth
