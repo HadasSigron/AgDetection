@@ -4,7 +4,7 @@ asyncpg>=0.28.0
 
 # Core numeric / ML
 numpy>=1.26.0
-scikit-learn==1.5.2
+scikit-learn>=1.5.2
 pycocotools>=2.0.7
 
 # OpenCV headless (prevents libGL error)
