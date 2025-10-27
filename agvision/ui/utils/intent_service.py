@@ -1,206 +1,254 @@
 # ui/utils/intent_service.py
 from __future__ import annotations
-import threading
+
+"""
+Production-grade intent service:
+- Multilingual sentence encoder (Sentence-Transformers)
+- Tag head (LogisticRegression/Calibrated) over embeddings   -> required
+- Optional Task head over embeddings                          -> optional
+- Optional TF-IDF fallback for Tag when embedding pipeline is missing
+- Abstention policy (ERROR) via confidence threshold and top-2 margin
+- Single-load model (meant to be constructed once on app startup)
+
+Returned object: IntentPrediction(tag, confidence, meta, task, task_confidence)
+"""
+
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple, Callable
+from typing import Optional, Dict, Any, Tuple, List
 
+import numpy as np
 import joblib
 
+# Sentence-Transformer is optional at import time (handle environments w/o transformers/torch)
 try:
-    # Preferred robust semantic embeddings (multilingual)
     from sentence_transformers import SentenceTransformer
-    _HAS_ST = True
-except Exception:
-    _HAS_ST = False
+except Exception:  # pragma: no cover
+    SentenceTransformer = None  # type: ignore
 
 
 @dataclass
 class IntentPrediction:
-    """
-    Lightweight value object for returning intent predictions.
-    """
+    """A compact prediction container exposed to the UI."""
     tag: str
     confidence: float
     meta: Dict[str, Any]
+    task: Optional[str] = None
+    task_confidence: Optional[float] = None
 
 
 class IntentService:
     """
-    Intent classification service (singleton-like) that loads models once and serves predictions.
-
-    Priority:
-      1) Embedding backend: SentenceTransformer encoder + calibrated classifier (e.g., LogisticRegression with CalibratedClassifierCV).
-      2) TF-IDF pipeline backend (fallback), a scikit-learn Pipeline with predict_proba.
-
-    Safety:
-      - Confidence gating with both absolute threshold and "top-2 margin".
-      - Returns "ERROR" tag when low confidence or when no backend is available.
+    High-level text→intent classifier with optional task head and TF-IDF fallback.
+    Typical construction is done via `IntentService.load(...)`.
     """
-    _instance: Optional["IntentService"] = None
-    _lock = threading.Lock()
-
     ERROR_TAG = "ERROR"
+
+    # ----------------------------- lifecycle -----------------------------
 
     def __init__(
         self,
-        embed_model_name_or_path: Optional[str],
-        embed_clf_path: Optional[str],
-        tfidf_clf_path: Optional[str],
-        confidence_threshold: float = 0.55,
-        top_margin_threshold: float = 0.07,
+        encoder: Optional["SentenceTransformer"],
+        tag_clf: Optional[Any],
+        task_clf: Optional[Any],
+        tfidf_clf: Optional[Any],
+        confidence_threshold: float,
+        top_margin_threshold: float,
     ) -> None:
-        self.confidence_threshold = float(confidence_threshold)
-        self.top_margin_threshold = float(top_margin_threshold)
+        self.encoder = encoder
+        self.tag_clf = tag_clf
+        self.task_clf = task_clf
+        self.tfidf_clf = tfidf_clf
 
-        # Embedding backend
-        self._embed_encoder: Optional["SentenceTransformer"] = None
-        self._embed_clf = None
+        self.threshold = float(confidence_threshold)
+        self.margin = float(top_margin_threshold)
 
-        # TF-IDF fallback
-        self._tfidf_clf = None
+        # Service is available if we have at least one way to produce Tag predictions
+        self.available: bool = (self.tag_clf is not None) or (self.tfidf_clf is not None)
 
-        # Try to initialize the embedding backend
-        if _HAS_ST and embed_model_name_or_path and embed_clf_path and Path(embed_clf_path).exists():
-            try:
-                self._embed_encoder = SentenceTransformer(embed_model_name_or_path)
-                self._embed_clf = joblib.load(embed_clf_path)
-            except Exception:
-                # Graceful degrade: if either fails, treat as unavailable
-                self._embed_encoder = None
-                self._embed_clf = None
+        # Cache class lists for readability in meta
+        self._tag_classes: Optional[List[str]] = None
+        self._task_classes: Optional[List[str]] = None
 
-        # Try to initialize the TF-IDF fallback
-        if tfidf_clf_path and Path(tfidf_clf_path).exists():
-            try:
-                self._tfidf_clf = joblib.load(tfidf_clf_path)
-            except Exception:
-                self._tfidf_clf = None
-
-    # ---------- lifecycle ----------
+        if self.tag_clf is not None and hasattr(self.tag_clf, "classes_"):
+            self._tag_classes = [str(c) for c in list(self.tag_clf.classes_)]
+        if self.task_clf is not None and hasattr(self.task_clf, "classes_"):
+            self._task_classes = [str(c) for c in list(self.task_clf.classes_)]
 
     @classmethod
     def load(
         cls,
         embed_model_name_or_path: Optional[str],
-        embed_clf_path: Optional[str],
-        tfidf_clf_path: Optional[str],
+        embed_clf_path: str,
+        tfidf_clf_path: str = "",
         confidence_threshold: float = 0.55,
         top_margin_threshold: float = 0.07,
+        task_clf_path: Optional[str] = None,
     ) -> "IntentService":
         """
-        Create or return the singleton instance. This is safe to call multiple times.
-        """
-        with cls._lock:
-            if cls._instance is None:
-                cls._instance = cls(
-                    embed_model_name_or_path=embed_model_name_or_path,
-                    embed_clf_path=embed_clf_path,
-                    tfidf_clf_path=tfidf_clf_path,
-                    confidence_threshold=confidence_threshold,
-                    top_margin_threshold=top_margin_threshold,
-                )
-            return cls._instance
+        Construct the service from disk artifacts and optional encoder.
 
-    @property
-    def available(self) -> bool:
+        Args:
+            embed_model_name_or_path: Sentence-Transformer model id or path (for embeddings).
+            embed_clf_path: path to joblib classifier over embeddings (Tag head). REQUIRED for embed path.
+            tfidf_clf_path: optional joblib TF-IDF pipeline (Tag fallback when embeddings unavailable).
+            confidence_threshold: min probability for top-1 to accept.
+            top_margin_threshold: min (p1 - p2) to accept.
+            task_clf_path: optional joblib classifier over embeddings (Task head).
         """
-        True if at least one backend (embedding or TF-IDF) is available.
-        """
-        if self._embed_encoder is not None and self._embed_clf is not None:
-            return True
-        if self._tfidf_clf is not None:
-            return True
-        return False
+        encoder = None
+        if SentenceTransformer is not None and embed_model_name_or_path:
+            try:
+                encoder = SentenceTransformer(embed_model_name_or_path)
+            except Exception:
+                encoder = None  # keep running; we may have TF-IDF fallback
 
-    # ---------- prediction ----------
+        tag_clf = None
+        p_embed = Path(embed_clf_path) if embed_clf_path else None
+        if p_embed and p_embed.exists():
+            try:
+                tag_clf = joblib.load(str(p_embed))
+            except Exception:
+                tag_clf = None
+
+        task_clf = None
+        if task_clf_path:
+            p_task = Path(task_clf_path)
+            if p_task.exists():
+                try:
+                    task_clf = joblib.load(str(p_task))
+                except Exception:
+                    task_clf = None
+
+        tfidf_clf = None
+        p_tfidf = Path(tfidf_clf_path) if tfidf_clf_path else None
+        if p_tfidf and p_tfidf.exists():
+            try:
+                tfidf_clf = joblib.load(str(p_tfidf))
+            except Exception:
+                tfidf_clf = None
+
+        return cls(
+            encoder=encoder,
+            tag_clf=tag_clf,
+            task_clf=task_clf,
+            tfidf_clf=tfidf_clf,
+            confidence_threshold=confidence_threshold,
+            top_margin_threshold=top_margin_threshold,
+        )
+
+    # ----------------------------- utilities -----------------------------
+
+    def _encode(self, text: str) -> Optional[np.ndarray]:
+        """Return (1, D) embedding array or None if encoder is not available."""
+        if not self.encoder or not text:
+            return None
+        try:
+            vec = self.encoder.encode([text], normalize_embeddings=True)
+            return np.asarray(vec, dtype=np.float32)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _top2(proba: np.ndarray) -> Tuple[int, float, float, Optional[int]]:
+        """
+        Given a probability vector, return:
+        top_idx, top_prob, second_prob, second_idx
+        """
+        if proba.size == 0:
+            return -1, 0.0, 0.0, None
+        order = np.argsort(proba)[::-1]
+        top = int(order[0])
+        p1 = float(proba[top])
+        if proba.size > 1:
+            second = int(order[1])
+            p2 = float(proba[second])
+        else:
+            second, p2 = None, 0.0
+        return top, p1, p2, second
+
+    # ------------------------------- predict -------------------------------
 
     def predict(self, text: str) -> IntentPrediction:
         """
-        Public prediction API. Returns ERROR when no backend is available or confidence is low.
+        Predict (Tag, Task?) for the given free text with abstention policy.
+        Strategy:
+          1) Prefer embedding Tag head when available.
+          2) Otherwise use TF-IDF Tag fallback.
+          3) If neither exists -> ERROR.
+          4) If accepted Tag and we have encoder+task_clf -> also predict Task.
         """
         text = (text or "").strip()
-        if not text or not self.available:
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": None, "reason": "unavailable_or_empty"})
+        if not self.available or not text:
+            return IntentPrediction(self.ERROR_TAG, 0.0, {"reason": "model_unavailable_or_empty"})
 
-        # Prefer embedding backend for maximum robustness
-        try:
-            p = self._predict_embed(text)
-            if p is not None:
-                return p
-        except Exception as ex:
-            # Do not explode the UI – return ERROR with diagnostic meta
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": "embed", "exception": str(ex)})
+        # ---- TAG PREDICTION (primary: embed head; fallback: tfidf) ----
+        tag_proba: Optional[np.ndarray] = None
+        tag_classes: List[str] = []
 
-        # Fallback to TF-IDF pipeline
-        try:
-            p = self._predict_tfidf(text)
-            if p is not None:
-                return p
-        except Exception as ex:
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": "tfidf", "exception": str(ex)})
+        # Try embedding-based tag head
+        if self.tag_clf is not None and self.encoder is not None:
+            emb = self._encode(text)
+            if emb is not None:
+                try:
+                    tag_proba = self.tag_clf.predict_proba(emb)[0]
+                    tag_classes = self._tag_classes or [str(c) for c in list(self.tag_clf.classes_)]
+                except Exception:
+                    tag_proba = None
 
-        return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": None, "reason": "no_backend_worked"})
+        # Fallback: TF-IDF tag head
+        if tag_proba is None and self.tfidf_clf is not None:
+            try:
+                tag_proba = self.tfidf_clf.predict_proba([text])[0]
+                tag_classes = [str(c) for c in list(self.tfidf_clf.classes_)]
+            except Exception:
+                tag_proba = None
 
-    # ---------- backends ----------
+        if tag_proba is None:
+            # No way to get tag prediction
+            return IntentPrediction(self.ERROR_TAG, 0.0, {"reason": "no_tag_head_available"})
 
-    def _predict_embed(self, text: str) -> Optional[IntentPrediction]:
-        """
-        Predict using embeddings + calibrated classifier. Returns None if backend unavailable.
-        """
-        if self._embed_encoder is None or self._embed_clf is None:
-            return None
+        # Decide acceptance (threshold + margin)
+        top_idx, p1, p2, _ = self._top2(tag_proba)
+        tag = tag_classes[top_idx]
+        margin_ok = (p1 - p2) >= self.margin
+        if (p1 < self.threshold) or (not margin_ok):
+            return IntentPrediction(
+                self.ERROR_TAG,
+                p1,
+                meta={"tag": {"dist": tag_proba.tolist(), "classes": tag_classes}},
+            )
 
-        import numpy as np
+        # ---- TASK PREDICTION (optional; requires encoder + task_clf) ----
+        task: Optional[str] = None
+        task_conf: Optional[float] = None
+        task_meta: Dict[str, Any] = {}
 
-        # Encode to sentence embeddings (normalize for cosine-like geometry)
-        emb = self._embed_encoder.encode([text], normalize_embeddings=True)  # shape: (1, d)
-        probs = self._embed_clf.predict_proba(np.asarray(emb))[0]            # shape: (C,)
+        if self.task_clf is not None and self.encoder is not None:
+            emb = self._encode(text)
+            if emb is not None:
+                try:
+                    t_proba = self.task_clf.predict_proba(emb)[0]
+                    t_classes = self._task_classes or [str(c) for c in list(self.task_clf.classes_)]
+                    t_idx, t1, _, _ = self._top2(t_proba)
+                    task = str(t_classes[t_idx])
+                    task_conf = float(t1)
+                    task_meta = {"dist": t_proba.tolist(), "classes": t_classes}
+                except Exception:
+                    task = None
+                    task_conf = None
 
-        classes_ = getattr(self._embed_clf, "classes_", None)
-        if classes_ is None:
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": "embed", "reason": "no_classes"})
+        # ---- assemble meta and return ----
+        meta = {
+            "tag": {"dist": tag_proba.tolist(), "classes": tag_classes},
+        }
+        if task_meta:
+            meta["task"] = task_meta
 
-        max_idx = int(np.argmax(probs))
-        sorted_probs = np.sort(probs)[::-1]
-        top = float(sorted_probs[0])
-        second = float(sorted_probs[1]) if len(sorted_probs) > 1 else 0.0
-        margin = top - second
-        tag = str(classes_[max_idx])
-        dist = {str(c): float(p) for c, p in zip(classes_, probs)}
-
-        if top < self.confidence_threshold or margin < self.top_margin_threshold:
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": "embed", "margin": margin, "dist": dist})
-        return IntentPrediction(tag, top, {"backend": "embed", "margin": margin, "dist": dist})
-
-    def _predict_tfidf(self, text: str) -> Optional[IntentPrediction]:
-        """
-        Predict using a TF-IDF scikit-learn Pipeline (fallback). Returns None if backend unavailable.
-        """
-        if self._tfidf_clf is None:
-            return None
-
-        import numpy as np
-
-        pipe = self._tfidf_clf
-        probs = pipe.predict_proba([text])[0]
-        classes_ = getattr(pipe, "classes_", None)
-        if classes_ is None:
-            # Some pipelines keep classes_ on the last step
-            last = getattr(pipe, "steps", [None])[-1]
-            estimator = last[1] if last else None
-            classes_ = getattr(estimator, "classes_", None)
-        if classes_ is None:
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": "tfidf", "reason": "no_classes"})
-
-        max_idx = int(np.argmax(probs))
-        sorted_probs = np.sort(probs)[::-1]
-        top = float(sorted_probs[0])
-        second = float(sorted_probs[1]) if len(sorted_probs) > 1 else 0.0
-        margin = top - second
-        tag = str(classes_[max_idx])
-        dist = {str(c): float(p) for c, p in zip(classes_, probs)}
-
-        if top < self.confidence_threshold or margin < self.top_margin_threshold:
-            return IntentPrediction(self.ERROR_TAG, 0.0, {"backend": "tfidf", "margin": margin, "dist": dist})
-        return IntentPrediction(tag, top, {"backend": "tfidf", "margin": margin, "dist": dist})
+        return IntentPrediction(
+            tag=str(tag),
+            confidence=float(p1),
+            meta=meta,
+            task=task,
+            task_confidence=task_conf,
+        )
