@@ -59,10 +59,21 @@ class App(QApplication):
 
 
     def _go_to_runner(self):
-        # Make sure the runner reflects the just-selected task
-        if hasattr(self.screen_runner, "on_task_changed"):
-            self.screen_runner.on_task_changed()
+        # Make sure the runner reflects the just-selected task/tab/benchmark
+        if hasattr(self.screen_runner, "sync_from_state"):
+            try:
+                self.screen_runner.sync_from_state()
+            except Exception:
+                pass
+        elif hasattr(self.screen_runner, "on_task_changed"):
+            # Backward-compat: at least refresh by task if sync_from_state is missing
+            try:
+                self.screen_runner.on_task_changed()
+            except Exception:
+                pass
+
         self.stack.setCurrentWidget(self.screen_runner)
+
 
 def main():
     # Allow running from repo root or from ui/
