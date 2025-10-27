@@ -12,7 +12,9 @@ RUN mkdir -p /etc/pip && printf "%s\n" \
     "[global]" \
     "index-url = https://pypi.org/simple" \
     "extra-index-url = https://download.pytorch.org/whl/cpu" \
-    "trusted-host = pypi.org files.pythonhosted.org download.pytorch.org" \
+    "trusted-host = pypi.org" \
+    "trusted-host = files.pythonhosted.org" \
+    "trusted-host = download.pytorch.org" \
     "timeout = 60" \
     > /etc/pip.conf
 
@@ -21,8 +23,7 @@ WORKDIR /app
 # Copy requirements first (for better layer caching)
 COPY requirements.txt .
 
-# Upgrade pip tooling, then install all deps (torch picked up via extra-index-url)
-# Use a pip cache mount to speed up rebuilds
+# Install dependencies
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install --upgrade pip setuptools wheel && \
     pip install --no-cache-dir -r requirements.txt
