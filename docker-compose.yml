@@ -2,16 +2,16 @@ services:
   db:
     image: postgres:15
     environment:
-      POSTGRES_DB: agdetection
-      POSTGRES_USER: aguser
-      POSTGRES_PASSWORD: agpassword
+      POSTGRES_DB: ${AG_DB_NAME}
+      POSTGRES_USER: ${AG_DB_USER}
+      POSTGRES_PASSWORD: ${AG_DB_PASSWORD}
     # ports:
     #   - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./agvision/docker/init_db:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aguser -d agdetection"]
+      test: ["CMD-SHELL", "pg_isready -U ${AG_DB_USER} -d ${AG_DB_NAME}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -23,10 +23,10 @@ services:
         condition: service_healthy
     environment:
       PGHOST: db
-      PGUSER: aguser
-      PGPASSWORD: agpassword
-      PGDATABASE: agdetection
-      PGPORT: 5432
+      PGUSER: ${AG_DB_USER}
+      PGPASSWORD: ${AG_DB_PASSWORD}
+      PGDATABASE: ${AG_DB_NAME}
+      PGPORT: ${AG_DB_PORT}
       MIGRATIONS_DIR: /migrations
     volumes:
       - ./agvision/docker/migrations:/migrations
@@ -43,12 +43,11 @@ services:
       migrator:
         condition: service_completed_successfully
     environment:
-      # Point server to the DB service
       AG_DB_HOST: db
-      AG_DB_PORT: 5432
-      AG_DB_NAME: agdetection
-      AG_DB_USER: aguser
-      AG_DB_PASSWORD: agpassword
+      AG_DB_PORT: ${AG_DB_PORT}
+      AG_DB_NAME: ${AG_DB_NAME}
+      AG_DB_USER: ${AG_DB_USER}
+      AG_DB_PASSWORD: ${AG_DB_PASSWORD}
     ports:
       - "8000:8000"
     volumes:
