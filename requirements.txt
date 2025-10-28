@@ -31,3 +31,19 @@ requests>=2.25.0
 torch>=2.1.0
 torchvision>=0.16.0
 torchaudio>=2.1.0
+# Simple HTTP client for PyQt
+requests>=2.25.0
+
+# Queue and Background Processing
+redis>=5.0.0
+celery>=5.3.0
+kombu>=5.3.0
+flower>=2.0.0
+
+# Database (optional - for persistent task storage)
+aiosqlite>=0.19.0
+sqlalchemy>=2.0.0
+alembic>=1.12.0
+
+# Monitoring
+prometheus-client>=0.18.0

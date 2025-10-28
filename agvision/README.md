@@ -1,4 +1,38 @@
-# AgVision Core Library
+# AgVision - Large Scale Multi-Client Architecture
+
+**Professional ML evaluation system with load balancing and high-concurrency support**
+
+## 🚀 Quick Start
+
+```bash
+docker-compose up --build -d
+```
+
+**Verify system:**
+```bash
+curl http://localhost/api/v1/health
+```
+
+**Services:**
+- **API**: http://localhost/api/v1/health
+- **Monitoring**: http://localhost/flower/
+- **Load Balancer**: http://localhost:8080/nginx_status
+
+**Load Testing:**
+```bash
+cd load_tests
+npm install -g artillery
+artillery run load_test_config.yml
+```
+
+**Stop system:**
+```bash
+docker-compose down
+```
+
+---
+
+## AgVision Core Library
 
 Internal library documentation for developers using AgVision programmatically.
 
