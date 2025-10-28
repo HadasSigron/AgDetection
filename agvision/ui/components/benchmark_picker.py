@@ -17,6 +17,8 @@ from agvision.core.db.client import DBClient
 from agvision.core.registry.benchmarks import BenchmarkStore
 from agvision.ui.state.app_state import AppState
 
+CONFIGS_DIR = Path(__file__).resolve().parents[2] / "configs"
+
 
 logger = logging.getLogger(__name__)
 
@@ -249,7 +251,7 @@ class BenchmarkPicker(QWidget):
             domain, task = self._current_filters()
             task_dir = _task_to_dir(task)
             domain_dir = _domain_to_dir(domain)
-            yaml_dir = Path(f"configs/benchmarks/{task_dir}/{domain_dir}")
+            yaml_dir = CONFIGS_DIR / "benchmarks" / task_dir / domain_dir
 
             if not yaml_dir.exists():
                 msg = f"[Import] Cannot import benchmarks: directory {yaml_dir} not found"
