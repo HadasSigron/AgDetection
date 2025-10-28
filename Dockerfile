@@ -8,15 +8,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 # Make pip use a global config (fix SSL + add PyTorch CPU index)
-RUN mkdir -p /etc/pip && printf "%s\n" \
-    "[global]" \
-    "index-url = https://pypi.org/simple" \
-    "extra-index-url = https://download.pytorch.org/whl/cpu" \
-    "trusted-host = pypi.org" \
-    "trusted-host = files.pythonhosted.org" \
-    "trusted-host = download.pytorch.org" \
-    "timeout = 60" \
-    > /etc/pip.conf
+# Use env vars for pip (avoids duplicate keys)
+ENV PIP_INDEX_URL="https://pypi.org/simple" \
+    PIP_EXTRA_INDEX_URL="https://download.pytorch.org/whl/cpu" \
+    PIP_TRUSTED_HOST="pypi.org files.pythonhosted.org download.pytorch.org" \
+    PIP_DEFAULT_TIMEOUT="60"
+
 
 WORKDIR /app
 
