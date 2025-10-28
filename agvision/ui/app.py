@@ -1,6 +1,9 @@
 # """PyQt application entry-point (placeholder)."""
 from __future__ import annotations
 import sys
+
+import torch
+
 from pathlib import Path
 from PyQt6.QtWidgets import QApplication, QStackedWidget
 
