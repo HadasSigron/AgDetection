@@ -54,7 +54,7 @@ class BenchmarkPicker(QWidget):
 
         # Resolve YAML path by convention, then fallback to treating ID as a full path.
         domain_folder = (self.state.domain or "P2").lower()
-        yaml_path = Path(f"configs/benchmarks/{domain_folder}/{bench_id}.yaml")
+        yaml_path = Path(f"agvision/configs/benchmarks/{domain_folder}/{bench_id}.yaml")
         if not yaml_path.exists():
             yaml_path = Path(bench_id)  # allow full path input
         if not yaml_path.exists():
