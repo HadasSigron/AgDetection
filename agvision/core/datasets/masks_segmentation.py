@@ -61,7 +61,13 @@ class MaskSegmentationFolderAdapter(BaseAdapter):
             # load image and mask as numpy arrays
             img = np.array(Image.open(s.path).convert("RGB"))
             mask = np.array(Image.open(s.mask_path).convert("L"))
-            yield {"id": str(Path(s.path).stem), "image": img, "mask": mask}
+            yield {
+                "id": s.id,
+                "image": img,
+                "mask": mask,
+                "path": s.path,
+                "mask_path": s.mask_path
+            }
 
     # Keep iter_samples for backward compatibility (yields same structure)
     def iter_samples(self) -> Iterator[Dict[str, Any]]:

@@ -233,21 +233,60 @@ class RunnerScreen(QWidget):
           - connect signals,
           - start the worker and flip UI-run state.
         """
-        # create cancel token for eval
+        yaml_path = self.state.benchmark_yaml
+
+        # Auto-model from AppState
+        fmt = (self.state.model_format or "").strip().lower()
+        if fmt in (".onnx",):
+            fmt = "onnx"
+        auto_model = {
+            "format": fmt or "onnx",
+            "path": self.state.model_file,
+            "imgsz": 640,
+        }
+
+        # Domain override from tabs
+        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        dom = dom_map.get(self.state.domain, "plant_disease")
+
+        # Device/batch overrides + domain
+        dev = (self.state.device or "Auto").strip().lower()
+        dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
+        overrides = {
+            "domain": dom,
+            "eval": {
+                "device": dev,
+                "batch_size": int(self.state.batch_size or 2),
+            }
+        }
+
         self.cancel = CancelToken()
-        self.worker = EvalWorker(dataset, config, self.cancel)
+        
+        # Use worker (tries API first, falls back to local automatically)
+        self.progress_panel.on_log("Starting evaluation (API with local fallback)...")
+        
+        self.worker = create_worker(
+            benchmark_yaml=str(yaml_path),
+            auto_model=auto_model,
+            overrides=overrides,
+            cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
+            server_url=self._get_server_url()
+        )
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
-        self.signals.log.connect(self.progress_panel.on_log)
+        self.signals.message.connect(self.progress_panel.on_log)
+        self.signals.error.connect(self.progress_panel.on_log)
+        self.signals.result.connect(self._on_worker_result)
         self.signals.finished.connect(self._on_finished)
-        self.worker.start()
+
+        QThreadPool.globalInstance().start(self.worker)
+
         self.run_controls.set_running(True)
-        # optional status message
-        try:
-            self.statusBar().showMessage("Running evaluation...")
-        except Exception:
-            # RunnerScreen may not have a statusBar method — ignore if absent
-            pass
+        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+        self.metrics_table.set_filter_mode(
+            "current" if self.chk_show_current_only.isChecked() else "all"
+        )
 
     def _on_run(self) -> None:
         # Pick a default table layout until the worker returns the real task
@@ -421,66 +460,6 @@ class RunnerScreen(QWidget):
         # reset/cancel event and worker references
         self._preproc_cancel_event = None
         self._preproc_worker = None
-        yaml_path = self.state.benchmark_yaml
-
-        # Auto-model from AppState
-        fmt = (self.state.model_format or "").strip().lower()
-        if fmt in (".onnx",):
-            fmt = "onnx"
-        auto_model = {
-            "format": fmt or "onnx",
-            "path": self.state.model_file,
-            "imgsz": 640,
-        }
-
-        # Domain override from tabs
-        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-        dom = dom_map.get(self.state.domain, "plant_disease")
-
-        # Device/batch overrides + domain
-        dev = (self.state.device or "Auto").strip().lower()
-        dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
-        overrides = {
-            "domain": dom,
-            "eval": {
-                "device": dev,
-                "batch_size": int(self.state.batch_size or 2),
-            }
-        }
-
-        self.cancel = CancelToken()
-        
-        # Use simple worker (tries API first, falls back to local automatically)
-        self.progress_panel.on_log("Starting evaluation (API with local fallback)")
-        
-        self.worker = create_worker(
-            benchmark_yaml=str(yaml_path),
-            auto_model=auto_model,
-            overrides=overrides,
-            cancel_token=self.cancel,
-            force_local=self._is_local_mode_forced(),
-            server_url=self._get_server_url()
-        )
-        
-        # For local worker compatibility, set cancel_token if supported
-        if hasattr(self.worker, 'cancel_token'):
-            self.worker.cancel_token = self.cancel
-        self.signals = self.worker.signals
-        self.signals.progress.connect(self.progress_panel.on_progress)
-        self.signals.message.connect(self.progress_panel.on_log)
-        self.signals.error.connect(self.progress_panel.on_log)
-
-        # IMPORTANT: add row on 'result' (not on 'finished'), so there is one row per run
-        self.signals.result.connect(self._on_worker_result)
-        self.signals.finished.connect(self._on_finished)
-
-        QThreadPool.globalInstance().start(self.worker)
-
-        self.run_controls.set_running(True)
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-        self.metrics_table.set_filter_mode(
-            "current" if self.chk_show_current_only.isChecked() else "all"
-        )
 
 
 
@@ -509,9 +488,11 @@ class RunnerScreen(QWidget):
           - append exactly one row
         """
         try:
+            self.progress_panel.on_log(f"[DEBUG] Received result payload: {list(payload.keys())}")
             task = str(payload.get("task", self.state.taskType or "Segmentation"))
             raw_metrics = dict(payload.get("metrics", {}) or {})
             artifacts = dict(payload.get("artifacts", {}) or {})
+            self.progress_panel.on_log(f"[DEBUG] Metrics: {raw_metrics}")
 
             # Choose table layout by task (affects header columns)
             self.metrics_table.set_task_type(task)
