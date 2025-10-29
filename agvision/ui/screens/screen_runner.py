@@ -269,21 +269,59 @@ class RunnerScreen(QWidget):
           - connect signals,
           - start the worker and flip UI-run state.
         """
-        # create cancel token for eval
+        yaml_path = self.state.benchmark_yaml
+
+        # Auto-model from AppState
+        fmt = (self.state.model_format or "").strip().lower()
+        if fmt in (".onnx",):
+            fmt = "onnx"
+        auto_model = {
+            "format": fmt or "onnx",
+            "path": self.state.model_file,
+            "imgsz": 640,
+        }
+
+        # Domain override from tabs
+        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        dom = dom_map.get(self.state.domain, "plant_disease")
+
+        # Device/batch overrides + domain
+        dev = (self.state.device or "Auto").strip().lower()
+        dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
+        overrides = {
+            "domain": dom,
+            "eval": {
+                "device": dev,
+                "batch_size": int(self.state.batch_size or 2),
+            }
+        }
+
         self.cancel = CancelToken()
-        self.worker = EvalWorker(dataset, config, self.cancel)
+        
+        # Use worker (tries API first, falls back to local automatically)
+        self.progress_panel.on_log("Starting evaluation (API with local fallback)...")
+        
+        self.worker = create_worker(
+            benchmark_yaml=str(yaml_path),
+            auto_model=auto_model,
+            overrides=overrides,
+            cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
+            server_url=self._get_server_url()
+        )
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
-        # היה self.signals.log.connect(...) – אין כזה סיגנל
         self.signals.message.connect(self.progress_panel.on_log)
         self.signals.error.connect(self.progress_panel.on_log)
+        self.signals.result.connect(self._on_worker_result)
         self.signals.finished.connect(self._on_finished)
-        # optional status message
-        try:
-            self.statusBar().showMessage("Running evaluation...")
-        except Exception:
-            # RunnerScreen may not have a statusBar method — ignore if absent
-            pass
+
+        QThreadPool.globalInstance().start(self.worker)
+
+        self.run_controls.set_running(True)
+        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+        self.metrics_table.set_filter_mode("current")
+
 
     def _on_run(self) -> None:
         # Table layout
@@ -459,109 +497,9 @@ class RunnerScreen(QWidget):
         # reset/cancel event and worker references
         self._preproc_cancel_event = None
         self._preproc_worker = None
-        yaml_path = self.state.benchmark_yaml
 
-        fmt = (self.state.model_format or "").strip().lower()
-        if fmt in (".onnx",):
-            fmt = "onnx"
-        auto_model = {
-            "format": fmt or "onnx",
-            "path": self.state.model_file,
-            "imgsz": 640,
-            "signature": getattr(self.state, "model_signature", None),
-        }
 
-        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-        dom = dom_map.get(self.state.domain, "plant_disease")
 
-        dev = (self.state.device or "Auto").strip().lower()
-        dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
-        overrides: Dict[str, Any] = {
-            "domain": dom,
-            "eval": {"device": dev, "batch_size": int(self.state.batch_size or 2)}
-        }
-
-        # Resolve enums
-        try:
-            task_val = getattr(self.state, "taskType", None)
-            if isinstance(task_val, str):
-                task_val = TaskType(task_val.lower())
-        except Exception:
-            task_val = TaskType.detection
-
-        try:
-            domain_val = Domain(dom)
-        except Exception:
-            domain_val = Domain.plant_disease
-
-        # Register model now
-        weights_path = getattr(self.state, "model_file", None)
-        fmt_str = getattr(self.state, "model_format", None)
-        arch_name = getattr(self.state, "model_arch", None)
-        if not weights_path or not fmt_str:
-            QMessageBox.warning(self, "Missing model", "Model file or format is missing.")
-            return
-
-        try:
-            db = DBClient()
-            registry = ModelRegistry(db)
-            fmt_enum = fmt_str if hasattr(fmt_str, "value") else ModelFormat(fmt_str)
-            name_for_db = arch_name or Path(weights_path).stem
-
-            model_id = registry.ensure_registered(
-                name=name_for_db,
-                format=fmt_enum,
-                task=task_val,
-                domain=domain_val,
-                weights_path=Path(weights_path),
-                extra_metadata={"source": "run_click", "arch": arch_name}
-            )
-            overrides.setdefault("model", {})
-            overrides["model"]["id"] = model_id
-            overrides.setdefault("task", getattr(task_val, "value", task_val))
-            overrides.setdefault("domain", getattr(domain_val, "value", domain_val))
-            if getattr(self.state, "benchmark_id", None):
-                overrides.setdefault("benchmark", {})
-                overrides["benchmark"]["id"] = str(self.state.benchmark_id)
-
-            self.state.model_id = model_id
-            self.state.run_overrides = overrides
-            self.progress_panel.on_log(f"[UI] Model ensured in DB (id: {model_id})")
-        except Exception as e:
-            QMessageBox.critical(self, "DB error", f"Failed to register model in DB:\n{e}")
-            return
-
-        # Start worker
-        self.cancel = CancelToken()
-        
-        # Use simple worker (tries API first, falls back to local automatically)
-        self.progress_panel.on_log("Starting evaluation (API with local fallback)")
-        
-        self.worker = create_worker(
-            benchmark_yaml=str(yaml_path),
-            auto_model=auto_model,
-            overrides=overrides,
-            cancel_token=self.cancel,
-            force_local=self._is_local_mode_forced(),
-            server_url=self._get_server_url()
-        )
-        
-        # For local worker compatibility, set cancel_token if supported
-        if hasattr(self.worker, 'cancel_token'):
-            self.worker.cancel_token = self.cancel
-        self.signals = self.worker.signals
-        self.signals.progress.connect(self.progress_panel.on_progress)
-        self.signals.message.connect(self.progress_panel.on_log)
-        self.signals.error.connect(self.progress_panel.on_log)
-        self.signals.result.connect(self._on_worker_result)
-        self.signals.finished.connect(self._on_finished)
-        QThreadPool.globalInstance().start(self.worker)
-
-        self.run_controls.set_running(True)
-
-        # Lock view to current benchmark
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-        self.metrics_table.set_filter_mode("current")
 
     def _on_stop(self) -> None:
         # stop preproc if running
@@ -581,9 +519,11 @@ class RunnerScreen(QWidget):
 
     def _on_worker_result(self, payload: dict) -> None:
         try:
+            self.progress_panel.on_log(f"[DEBUG] Received result payload: {list(payload.keys())}")
             task = str(payload.get("task", self.state.taskType or "Segmentation"))
             raw_metrics = dict(payload.get("metrics", {}) or {})
             artifacts = dict(payload.get("artifacts", {}) or {})
+            self.progress_panel.on_log(f"[DEBUG] Metrics: {raw_metrics}")
 
             self.metrics_table.set_task_type(task)
             metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)

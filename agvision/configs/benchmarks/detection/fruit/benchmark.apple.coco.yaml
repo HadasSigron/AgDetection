@@ -6,7 +6,7 @@ benchmark_name: "Apple-MinneApple-COCO-detection"
 
 dataset:
   kind: coco_detection
-  root: "C:/data/apple-coco-detection/detection/"
+  root: "C:/data/detection/apple-coco-detection/"
   split: "test"
   img_dir: "images"
   ann_file: "annotations.json"
