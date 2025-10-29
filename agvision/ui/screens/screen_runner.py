@@ -362,13 +362,63 @@ class RunnerScreen(QWidget):
         # Otherwise — no preproc requested; start eval directly
         self._start_eval_worker(base_dataset, config)
 
+    def get_selected_image_paths(self):
+        """
+        Get image paths from the currently loaded benchmark/dataset.
+        Returns a list of absolute image paths.
+        """
+        try:
+            if not self.state.benchmark_yaml:
+                return []
+            
+            # Build config using the same approach as EvalWorker
+            from agvision.ui.workers.eval_worker_merge import build_appconfig
+            from agvision.core.datasets.factory import build_dataset_adapter
+            
+            # Provide a dummy model config to avoid validation errors
+            # We only need the dataset, not the model
+            dummy_model = {
+                "format": "onnx",
+                "path": "dummy.onnx",  # Will be ignored
+            }
+            
+            bench_cfg = build_appconfig(
+                benchmark_yaml=self.state.benchmark_yaml,
+                auto_model=dummy_model,
+                model_name=None,
+                overrides=None
+            )
+            
+            # Build dataset adapter
+            dataset = build_dataset_adapter(bench_cfg)
+            
+            # Extract image paths from the dataset
+            paths = []
+            if hasattr(dataset, '_samples'):
+                # For MaskSegmentationFolderAdapter and similar
+                for s in dataset._samples:
+                    paths.append(s.path)
+            elif hasattr(dataset, 'image_paths'):
+                paths = dataset.image_paths()
+            else:
+                # Fallback: iterate and collect paths
+                for sample in dataset:
+                    if 'path' in sample:
+                        paths.append(sample['path'])
+            
+            return paths[:100]  # Limit to first 100 images for preprocessing
+        except Exception as e:
+            import logging
+            logging.exception("Failed to get image paths from benchmark")
+            return []
+
     def _build_preproc_batch_for_algorithm(self):
         """
         Build the batch that the preproc algorithm expects.
         Currently: read selected images (paths) and return list of dicts with id,image,meta.
         You may change this to match your dataset source.
         """
-        paths = getattr(self, "get_selected_image_paths", lambda: [])()
+        paths = self.get_selected_image_paths()
         if not paths:
             QMessageBox.warning(self, "No images", "No selected image paths available for preprocessing.")
             return []
