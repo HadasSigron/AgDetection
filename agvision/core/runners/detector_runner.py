@@ -1,54 +1,141 @@
-﻿from __future__ import annotations
+﻿# core/runners/detector_runner.py
+from __future__ import annotations
 
 import json
 import os
+import importlib.util
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple, Optional
+from typing import Any, Dict, Iterable, List, Tuple
 
 from core.runners.base import BaseRunner
 from core.config.schema import AppConfig, ModelFormat
 from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.eval.runs import make_run_dir
-from core.eval.reporter import save_predictions, save_summary
 from core.metrics.detection import compute_metrics_from_config
+from core.eval.reporter import save_summary
 
-# Prefer-ONNX conversion orchestrator (optional; keep graceful fallback)
-try:
-    from core.convert.manager import ModelConverter  # noqa: F401
-except Exception:
-    ModelConverter = None  # type: ignore[assignment]
+# Object Storage (MinIO/S3)
+from core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
+from core.io.storage_service import upload_file, download_file
 
+# Incremental/resume helpers for detection streaming
 from core.eval.incremental import (
-    PredictionsWriter, ResumeContext, discover_done_ids,
-    mark_done_local, mark_done_s3,
-    compute_config_signature, should_disable_resume, write_config_signature,
+    PredictionsWriter,
+    ResumeContext,
+    discover_done_ids,
+    mark_done_local,
+    mark_done_s3,
+    compute_config_signature,
+    should_disable_resume,
+    write_config_signature,
 )
 
-
-# Detector registry loader (optional, depending on your registry module)
+# Optional registry loader
 try:
     from core.models.registry import load_detector as _registry_load_detector  # noqa: F401
-except Exception:
-    _registry_load_detector = None  # type: ignore[assignment]
+except Exception:  # pragma: no cover
+    _registry_load_detector = None  # type: ignore[misc]
 
-# S3/MinIO integration (exact same surface as classifier/segmenter)
-from core.io.storage_service import upload_file, download_file, list_objects
-from core.io.minio_integration import (
-    ensure_model_registered_once,
-    upload_run_artifacts,
-)
-
-# Optional class_map parsing (JSON/YAML)
+# Optional ONNX conversion manager
 try:
-    import yaml  # used only if a mapping file is YAML
+    from core.convert.manager import ModelConverter  # type: ignore
+except Exception:
+    ModelConverter = None  # type: ignore
+
+# Optional YAML (only if class_map is a YAML file/string)
+try:
+    import yaml
 except Exception:  # pragma: no cover
     yaml = None
 
 
-# ============================== helpers =======================================
+# ------------------------------- small utils ----------------------------------
+
+def _safe_str(x: object) -> str:
+    """Return a filesystem-safe string for path segments and identifiers."""
+    try:
+        val = getattr(x, "value", x)
+    except Exception:
+        val = x
+    return str(val).replace(os.sep, "_").replace(":", "_").strip()
+
+
+def _task_name(_: AppConfig) -> str:
+    """Canonical task name for artifacts layout."""
+    return "Detection"
+
+
+def _resolve_domain(cfg: AppConfig) -> str:
+    """Resolve domain from cfg with safe fallback."""
+    if getattr(cfg, "domain", None) is not None:
+        return _safe_str(cfg.domain)
+    b = getattr(cfg, "benchmark", None)
+    if b and getattr(b, "domain", None) is not None:
+        return _safe_str(b.domain)
+    return "default"
+
+
+def _resolve_benchmark(cfg: AppConfig) -> str:
+    """Resolve benchmark id/name from cfg with safe fallback."""
+    for key in ("benchmark_id", "benchmark_name"):
+        v = getattr(cfg, key, None)
+        if v:
+            return _safe_str(v)
+    b = getattr(cfg, "benchmark", None)
+    if b:
+        for key in ("id", "name"):
+            v = getattr(b, key, None)
+            if v:
+                return _safe_str(v)
+    return "benchmark"
+
+
+def _runs_root(cfg: AppConfig) -> Path:
+    """Resolve runs root directory from cfg (outputs/paths) with default fallback."""
+    root = getattr(getattr(cfg, "outputs", None), "root_dir", None)
+    if root:
+        return Path(str(root))
+    root = getattr(getattr(cfg, "paths", None), "runs_root", None)
+    if root:
+        return Path(str(root))
+    return Path("runs")
+
+
+def _out_dir(cfg: AppConfig) -> Path:
+    """
+    Create the per-run output directory.
+
+    Layout:
+        runs/<Task>/<Domain>/<Benchmark>/<YYYYmmdd_%H%M%S>/
+
+    If cfg.eval.params['out_dir'] is provided, it is used verbatim.
+    """
+    params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+    user_out = params.get("out_dir")
+    if user_out:
+        p = Path(str(user_out))
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    root = _runs_root(cfg)
+    out = (
+        root
+        / _task_name(cfg)
+        / _resolve_domain(cfg)
+        / _resolve_benchmark(cfg)
+        / datetime.now().strftime("%Y%m%d_%H%M%S")
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def _resolve_run_id(out_dir: Path) -> str:
+    """Use RUN_ID from env when provided; otherwise the out_dir leaf (timestamp)."""
+    return os.getenv("RUN_ID") or out_dir.name
+
 
 def _is_cancelled(token: Any | None) -> bool:
-    """Best-effort cancellation check. Supports tokens with .is_set() or truthy flags."""
+    """Cooperative cancel check (supports objects exposing .is_set())."""
     try:
         return bool(token and token.is_set())
     except Exception:
@@ -56,7 +143,7 @@ def _is_cancelled(token: Any | None) -> bool:
 
 
 def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
-    """Normalized iteration over dataset adapters."""
+    """Adapter-agnostic iteration over samples/images."""
     if hasattr(dataset, "iter_samples"):
         return dataset.iter_samples()
     if hasattr(dataset, "iter_images"):
@@ -64,11 +151,11 @@ def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
     return iter(dataset)
 
 
-
-
-
 def _image_ids(dataset: Any) -> List[int]:
-    """Collect image ids for metrics alignment (COCO-style if available)."""
+    """
+    Resolve image ids for metrics alignment (COCO-style if available).
+    Tries dataset.image_ids(), then dataset.coco_gt().getImgIds(), then per-sample 'id'.
+    """
     if hasattr(dataset, "image_ids"):
         xs = dataset.image_ids()
         return xs if isinstance(xs, list) else list(xs)
@@ -84,88 +171,10 @@ def _image_ids(dataset: Any) -> List[int]:
         return []
 
 
-def _out_dir(cfg: AppConfig) -> Path:
-    """Create standard run directory via reporter.make_run_dir (already used across project)."""
-    return make_run_dir(cfg)
-
-
-def _safe_str(x: object) -> str:
-    """Render enums/objects to clean path segments (no os.sep/colon)."""
-    try:
-        val = getattr(x, "value", x)
-    except Exception:
-        val = x
-    s = str(val)
-    return s.replace(os.sep, "_").replace(":", "_").strip()
-
-
-def _resolve_domain(cfg: AppConfig) -> str:
-    if hasattr(cfg, "domain") and cfg.domain is not None:
-        return _safe_str(cfg.domain)
-    if hasattr(cfg, "benchmark") and getattr(cfg.benchmark, "domain", None) is not None:
-        return _safe_str(cfg.benchmark.domain)
-    return "default"
-
-
-def _resolve_benchmark(cfg: AppConfig) -> str:
-    for key in ("benchmark_id", "benchmark_name"):
-        if hasattr(cfg, key) and getattr(cfg, key):
-            return _safe_str(getattr(cfg, key))
-    if hasattr(cfg, "benchmark"):
-        for key in ("id", "name"):
-            if hasattr(cfg.benchmark, key) and getattr(cfg.benchmark, key):
-                return _safe_str(getattr(cfg.benchmark, key))
-    return "benchmark"
-
-
-
-def _build_s3_artifacts_prefix(cfg: AppConfig, run_dir: Path) -> str:
-    """
-    Canonical S3 prefix aligned with upload_run_artifacts():
-      <ARTIFACTS_PREFIX>/<Task>/<Domain>/<Benchmark>/<timestamp>/
-    """
-    base = os.getenv("ARTIFACTS_PREFIX", "agvision").rstrip("/")
-    task = "Detection"
-    domain = _resolve_domain(cfg)
-    bench = _resolve_benchmark(cfg)
-    ts = run_dir.name
-    return f"{base}/{task}/{domain}/{bench}/{ts}"
-
-
-
-
-def _resolve_run_id(out_dir: Path) -> str:
-    """RUN_ID from env or out_dir leaf (timestamp)."""
-    return os.getenv("RUN_ID") or out_dir.name
-
-
-def _list_completed_image_ids(run_id: str) -> set[int]:
-    """
-    Resume scaffold:
-      query S3 for keys under artifacts/{run_id}/ and parse overlay_<id>.png
-      (enable once you actually upload per-sample overlays during the run).
-    """
-    try:
-        keys = list_objects(os.getenv("ARTIFACTS_BUCKET", "artifacts"), f"artifacts/{run_id}/")
-    except Exception:
-        return set()
-    done: set[int] = set()
-    for k in keys:
-        tail = k.rsplit("/", 1)[-1]
-        if tail.startswith("overlay_") and tail.endswith(".png"):
-            mid = tail[len("overlay_"):-len(".png")]
-            if mid.isdigit():
-                done.add(int(mid))
-    return done
-
-
-# ------------------------- class-map normalization ----------------------------
+# -------------------------- class map normalization ----------------------------
 
 def _read_mapping_file(path: Path) -> Dict[int, int]:
-    """
-    Read a mapping file (JSON/YAML).
-    Expected: { <dataset_category_id>: <model_class_index>, ... }
-    """
+    """Read a mapping file (JSON/YAML). Expected: {dataset_cat_id: model_cls_idx}."""
     text = path.read_text(encoding="utf-8")
     data: Any
     if path.suffix.lower() == ".json":
@@ -175,7 +184,6 @@ def _read_mapping_file(path: Path) -> Dict[int, int]:
             raise RuntimeError("PyYAML is required to read a YAML class_map file. Install pyyaml.")
         data = yaml.safe_load(text)
     else:
-        # Try JSON first, then YAML
         try:
             data = json.loads(text)
         except Exception:
@@ -198,13 +206,11 @@ def _normalize_class_map(cfg: AppConfig) -> Tuple[Dict[int, int], Dict[int, int]
     raw = getattr(cfg.dataset, "class_map", None)
     if raw in (None, {}, []):
         return {}, {}
-    # dict/list inline
     if isinstance(raw, dict):
         d2m = {int(k): int(v) for k, v in raw.items()}
     elif isinstance(raw, list):
         d2m = {int(i): int(v) for i, v in enumerate(raw)}
     else:
-        # path or inline string
         s = str(raw).strip()
         if s and s[0] in "{[":
             try:
@@ -237,232 +243,184 @@ def _normalize_class_map(cfg: AppConfig) -> Tuple[Dict[int, int], Dict[int, int]
     return d2m, m2d
 
 
-# ========================== detector building/loading ==========================
+# ---------------------- detector loading (ONNX-first) --------------------------
 
-def _dynamic_detector_from_script(cfg: AppConfig):
+def _dynamic_detector_from_script(cfg: AppConfig) -> Any:
     """
-    Build a detector from a user Python script (models/<name>.py) with entrypoint 'build' (default)
-    or cfg.model.extra['entrypoint'].
+    Build a detector via user script.
+    Lookup: cfg.model.extra['script_path'] or models/<cfg.model.name>.py
+    Entrypoint: cfg.model.extra['entrypoint'] or 'build'
     """
-    from importlib.util import spec_from_file_location, module_from_spec
     extra = dict(getattr(cfg.model, "extra", {}) or {})
-    script_path = Path(str(extra.get("script_path") or (Path("models") / f"{cfg.model.name}.py")))
-    spec = spec_from_file_location(script_path.stem, script_path.resolve())
+    entry_name = str(extra.get("entrypoint", "build"))
+    script_path = Path(str(extra["script_path"])) if extra.get("script_path") else (Path("models") / f"{cfg.model.name}.py")
+
+    sp = script_path.expanduser().resolve()
+    if not sp.exists():
+        raise FileNotFoundError(f"Script plugin not found: {sp}")
+    spec = importlib.util.spec_from_file_location(sp.stem, sp)
     if spec is None or spec.loader is None:
-        raise ImportError(f"Failed to import detector script: {script_path}")
-    module = module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[arg-type]
-    entry = getattr(module, str(extra.get("entrypoint", "build")))
-    return entry(cfg)
+        raise ImportError(f"Failed to load module spec for: {sp}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # type: ignore[assignment]
+
+    if not hasattr(module, entry_name):
+        raise AttributeError(f"Entrypoint '{entry_name}' not found in {script_path}.")
+    return getattr(module, entry_name)(cfg)
 
 
-def _build_detector_registry(cfg: AppConfig):
-    """Legacy/registry loader without ONNX preference (kept for fallback)."""
-    if cfg.model.format == ModelFormat.script:
-        return _dynamic_detector_from_script(cfg)
-    if _registry_load_detector is None:
-        raise NotImplementedError("No registry loader available for detectors.")
-
-    params = getattr(cfg.eval, "params", {}) or {}
-    w = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
-    iou_thr = float(params.get("iou_threshold", params.get("nms_iou", 0.45)))
-    conf_thr = float(params.get("conf_threshold", 0.25))
-
-    return _registry_load_detector({
-        "model_path": str(Path(str(w)).as_posix()) if w else "",
-        "device": getattr(cfg.eval, "device", "cpu"),
-        "imgsz": int(getattr(cfg.model, "imgsz", 640) or 640),
-        "conf_threshold": conf_thr,
-        "iou_threshold": iou_thr,
-    })
-
-
-def _load_detector_with_onnx(cfg: AppConfig):
+def _load_detector_with_onnx(cfg: AppConfig) -> Any:
     """
-    Prefer-ONNX load path:
-      * script → dynamic
-      * else try ModelConverter.ensure_onnx(...)
-      * else fall back to original weights via registry
+    ONNX-first loader for detection:
+      1) script plugin → build dynamically
+      2) ModelConverter.ensure_onnx(...) → load ONNX via registry
+      3) fallback → load original weights via registry
     """
     if cfg.model.format == ModelFormat.script:
         return _dynamic_detector_from_script(cfg)
     if _registry_load_detector is None:
-        raise NotImplementedError("No registry loader available for detectors.")
+        raise NotImplementedError("No detector registry loader is available.")
 
-    # Resolve weights
     weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
     if weights_obj is None:
-        raise ValueError("Model weights/path not specified (cfg.model.weights/path).")
+        raise ValueError("Model weights/path not specified in cfg.model (weights/path).")
     weights = Path(str(weights_obj)).expanduser().resolve()
 
-    # Device
     device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
     try:
-        import torch
-        device = "cuda:0" if (str(device_raw).lower() == "auto" and torch.cuda.is_available()) else str(device_raw)
+        import torch  # type: ignore
+        device = "cuda:0" if str(device_raw).lower() == "auto" and torch.cuda.is_available() else str(device_raw)
     except Exception:
         device = str(device_raw)
 
     imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
-    params = getattr(cfg.eval, "params", {}) or {}
-    extra = dict(getattr(cfg.model, "extra", {}) or {})
-
+    params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+    extra = getattr(cfg.model, "extra", {}) or {}
     iou_thr = float(params.get("iou_threshold", params.get("nms_iou", 0.45)))
     conf_thr = float(params.get("conf_threshold", 0.25))
 
-    # Try ONNX conversion (if manager available)
     if ModelConverter is not None:
         try:
+            from inspect import signature
+
             conv = ModelConverter()
-            report = conv.ensure_onnx(
-                weights,
-                imgsz=imgsz,
-                opset=extra.get("opset", params.get("opset", None)),
-                simplify=bool(extra.get("simplify", params.get("simplify", True))),
-                dynamic=bool(extra.get("dynamic", params.get("dynamic", False))),
-                trusted=bool(extra.get("trusted", params.get("trusted", False))),
-            )
-            if report.success and report.onnx and Path(report.onnx).exists():
-                return _registry_load_detector({
-                    "model_path": str(Path(report.onnx).as_posix()),
-                    "device": device,
-                    "imgsz": imgsz,
-                    "conf_threshold": conf_thr,
-                    "iou_threshold": iou_thr,
-                })
-        except Exception as e:  # non-fatal
-            print(f"[WARN] ONNX conversion failed or unavailable: {e}")
+            candidate_kwargs = {
+                "imgsz": imgsz,
+                "opset": extra.get("opset", params.get("opset")),
+                "simplify": bool(extra.get("simplify", params.get("simplify", True))),
+                "dynamic": bool(extra.get("dynamic", params.get("dynamic", False))),
+                "trusted": bool(extra.get("trusted", params.get("trusted", False))),
+                "task": "detect",
+            }
+            allowed = {k: v for k, v in candidate_kwargs.items() if k in signature(conv.ensure_onnx).parameters}
+            report = conv.ensure_onnx(weights, **allowed)
+            if getattr(report, "success", False) and getattr(report, "onnx", None):
+                return _registry_load_detector(
+                    {
+                        "model_path": Path(report.onnx).as_posix(),
+                        "device": device,
+                        "imgsz": imgsz,
+                        "conf_threshold": conf_thr,
+                        "iou_threshold": iou_thr,
+                    }
+                )
+        except Exception:
+            # Non-fatal; fall back to original weights
+            pass
 
-    # Fallback: original weights
-    return _registry_load_detector({
-        "model_path": str(weights.as_posix()),
-        "device": device,
-        "imgsz": imgsz,
-        "conf_threshold": conf_thr,
-        "iou_threshold": iou_thr,
-    })
+    return _registry_load_detector(
+        {
+            "model_path": weights.as_posix(),
+            "device": device,
+            "imgsz": imgsz,
+            "conf_threshold": conf_thr,
+            "iou_threshold": iou_thr,
+        }
+    )
 
 
-# ================================ runner =======================================
-
-def _flush_batch(model: Any,
-                 batch: List[Dict[str, Any]],
-                 metas: List[Dict[str, Any]],
-                 out: List[Dict[str, Any]],
-                 model_to_dataset_cls: Dict[int, int] | None = None) -> None:
-    """
-    Batch through the detector (batch-only API), append COCO-format predictions.
-
-    Model contract:
-      predict_batch(paths) -> List[List[(x1, y1, x2, y2, score, cls_id)]]
-    """
-    m2d = model_to_dataset_cls or {}
-    paths = [str(sample["path"]) for sample in batch]
-    for dets, meta in zip(model.predict_batch(paths), metas):
-        img_id = int(meta["id"])
-        for (x1, y1, x2, y2, score, cls_id) in dets:
-            cls_id = int(cls_id)
-            ds_cat = int(m2d.get(cls_id, cls_id))  # model class -> dataset category
-            out.append({
-                "image_id": img_id,
-                "category_id": ds_cat,
-                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],  # COCO [x,y,w,h]
-                "score": float(score),
-            })
-
+# --------------------------------- runner --------------------------------------
 
 class DetectorRunner(BaseRunner):
     """
-    Detection runner with MinIO integration:
-      * Optional pre-run model download by key
-      * One-time model registration (idempotent)
-      * Post-run metrics.json upload and run artifacts upload
-      * Resume scaffold (if you upload per-sample overlays during run)
+    AppConfig-native detection runner with:
+      - ONNX-first loading (graceful fallback)
+      - Incremental, streaming COCO predictions (atomic writer)
+      - Cloud-aware resume markers (local + MinIO)
+      - MinIO uploads: metrics/report, core artifacts, full snapshot
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
-        """
-        Detection runner with cloud-aware resume (local + MinIO markers),
-        atomic predictions writing (optional), and config-signature guard.
-        Produces COCO-style predictions and standard metrics via compute_metrics_from_config.
-        """
-        # ---------------- paths / ids ----------------
-        run_dir = _out_dir(cfg)
-        img_ids = _image_ids(dataset)
-        run_id = _resolve_run_id(run_dir)
-
-        # ---------------- resume switches + config guard ----------------
-        resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
-        cfg_sig = compute_config_signature(cfg)
-        if resume_enabled and should_disable_resume(run_dir, cfg_sig):
-            resume_enabled = False
-        write_config_signature(run_dir, cfg_sig)
-
-        # Buckets + canonical S3 prefix (aligned with upload_run_artifacts)
-        artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
+        out_dir = _out_dir(cfg)
+        rid = _resolve_run_id(out_dir)
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
-        s3_prefix = _build_s3_artifacts_prefix(cfg, run_dir)
+        artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
+        model_bucket = os.getenv("MODEL_BUCKET", "models")
+        _batch_counter = {"i": 0}
 
-        # ---------------- pre-run: model sync (optional) ----------------
+        # ----------------------- pre-run: model pull + register ----------------
         try:
             model_name = getattr(cfg.model, "name", None)
             model_ver = getattr(cfg.model, "version", None)
-            local_weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
-            if model_name and model_ver and local_weights:
+            local_w = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+            if model_name and model_ver and local_w:
                 key = f"models/{model_name}/{model_ver}/model.onnx"
-                download_file(os.getenv("MODEL_BUCKET", "models"), key, Path(str(local_weights)), skip_if_exists=True)
+                download_file(model_bucket, key, Path(str(local_w)), skip_if_exists=True)
+            if local_w:
+                lw = Path(str(local_w)).expanduser().resolve()
+                name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
+                ensure_model_registered_once(lw, name_hint=name_hint)
         except Exception as e:
-            print(f"[WARN] pre-run model download skipped: {e}")
+            print(f"[WARN] pre-run model ops skipped: {e}")
 
-        # ---------------- one-time model registration -------------------
-        try:
-            local_weights = (getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None))
-            if not local_weights:
-                raise ValueError("cfg.model.weights/path is not set.")
-            local_weights_path = Path(str(local_weights)).expanduser().resolve()
-            if not local_weights_path.exists():
-                raise FileNotFoundError(f"Local model weights not found: {local_weights_path}")
-            name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
-            ensure_model_registered_once(local_weights_path, name_hint=name_hint)
-        except Exception as e:
-            print(f"[WARN] MinIO model registration skipped: {e}")
+        # --------------------------- eval-only path ---------------------------
+        eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
+        strict = bool(eval_params.get("metrics_strict", True))
+        preds_cfg = eval_params.get("predictions_json")
 
-        # ---------------- eval-only path ----------------
-        params = getattr(cfg.eval, "params", {}) or {}
-        requested = list(getattr(cfg.eval, "metrics", []) or [])
-        strict = bool(params.get("metrics_strict", True))
+        img_ids = _image_ids(dataset)
 
-        preds_cfg = params.get("predictions_json")
         if preds_cfg:
             preds_path = str(preds_cfg)
         else:
-            # --------------- inference path ---------------
+            # --------------------------- inference path -----------------------
+            # Resume control via config signature guard (same pattern as your detection draft)
+            resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
+            cfg_sig = compute_config_signature(cfg)
+            if resume_enabled and should_disable_resume(out_dir, cfg_sig):
+                resume_enabled = False
+            write_config_signature(out_dir, cfg_sig)
+
+            # Load detector (ONNX-first)
             model = _load_detector_with_onnx(cfg)
             if not hasattr(model, "predict_batch"):
-                raise TypeError("Detector model must implement predict_batch(paths) -> list-of-detections per sample.")
+                raise TypeError("Detector model must implement predict_batch(paths).")
 
-            # Build class maps once (dataset<->model)
+            # Optional class-id mapping (dataset<->model)
             _, model_to_dataset = _normalize_class_map(cfg)
 
-            # --- discover done set (local + S3 markers) ---
-            # COCO-style uses 'image_id' in predictions; some adapters expose 'id'.
+            # Discover done ids (local + S3) for resume by image_id/id
             done_ids: set[str] = set()
             if resume_enabled:
-                ctx = ResumeContext(run_dir=run_dir, s3_bucket=artifacts_bucket, s3_prefix=s3_prefix, id_keys=["image_id", "id"])
+                ctx = ResumeContext(
+                    run_dir=out_dir,
+                    s3_bucket=artifacts_bucket,
+                    s3_prefix=f"artifacts/{rid}/",
+                    id_keys=["image_id", "id"],
+                )
                 done_ids = discover_done_ids(ctx)
 
-            # Option A (recommended): atomic, streaming predictions writer
-            preds_path = Path(run_dir) / "predictions.json"
-            writer = PredictionsWriter(preds_path)
+            # Streaming, atomic predictions file (COCO list of records)
+            preds_path_p = Path(out_dir) / "predictions.json"
+            writer = PredictionsWriter(preds_path_p)
 
-            bs = int(getattr(cfg.eval, "batch_size", 1) or 1)
+            bs = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
             batch: List[Dict[str, Any]] = []
             metas: List[Dict[str, Any]] = []
 
-            def _append_coco_records(records: List[Dict[str, Any]]) -> None:
-                """
-                Append COCO records to predictions.json atomically.
-                """
+            def _append(records: List[Dict[str, Any]]) -> None:
+                """Append COCO records atomically."""
                 writer.append_many(records)
 
             for sample in _iter_samples(dataset):
@@ -477,108 +435,160 @@ class DetectorRunner(BaseRunner):
                 batch.append(sample)
 
                 if len(batch) >= bs:
-                    # Run model and append predictions
+                    # Inference
                     paths = [str(s["path"]) for s in batch]
-                    batch_records: List[Dict[str, Any]] = []
-                    for dets, meta in zip(model.predict_batch(paths), metas):
+                    det_batches = model.predict_batch(paths)
+
+                    # Build COCO records
+                    out_records: List[Dict[str, Any]] = []
+                    for dets, meta in zip(det_batches, metas):
                         img_id = int(meta["id"])
                         for (x1, y1, x2, y2, score, cls_id) in dets:
                             cls_id = int(cls_id)
-                            ds_cat = int(model_to_dataset.get(cls_id, cls_id))  # model class -> dataset category
-                            batch_records.append({
-                                "image_id": img_id,
-                                "category_id": ds_cat,
-                                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],  # COCO [x,y,w,h]
-                                "score": float(score),
-                            })
-                    if batch_records:
-                        _append_coco_records(batch_records)
+                            ds_cat = int(model_to_dataset.get(cls_id, cls_id))
+                            out_records.append(
+                                {
+                                    "image_id": img_id,
+                                    "category_id": ds_cat,
+                                    "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
+                                    "score": float(score),
+                                }
+                            )
 
-                    # Mark progress (local + S3) per sample to enable cross-machine resume
+                    if out_records:
+                        _append(out_records)
+
+                    # Upload tiny overlay placeholders (progress visibility like classifier)
+                    _batch_counter["i"] += 1
+                    batch_idx = _batch_counter["i"]
+                    try:
+                        import tempfile
+                        for m in metas:
+                            img_id = int(m["id"])
+                            key = f"artifacts/{rid}/{batch_idx}/overlay_{img_id}.png"
+                            with tempfile.NamedTemporaryFile(delete=False) as tmp:
+                                tmp_path = Path(tmp.name)
+                            tmp_path.write_bytes(b"")  # zero-byte placeholder
+                            upload_file(artifacts_bucket, key, tmp_path)
+                            try:
+                                tmp_path.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+                    except Exception as e:
+                        print(f"[WARN] overlay upload failed for batch {batch_idx}: {e}")
+
+                    # Mark resume progress (local + S3)
                     for m in metas:
                         sid_str = str(int(m["id"]))
                         try:
-                            mark_done_local(run_dir, sid_str)
-                            if artifacts_bucket and s3_prefix:
-                                mark_done_s3(artifacts_bucket, s3_prefix, sid_str)
+                            mark_done_local(out_dir, sid_str)
+                            mark_done_s3(artifacts_bucket, f"artifacts/{rid}/", sid_str)
                         except Exception as e:
                             print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
 
                     batch.clear()
                     metas.clear()
 
+            # Flush tail
             if batch and not _is_cancelled(cancel_token):
                 paths = [str(s["path"]) for s in batch]
-                batch_records: List[Dict[str, Any]] = []
-                for dets, meta in zip(model.predict_batch(paths), metas):
+                det_batches = model.predict_batch(paths)
+                out_records: List[Dict[str, Any]] = []
+                for dets, meta in zip(det_batches, metas):
                     img_id = int(meta["id"])
                     for (x1, y1, x2, y2, score, cls_id) in dets:
                         cls_id = int(cls_id)
                         ds_cat = int(model_to_dataset.get(cls_id, cls_id))
-                        batch_records.append({
-                            "image_id": img_id,
-                            "category_id": ds_cat,
-                            "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
-                            "score": float(score),
-                        })
-                if batch_records:
-                    _append_coco_records(batch_records)
+                        out_records.append(
+                            {
+                                "image_id": img_id,
+                                "category_id": ds_cat,
+                                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
+                                "score": float(score),
+                            }
+                        )
+                if out_records:
+                    _append(out_records)
+
+                try:
+                    _batch_counter["i"] += 1
+                    batch_idx = _batch_counter["i"]
+                    import tempfile
+                    for m in metas:
+                        img_id = int(m["id"])
+                        key = f"artifacts/{rid}/{batch_idx}/overlay_{img_id}.png"
+                        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+                            tmp_path = Path(tmp.name)
+                        tmp_path.write_bytes(b"")
+                        upload_file(artifacts_bucket, key, tmp_path)
+                        try:
+                            tmp_path.unlink(missing_ok=True)
+                        except Exception:
+                            pass
+                except Exception as e:
+                    print(f"[WARN] overlay upload failed for batch {batch_idx}: {e}")
 
                 for m in metas:
                     sid_str = str(int(m["id"]))
                     try:
-                        mark_done_local(run_dir, sid_str)
-                        if artifacts_bucket and s3_prefix:
-                            mark_done_s3(artifacts_bucket, s3_prefix, sid_str)
+                        mark_done_local(out_dir, sid_str)
+                        mark_done_s3(artifacts_bucket, f"artifacts/{rid}/", sid_str)
                     except Exception as e:
                         print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
 
-            # Option B (legacy): accumulate in memory and save once at end.
-            # If you prefer that, you can keep using save_predictions(run_dir, preds_coco).
+            preds_path = str(preds_path_p)
 
-            # Make sure preds_path is a str for downstream metrics call
-            preds_path = str(preds_path)
-
-        # ---------------- metrics ----------------
+        # ------------------------------ metrics ------------------------------
         metrics = compute_metrics_from_config(
-            dataset, preds_path, img_ids, requested=requested, strict=strict
+            dataset,
+            preds_path,
+            _image_ids(dataset),
+            requested=requested,
+            strict=strict,
         )
 
-        # Keep the classic reporter summary (CSV/JSON/etc.)
-        save_summary(run_dir, metrics, {
-            "task": "Detection",
-            "domain": _resolve_domain(cfg),
-            "benchmark": _resolve_benchmark(cfg),
-        })
-
-        # Write a canonical metrics.json (handy for S3)
-        metrics_path = Path(run_dir) / "metrics.json"
-        metrics_path.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
-
-        # Upload metrics.json to metrics/{run_id}/metrics.json
+        # Save + upload metrics artifacts (same as classifier)
+        (out_dir / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+        save_summary(
+            out_dir,
+            metrics,
+            {"task": "detection", "domain": getattr(cfg, "domain", "unknown"), "benchmark": getattr(cfg, "benchmark_name", "")},
+        )
         try:
-            metrics_key = f"metrics/{run_id}/metrics.json"
-            upload_file(metrics_bucket, metrics_key, metrics_path)
+            upload_file(metrics_bucket, f"metrics/{rid}/metrics.json", out_dir / "metrics.json")
+            upload_file(metrics_bucket, f"metrics/{rid}/report.csv", out_dir / "report.csv")
         except Exception as e:
-            print(f"[WARN] metrics upload failed: {e}")
+            print(f"[WARN] metrics/report upload failed: {e}")
 
-        # Upload the whole run dir as artifacts (complete snapshot)
+        # ------------------ Minimal explicit artifact uploads ------------------
+        try:
+            prefix = f"artifacts/{rid}/"
+            for fname in ("predictions.json", "progress.json", "run_config.json", "config.used.json"):
+                fpath = out_dir / fname
+                if fpath.exists():
+                    upload_file(artifacts_bucket, prefix + fname, fpath)
+        except Exception as e:
+            print(f"[WARN] core artifacts upload failed: {e}")
+
+        # Full run snapshot
         try:
             ctx = {
-                "task": "Detection",
+                "task": _task_name(cfg),
                 "domain": _resolve_domain(cfg),
                 "benchmark": _resolve_benchmark(cfg),
-                "timestamp": run_dir.name,
+                "timestamp": out_dir.name,
             }
-            upload_run_artifacts(run_dir, ctx)
+            upload_run_artifacts(out_dir, ctx)
         except Exception as e:
             print(f"[WARN] artifacts upload skipped: {e}")
 
-        return ensure_runner_result({
-            "metrics": metrics,
-            "artifacts": {
-                "predictions_json": str(preds_path),
-                "run_dir": str(run_dir),
-                "run_id": run_id,
-            },
-        })
+        return ensure_runner_result(
+            {
+                "metrics": metrics,
+                "artifacts": {
+                    "predictions_json": str(preds_path),
+                    "run_dir": str(out_dir),
+                    "run_id": rid,
+                },
+            }
+        )
