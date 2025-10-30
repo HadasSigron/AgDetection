@@ -60,10 +60,21 @@ class JobResultsStore:
         rows = self.db.list_jobs(model_id=model_id, benchmark_id=benchmark_id, status=None, limit=1)
         return rows[0] if rows else None
 
-    def get_best_job(self, model_id: str, benchmark_id: str, metric: str, higher_is_better: bool = True) -> Optional[Dict[str, Any]]:
-        return self.db.get_best_job(model_id=model_id, benchmark_id=benchmark_id, metric=metric, higher_is_better=higher_is_better)
+    def get_best_job(
+        self,
+        model_id: str,
+        benchmark_id: str,
+        metric: str,
+        higher_is_better: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        return self.db.get_best_job(
+            model_id=model_id,
+            benchmark_id=benchmark_id,
+            metric=metric,
+            higher_is_better=higher_is_better,
+        )
 
-    # ---- Cleanup (stub; artifacts נשמרים בטבלת artifacts) ----
+    # ---- Cleanup (stub; artifacts are persisted in the artifacts table) ----
     def cleanup_artifacts(self, days_to_keep: int = 30, dry_run: bool = True) -> List[Path]:
         _ = datetime.utcnow() - timedelta(days=days_to_keep)
         return []
