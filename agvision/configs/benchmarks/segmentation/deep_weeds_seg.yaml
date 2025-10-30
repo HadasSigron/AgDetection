@@ -1,0 +1,46 @@
+# Benchmark Configuration: Deep Weeds Segmentation
+# Dataset: deep-weeds-segmentation-paper.v1i.yolov8
+# Task: Weed segmentation for agricultural applications
+
+name: deep_weeds_seg
+task: segmentation
+domain: weeds
+
+dataset:
+  kind: masks_segmentation
+  root: "agvision/data/benchmarks/segmentation/deep-weeds-segmentation"
+  img_dir: "train/images"
+  mask_dir: "masks/train"
+  classes: 
+    - chinee_apple
+    - lantana
+    - parkinsonia
+    - parthenium
+    - prickly_acacia
+    - rubber_vine
+    - siam_weed
+    - snake_weed
+  transforms:
+    resize: [640, 640]
+
+model:
+  format: ultralytics
+  path: "yolov8n-seg.pt"
+  imgsz: 640
+  device: "auto"
+  conf: 0.25
+  iou: 0.45
+
+eval:
+  batch_size: 8
+  num_workers: 2
+  device: auto
+  metrics: [miou, dice, pixel_accuracy]
+  params:
+    resize_policy: max
+    conf_threshold: 0.25
+    iou_threshold: 0.45
+
+paths:
+  runs_root: runs/deep_weeds
+
