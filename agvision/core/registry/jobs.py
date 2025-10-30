@@ -8,8 +8,8 @@ from core.db.client import DBClient, JobStatus
 
 class JobResultsStore:
     """
-    Jobs-only persistence API: יצירה/עדכון/שאילתות על טבלת JOBS.
-    זהו המקום ה"נכון" ברמת שכבת ה-Registry (UI לא נוגע ישירות ב-DBClient).
+    Jobs-only persistence API: create/update/query on the JOBS table.
+    This is the "correct" place at the registry layer (UI does not touch DBClient directly).
     """
 
     def __init__(self, db_client: Optional[DBClient] = None) -> None:
@@ -26,7 +26,7 @@ class JobResultsStore:
         metrics: Optional[Dict[str, Any]] = None,
         status: str = JobStatus.COMPLETED.value,
     ) -> bool:
-        # בטבלת JOBS אין artifacts_path/runtime_sec — נשמור רק metrics + status
+        # In the JOBS table we don't have artifacts_path/runtime_sec — store only metrics + status
         return self.db.save_job_results(job_id=job_id, metrics=metrics, status=status)
 
     def update_status(self, job_id: str, status: str, error_message: Optional[str] = None) -> bool:
