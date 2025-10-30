@@ -29,8 +29,9 @@ class ProgressPanel(QWidget):
         self.bar.setValue(0)
         self.logs.clear()
 
-    def on_progress(self, value: int):
-        self.bar.setValue(value)
+    def on_progress(self, value):
+        """Update progress bar. Accepts int or float."""
+        self.bar.setValue(int(value))
 
     def on_log(self, text: str):
         self.logs.append(text)

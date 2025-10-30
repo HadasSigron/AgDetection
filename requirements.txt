@@ -1,23 +1,36 @@
-# Database requirements
+# Database
 psycopg[binary,pool]>=3.1.9
 asyncpg>=0.28.0
 
-# Existing requirements
-PyQt6>=6.4.0
-numpy>=1.24.0
-opencv-python>=4.7.0
-PyYAML>=6.0
-pytest>=7.3.1
-pytest-qt>=4.2.0
-psutil
-loguru>=0.7.0
+# Core numeric / ML
+numpy>=1.26.0
+scikit-learn>=1.5.2
+pycocotools>=2.0.7
 
-# Minimal FastAPI Server Dependencies
+# OpenCV headless (prevents libGL error)
+opencv-python-headless>=4.7.0
+
+# FastAPI stack
 fastapi>=0.104.0
 uvicorn>=0.24.0
 python-multipart>=0.0.6
 pydantic>=2.0.0
 
+# Misc
+PyYAML>=6.0
+psutil
+loguru>=0.7.0
+requests>=2.25.0
+
+# (Optional for dev only)
+# pytest>=7.3.1
+# pytest-qt>=4.2.0
+# PyQt6>=6.4.0
+
+# PyTorch (CPU build)
+torch>=2.1.0
+torchvision>=0.16.0
+torchaudio>=2.1.0
 # Simple HTTP client for PyQt
 requests>=2.25.0
 
