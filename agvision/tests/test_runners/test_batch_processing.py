@@ -7,7 +7,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 from typing import Dict, List, Any
 
-from agvision.core.runners.detector_runner import _flush_batch
+from core.runners.detector_runner import _flush_batch
 
 # --- Test Fixtures ---
 

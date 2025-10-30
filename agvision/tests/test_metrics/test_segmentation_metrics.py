@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import pytest
 
-from agvision.core.metrics.segmentation import compute_metrics_from_config
+from core.metrics.segmentation import compute_metrics_from_config
 
 
 # ------------------------------- test utils ----------------------------------

@@ -23,8 +23,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from agvision.core.runners.classifier_runner import ClassifierRunner
-from agvision.core.config import load_config_from_dict
+from core.runners.classifier_runner import ClassifierRunner
+from core.config import load_config_from_dict
 
 
 # --------- Test doubles ---------

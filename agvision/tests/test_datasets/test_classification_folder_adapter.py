@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from agvision.core.datasets.classification_folder import ClassificationFolderAdapter
+from core.datasets.classification_folder import ClassificationFolderAdapter
 
 
 def _mk(p: Path) -> None:

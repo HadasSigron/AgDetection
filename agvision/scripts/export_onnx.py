@@ -6,7 +6,7 @@ Returns path to produced ONNX file or raises.
 from __future__ import annotations
 from pathlib import Path
 from typing import Tuple, Optional
-from agvision.core.convert.manager import ModelConverter
+from core.convert.manager import ModelConverter
 
 def export_to_onnx(weights: str, out: str, input_size: Tuple[int,int,int,int] | None = None, imgsz: int = 640, opset: Optional[int] = None, simplify: bool = True, dynamic: bool = False, trusted: bool = False) -> str:
     """
@@ -34,6 +34,6 @@ def export_to_onnx(weights: str, out: str, input_size: Tuple[int,int,int,int] | 
     produced = Path(report.onnx)
     if produced.resolve() != out_p.resolve():
         data = produced.read_bytes()
-        from agvision.core.convert.utils import atomic_write_bytes
+        from core.convert.utils import atomic_write_bytes
         atomic_write_bytes(out_p, data)
     return str(out_p)

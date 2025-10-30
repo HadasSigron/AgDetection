@@ -23,7 +23,7 @@ from typing import Optional
 from PyQt6.QtCore import Qt, QThreadPool
 from PyQt6.QtWidgets import QWidget, QLabel, QHBoxLayout, QMessageBox
 
-from agvision.ui.workers.download_all_current_run import DownloadAllCurrentRunWorker
+from ui.workers.download_all_current_run import DownloadAllCurrentRunWorker
 
 
 class RunDownloadLink(QWidget):

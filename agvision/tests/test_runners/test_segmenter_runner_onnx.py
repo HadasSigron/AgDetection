@@ -30,8 +30,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from agvision.core.runners.segmenter_runner import SegmenterRunner
-from agvision.core.config import load_config_from_dict
+from core.runners.segmenter_runner import SegmenterRunner
+from core.config import load_config_from_dict
 
 
 # -----------------------------

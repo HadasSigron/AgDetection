@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from unittest.mock import MagicMock
 
-from agvision.core.runners.detector_runner import _iter_samples, _image_ids
+from core.runners.detector_runner import _iter_samples, _image_ids
 
 
 def test_iter_samples_dict():

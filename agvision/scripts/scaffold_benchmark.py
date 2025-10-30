@@ -1,7 +1,7 @@
 # scripts/scaffold_benchmark.py
 from __future__ import annotations
 from pathlib import Path
-from agvision.core.logging_config import get_logger
+from core.logging_config import get_logger
 
 logger = get_logger("scripts.scaffold_benchmark")
 

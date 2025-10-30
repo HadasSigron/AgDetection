@@ -69,7 +69,7 @@ except Exception:
 
 # Classification (required)
 try:
-    from agvision.core.datasets.classification_folder import ClassificationFolderAdapter
+    from core.datasets.classification_folder import ClassificationFolderAdapter
     register_dataset("classification_folder", ClassificationFolderAdapter.from_config)
     register_dataset("classification",        ClassificationFolderAdapter.from_config)   # alias
     register_dataset("imagefolder",           ClassificationFolderAdapter.from_config)   # alias

@@ -7,7 +7,7 @@ Unit tests for conversion utils (hashing, atomic write, file lock).
 from __future__ import annotations
 
 from pathlib import Path
-from agvision.core.convert import utils as utils_mod
+from core.convert import utils as utils_mod
 
 
 def test_compute_file_hash(tmp_path: Path):

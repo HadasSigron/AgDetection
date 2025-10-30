@@ -2,7 +2,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, Any, List, Iterator, Optional
 from pycocotools.coco import COCO
-from agvision.core.datasets.base import BaseAdapter
+from core.datasets.base import BaseAdapter
 
 class COCODetectionAdapter(BaseAdapter):
     """

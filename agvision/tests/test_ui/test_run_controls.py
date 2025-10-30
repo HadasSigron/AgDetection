@@ -8,8 +8,8 @@ repo_root = Path(__file__).resolve().parents[2]
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from agvision.ui.state.app_state import AppState
-from agvision.ui.components.run_controls import RunControls
+from ui.state.app_state import AppState
+from ui.components.run_controls import RunControls
 
 def test_run_controls_emits_and_sets_state(qtbot):
     state = AppState()

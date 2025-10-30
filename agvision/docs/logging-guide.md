@@ -7,7 +7,7 @@ The project has been migrated to a comprehensive logging system using Loguru. Al
 ## Basic Usage
 
 ```python
-from agvision.core.logging_config import get_logger
+from core.logging_config import get_logger
 
 # Create a logger with custom name
 logger = get_logger("my_module")

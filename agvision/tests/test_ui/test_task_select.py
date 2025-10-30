@@ -12,8 +12,8 @@ repo_root = Path(__file__).resolve().parents[2]
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from agvision.ui.state.app_state import AppState
-from agvision.ui.screens.screen_task_select import TaskSelectScreen
+from ui.state.app_state import AppState
+from ui.screens.screen_task_select import TaskSelectScreen
 
 @pytest.mark.parametrize("choice", ["Detection", "Classification", "Segmentation"])
 def test_task_select_sets_state_and_emits(choice, qtbot):

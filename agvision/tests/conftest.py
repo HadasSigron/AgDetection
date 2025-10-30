@@ -33,7 +33,7 @@ def prevent_show(monkeypatch):
 @pytest.fixture
 def app_state():
     """Provide a fresh AppState for each test."""
-    from agvision.ui.state.app_state import AppState
+    from ui.state.app_state import AppState
     return AppState()
 
 @pytest.fixture

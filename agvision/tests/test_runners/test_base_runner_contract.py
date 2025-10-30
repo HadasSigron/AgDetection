@@ -2,13 +2,13 @@
 import pytest
 
 try:
-    from agvision.core.runners.base import BaseRunner
-    from agvision.core.types.runner_result import RunnerResult
-    from agvision.core.runners.dummy_runner import DummyRunner
+    from core.runners.base import BaseRunner
+    from core.types.runner_result import RunnerResult
+    from core.runners.dummy_runner import DummyRunner
 except ModuleNotFoundError:
-    from agvision.core.runners.base import BaseRunner
-    from agvision.core.types.runner_result import RunnerResult
-    from agvision.core.runners.dummy_runner import DummyRunner
+    from core.runners.base import BaseRunner
+    from core.types.runner_result import RunnerResult
+    from core.runners.dummy_runner import DummyRunner
 
 
 @pytest.fixture(params=[DummyRunner])  # later: add ClassifierRunner/DetectorRunner/SegmenterRunner

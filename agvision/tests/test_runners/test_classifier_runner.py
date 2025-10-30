@@ -17,10 +17,10 @@ from typing import Any, Dict, List
 
 import pytest
 
-from agvision.core.runners.classifier_runner import ClassifierRunner
-from agvision.core.config.schema import ModelFormat
-from agvision.core.datasets.classification_folder import ClassificationFolderAdapter
-from agvision.core.background.cancel_token import CancelToken
+from core.runners.classifier_runner import ClassifierRunner
+from core.config.schema import ModelFormat
+from core.datasets.classification_folder import ClassificationFolderAdapter
+from core.background.cancel_token import CancelToken
 
 
 # ------------------------------ helpers ------------------------------

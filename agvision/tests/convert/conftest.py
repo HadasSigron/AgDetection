@@ -1,8 +1,8 @@
 import pytest
 from pathlib import Path
-from agvision.core.convert.manager import ModelConverter
-from agvision.core.convert import utils as utils_mod
-from agvision.core.convert import verifier as verifier_mod
+from core.convert.manager import ModelConverter
+from core.convert import utils as utils_mod
+from core.convert import verifier as verifier_mod
 
 
 class DummyHandler:

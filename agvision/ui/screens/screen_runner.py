@@ -4,7 +4,7 @@ import threading
 import os
 import cv2
 from pathlib import Path
-from agvision.ui.components.run_download_link import RunDownloadLink
+from ui.components.run_download_link import RunDownloadLink
 
 # Qt (PyQt6 preferred)
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
@@ -477,3 +477,55 @@ class RunnerScreen(QWidget):
             self.metrics_table.set_task_type(self.state.taskType or "Detection")
         except Exception:
             pass
+    
+    def _domain_to_index(self, domain: str) -> int:
+        """
+        Resolve the tab index by domain string ("P1".."P4").
+        We try by objectName first, then by visible text, otherwise default to 0.
+        """
+        try:
+            from PyQt6.QtWidgets import QTabWidget
+            tabs = getattr(self, "tabs", None)
+            if not isinstance(tabs, QTabWidget):
+                return 0
+            d = (domain or "").strip()
+            for i in range(tabs.count()):
+                w = tabs.widget(i)
+                if w and (w.objectName() == d or tabs.tabText(i) == d):
+                    return i
+        except Exception:
+            pass
+        return 0  # fallback
+
+
+    def _select_domain_tab(self, domain: str) -> None:
+        """
+        Select the tab matching the given domain (P1..P4), if possible.
+        Safe no-op on any failure.
+        """
+        try:
+            idx = self._domain_to_index(domain)
+            tabs = getattr(self, "tabs", None)
+            if tabs is not None:
+                tabs.setCurrentIndex(idx)
+        except Exception:
+            pass
+
+
+    def sync_from_state(self) -> None:
+        """
+        Public entry point: refresh UI from AppState.
+        Call this before showing the screen and whenever task/domain changes.
+        """
+        # 1) Ensure the task-specific UI (if you rebuild tabs per task)
+        if hasattr(self, "on_task_changed"):
+            try:
+                # If your on_task_changed() already rebuilds tabs by state.taskType,
+                # keep calling it; otherwise remove this call.
+                self.on_task_changed()
+            except Exception:
+                pass
+
+        # 2) Select the right domain tab (P1..P4)
+        domain = getattr(self.state, "domain", "P1")
+        self._select_domain_tab(domain)

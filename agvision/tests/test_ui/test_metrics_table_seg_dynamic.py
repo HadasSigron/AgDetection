@@ -14,7 +14,7 @@ from types import SimpleNamespace
 pytest.importorskip("PyQt6")  # skip if PyQt6 not available in CI
 
 from PyQt6.QtWidgets import QApplication
-from agvision.ui.components.metrics_table import MetricsTable
+from ui.components.metrics_table import MetricsTable
 
 
 class _LooseState:

@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from agvision.core.metrics.classification import compute_metrics_from_config
+from core.metrics.classification import compute_metrics_from_config
 
 
 def test_topk_without_probs_raises_in_strict_mode():

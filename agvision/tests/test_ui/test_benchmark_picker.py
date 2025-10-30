@@ -10,8 +10,8 @@ repo_root = Path(__file__).resolve().parents[2]
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from agvision.ui.state.app_state import AppState
-from agvision.ui.components.benchmark_picker import BenchmarkPicker
+from ui.state.app_state import AppState
+from ui.components.benchmark_picker import BenchmarkPicker
 
 @pytest.fixture
 def benchmark_yaml(tmp_path):

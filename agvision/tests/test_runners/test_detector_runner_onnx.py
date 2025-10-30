@@ -28,8 +28,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from agvision.core.runners.detector_runner import DetectorRunner
-from agvision.core.config import load_config_from_dict
+from core.runners.detector_runner import DetectorRunner
+from core.config import load_config_from_dict
 
 
 # -----------------------------

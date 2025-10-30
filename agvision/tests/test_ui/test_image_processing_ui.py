@@ -28,11 +28,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from agvision.ui.state.app_state import AppState  # noqa: E402
-from agvision.ui.components.image_processing_dialog import ImageProcessingDialog  # noqa: E402
-from agvision.ui.screens.screen_runner import RunnerScreen  # noqa: E402
-from agvision.ui.workers.eval_worker import EvalWorker  # noqa: E402
-from agvision.core.background.cancel_token import CancelToken  # noqa: E402
+from ui.state.app_state import AppState  # noqa: E402
+from ui.components.image_processing_dialog import ImageProcessingDialog  # noqa: E402
+from ui.screens.screen_runner import RunnerScreen  # noqa: E402
+from ui.workers.eval_worker import EvalWorker  # noqa: E402
+from core.background.cancel_token import CancelToken  # noqa: E402
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ import pytest
 
 # If you have a real validator (core.config.schema), import and use it.
 # Here we show a minimal expectation: the runner requires task + dataset.kind.
-from agvision.core.runners.segmenter_runner import SegmenterRunner
+from core.runners.segmenter_runner import SegmenterRunner
 
 def _cfg_like(task: str | object, dataset_kind: str | None):
     return SimpleNamespace(
