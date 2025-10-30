@@ -1,0 +1,28 @@
+task: classification
+domain: weeds
+
+benchmark:
+  id: "plantdoc_cls"
+  name: "PlantDoc-Classification"
+  task: "classification"
+  domain: "weeds"
+
+dataset:
+  kind: "classification_folder"
+  remote:
+    bucket: "datasets"
+    prefix: "PlantDoc-Classification/v1/PlantDoc-Dataset"
+  cache_dir: "~/.cache/agvision/datasets/plantdoc_cls"
+  train_dir: "train"
+  val_dir: "test"
+  version: "v1"
+  extensions: [".jpg", ".jpeg", ".png"]
+
+eval:
+  batch_size: 16
+  average: "macro"
+  metrics: ["accuracy", "precision", "recall", "f1"]
+
+
+outputs:
+  root_dir: "runs"

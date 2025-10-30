@@ -1,0 +1,27 @@
+task: detection
+domain: fruit
+
+benchmark:
+  id: "apple_coco"
+  name: "Apple-MinneApple-COCO"
+  task: "detection"
+  domain: "fruit"
+
+dataset:
+  kind: "coco_detection"
+  remote:
+    bucket: "datasets"
+    prefix: "apple_coco/v1/apple_coco"
+  cache_dir: "~/.cache/agvision/datasets/apple_coco"
+  img_dir: "images"
+  ann_file: "annotations.json"
+  version: "v1"
+  # Optional class remapping (example kept from your file):
+  class_map: { "0": 47 }
+
+eval:
+  batch_size: 8
+  metrics: ["mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"]
+
+outputs:
+  root_dir: "runs"
