@@ -11,15 +11,20 @@ dataset:
   # names: ["apple","grape","pineapple","orange","banana","watermelon"]  
   
 eval:
-  batch_size: 8
+  batch_size: 16
   num_workers: 4
   device: "auto"
   mixed_precision: false
   seed: 42
-  metrics: ["mAP50","mAP50-95"]
+  metrics:
+    - "mAP@0.5:0.95"
+    - "AP@0.5"
+    - "AP@0.75"
+    - "AR_all"
   params:
     conf_threshold: 0.001
     nms_iou: 0.6
+
 
 paths:
   data_root: "data"
