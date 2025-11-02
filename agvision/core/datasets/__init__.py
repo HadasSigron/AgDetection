@@ -75,3 +75,11 @@ try:
     register_dataset("imagefolder",           ClassificationFolderAdapter.from_config)   # alias
 except Exception:
     pass
+
+
+# YOLO detection (new)
+try:
+    from agvision.core.datasets.yolo_detection import YoloDetectionAdapter
+    register_dataset("yolo_detection", YoloDetectionAdapter.from_config)
+except Exception:
+    pass
