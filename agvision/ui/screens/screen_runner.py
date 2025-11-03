@@ -28,12 +28,9 @@ from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
-# Optional:
-# from ui.components.resources_panel import ResourcesPane
 
-from agvision.core.db.client import DBClient
-from agvision.core.registry.models import ModelRegistry
-from agvision.core.config.schema import TaskType, Domain, ModelFormat
+# UI talks only with RunnerAPI (no DB client in UI)
+from agvision.core.runners.api import RunnerAPI
 
 
 def _segmentation_aliases() -> dict[str, str]:
@@ -106,19 +103,19 @@ def _seconds_between(started_at: Any, completed_at: Any) -> Optional[float]:
 class RunnerScreen(QWidget):
     """
     Main runner screen.
-    Notes:
-    • Benchmarks are validated via state.benchmark_yaml.
-    • Models are registered in DB when RUN is clicked.
-    • History panel now reads JOBS (no RUNS).
+    UI remains thin: all DB flows via RunnerAPI / business layer.
     """
 
     image_process_requested = pyqtSignal(object)
 
-    def __init__(self, state: AppState, parent: Optional[Widget] = None):
+    def __init__(self, state: AppState, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.state = state
+        if not hasattr(self.state, "runner") or self.state.runner is None:
+            self.state.runner = RunnerAPI()  # inject shared service once
+
         self.cancel = CancelToken()
-        self.worker: Optional[Any] = None  # Can be EvalWorker or APIEvalWorker
+        self.worker: Optional[Any] = None  # EvalWorker or API worker
         self.signals: Optional[WorkerSignals] = None
         self._build()
         self._preproc_cancel_event: Optional[threading.Event] = None
@@ -191,8 +188,6 @@ class RunnerScreen(QWidget):
 
         self.image_process_requested.connect(self._process_image_hook)
 
-    # ---------------- domain/view ----------------
-
     @pyqtSlot(int)
     def _on_domain_change(self, idx: int) -> None:
         self.state.domain = ["P1", "P2", "P3", "P4"][idx]
@@ -203,39 +198,28 @@ class RunnerScreen(QWidget):
     def _on_view_changed(self, _idx: int) -> None:
         self._refresh_metrics_view()
 
-    # ---------------- image processing ----------------
-
     def _on_open_image_processing(self) -> None:
         dlg = ImageProcessingDialog(parent=self)
         if dlg.exec() == dlg.DialogCode.Accepted:
             algo = dlg.selected_algorithm()
             self.image_process_requested.emit(algo)
-    
+
     def _on_open_settings(self) -> None:
-        """Open evaluation settings dialog."""
         try:
             from PyQt6.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
         except Exception:
             from PyQt5.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
-        
-        # Create settings dialog
+
         dialog = QDialog(self)
         dialog.setWindowTitle("Evaluation Settings")
         dialog.setModal(True)
         dialog.resize(600, 400)
-        
         layout = QVBoxLayout(dialog)
-        
-        # Add settings panel
         settings_panel = SettingsPanel()
         layout.addWidget(settings_panel)
-        
-        # Add dialog buttons
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         button_box.rejected.connect(dialog.reject)
         layout.addWidget(button_box)
-        
-        # Show dialog
         dialog.exec()
 
     def _process_image_hook(self, algorithm: object) -> None:
@@ -258,74 +242,21 @@ class RunnerScreen(QWidget):
         return True
 
     def _maybe_update_model_signature(self) -> None:
-        """Compute a stable signature for the selected model file and store on state."""
         path = getattr(self.state, "model_file", None)
         self.state.model_signature = _sha256_file(path) if path else None
 
-    # ---------- NEW: ensure model registration in DB ----------
-    def _ensure_model_registered(self) -> Optional[str]:
-        """
-        Ensure the current model is registered in DB and return model_id (or None on failure).
-        Minimal and safe: does not change existing run logic; only registers if missing.
-        """
-        weights_path = getattr(self.state, "model_file", None)
-        fmt_str = (getattr(self.state, "model_format", None) or "").lower()
-        arch_name = getattr(self.state, "model_arch", None) or (Path(weights_path).stem if weights_path else None)
-        if not weights_path or not fmt_str:
-            return None
-        try:
-            db = DBClient()
-            reg = ModelRegistry(db)
-            # Map enums defensively
-            try:
-                task_val = TaskType((self.state.taskType or "detection").lower())
-            except Exception:
-                task_val = TaskType.detection
-            try:
-                dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-                domain_val = Domain(dom_map.get(self.state.domain, "plant_disease"))
-            except Exception:
-                domain_val = Domain.plant_disease
-            fmt_enum = fmt_str if hasattr(fmt_str, "value") else ModelFormat(fmt_str)
-
-            model_id = reg.ensure_registered(
-                name=arch_name or Path(weights_path).stem,
-                format=fmt_enum,
-                task=task_val,
-                domain=domain_val,
-                weights_path=Path(weights_path),
-                extra_metadata={"source": "ui.run_click"}
-            )
-            return model_id
-        except Exception:
-            return None
-
-    def _start_eval_worker(self, dataset: Dict[str, Any], config: Dict[str, Any]):
-        """
-        Start the EvalWorker with a standard pattern:
-          - create CancelToken for eval,
-          - instantiate EvalWorker,
-          - connect signals,
-          - start the worker and flip UI-run state.
-        """
-        
+    def _start_eval_worker(self):
+        """Start evaluation worker that delegates orchestration to business layer."""
         yaml_path = self.state.benchmark_yaml
-
-        # Auto-model from AppState
-        fmt = (self.state.model_format or "").strip().lower()
-        if fmt in (".onnx",):
-            fmt = "onnx"
         auto_model = {
-            "format": fmt or "onnx",
+            "format": (self.state.model_format or "").strip().lower() or "onnx",
             "path": self.state.model_file,
             "imgsz": 640,
         }
 
-        # Domain override from tabs
         dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
         dom = dom_map.get(self.state.domain, "plant_disease")
 
-        # Device/batch overrides + domain
         dev = (self.state.device or "Auto").strip().lower()
         dev = "auto" if dev == "auto" else ("cpu" if dev == "cpu" else "gpu")
         overrides = {
@@ -336,36 +267,15 @@ class RunnerScreen(QWidget):
             }
         }
 
-        # NEW: register model and inject model_id into overrides (so JOBS can be persisted)
-        model_id = self._ensure_model_registered()
-        if model_id:
-            overrides.setdefault("model", {})
-            overrides["model"]["id"] = model_id
-            if getattr(self.state, "benchmark_id", None):
-                overrides.setdefault("benchmark", {})
-                overrides["benchmark"]["id"] = str(self.state.benchmark_id)
-            try:
-                self.progress_panel.on_log(f"[UI] Model ensured in DB (id: {model_id})")
-            except Exception:
-                pass
-        else:
-            try:
-                self.progress_panel.on_log("[UI] Warning: model_id missing; job may not be saved to DB.")
-            except Exception:
-                pass
-
         self.cancel = CancelToken()
-        
-        # Use worker (tries API first, falls back to local automatically)
-        self.progress_panel.on_log("Starting evaluation (API with local fallback)...")
-        
-        self.worker = create_worker(
+        self.progress_panel.on_log("Starting evaluation (business-layer orchestration)...")
+
+        self.worker = EvalWorker(
             benchmark_yaml=str(yaml_path),
             auto_model=auto_model,
+            model_name=None,
             overrides=overrides,
             cancel_token=self.cancel,
-            force_local=self._is_local_mode_forced(),
-            server_url=self._get_server_url()
         )
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
@@ -378,11 +288,9 @@ class RunnerScreen(QWidget):
 
         self.run_controls.set_running(True)
         self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-        # Removed stale checkbox reference; keep current benchmark filter
         self.metrics_table.set_filter_mode("current")
 
     def _on_run(self) -> None:
-        # Table layout
         self.metrics_table.refresh_metric_keys_from_state()
         self.metrics_table.set_task_type(self.state.taskType or "Detection")
 
@@ -392,69 +300,46 @@ class RunnerScreen(QWidget):
             QMessageBox.information(self, "Run in progress", "A run is already active.")
             return
 
-        # Optional: signature
         self._maybe_update_model_signature()
         self.progress_panel.reset()
 
-        # Build dataset/config placeholders
-        base_dataset = {"benchmark_id": self.state.benchmark_id, "domain": self.state.domain}
-        config = {
-            "taskType": self.state.taskType,
-            "device": self.state.device,
-            "batch_size": self.state.batch_size,
-            "metric_preset": self.state.metric_preset,
-            # Image-processing hook (may be None)
-            "image_processing": {
-                "algorithm": self.state.image_processing_algorithm,
-                "params": dict(self.state.image_processing_params or {}),
-                # "outputs" will be filled after preproc finishes (if any)
-            },
-        }
-
-        # If there is an image-processing algorithm selected, run preproc first
         if self.state.image_processing_algorithm:
             preproc_batch = self._build_preproc_batch_for_algorithm()
             if not preproc_batch:
                 QMessageBox.warning(self, "No data", "No images available for preprocessing.")
                 return
-
-            self.run_controls.set_running(True)
-            try:
-                self.statusBar().showMessage("Running image preprocessing...")
-            except Exception:
-                pass
-
-            self._preproc_cancel_event = threading.Event()
-
-            # resolve alg instance from registry (if stored as name)
-            try:
-                alg = get_algorithm(self.state.image_processing_algorithm)
-            except Exception:
-                alg = self.state.image_processing_algorithm
-
-            self._preproc_worker = PreprocWorker(
-                alg=alg,
-                batch=preproc_batch,
-                config=config["image_processing"].get("params", {}),
-                cancel_token=self._preproc_cancel_event,
-                throttle_ms=50
-            )
-            self._preproc_worker.signals.progress.connect(self.progress_panel.on_progress)
-            self._preproc_worker.signals.finished.connect(self._on_preproc_finished)
-            self._preproc_worker.signals.error.connect(self._on_preproc_error)
-
-            QThreadPool.globalInstance().start(self._preproc_worker)
+            self._run_preproc_then_eval(preproc_batch)
             return
 
-        # Otherwise — no preproc requested; start eval directly
-        self._start_eval_worker(base_dataset, config)
+        self._start_eval_worker()
+
+    def _run_preproc_then_eval(self, preproc_batch: List[Dict[str, Any]]):
+        self.run_controls.set_running(True)
+        try:
+            self.statusBar().showMessage("Running image preprocessing...")
+        except Exception:
+            pass
+
+        self._preproc_cancel_event = threading.Event()
+        try:
+            alg = get_algorithm(self.state.image_processing_algorithm)
+        except Exception:
+            alg = self.state.image_processing_algorithm
+
+        self._preproc_worker = PreprocWorker(
+            alg=alg,
+            batch=preproc_batch,
+            config=dict(self.state.image_processing_params or {}),
+            cancel_token=self._preproc_cancel_event,
+            throttle_ms=50
+        )
+        self._preproc_worker.signals.progress.connect(self.progress_panel.on_progress)
+        self._preproc_worker.signals.finished.connect(self._on_preproc_finished)
+        self._preproc_worker.signals.error.connect(self._on_preproc_error)
+
+        QThreadPool.globalInstance().start(self._preproc_worker)
 
     def _build_preproc_batch_for_algorithm(self):
-        """
-        Build the batch that the preproc algorithm expects.
-        Currently: read selected images (paths) and return list of dicts with id,image,meta.
-        You may change this to match your dataset source.
-        """
         paths = getattr(self, "get_selected_image_paths", lambda: [])()
         if not paths:
             QMessageBox.warning(self, "No images", "No selected image paths available for preprocessing.")
@@ -467,58 +352,16 @@ class RunnerScreen(QWidget):
             batch.append({"id": os.path.basename(p), "image": img, "meta": {"src": p}})
         return batch
 
-    def _on_preproc_progress(self, processed, total):
-        # forward to panel (or custom handling)
-        try:
-            self.progress_panel.on_progress(processed, total)
-        except Exception:
-            pass
-
     def _on_preproc_error(self, tb_or_msg):
-        # preproc failed — re-enable UI and report
         QMessageBox.critical(self, "Preprocessing error", str(tb_or_msg))
         self.run_controls.set_running(False)
         self._cleanup_preproc()
 
     def _on_preproc_finished(self, preproc_result: Dict[str, Any]):
-        """
-        Called when preproc finishes. Extract output paths (or save images) and then
-        start EvalWorker with updated config.
-        """
-        items = preproc_result.get("items", []) or []
-        output_paths = []
-        for it in items:
-            if it.get("output_path"):
-                output_paths.append(it["output_path"])
-                continue
-            img = it.get("output_image")
-            if img is not None:
-                import tempfile, uuid
-                out_dir = os.path.join(tempfile.gettempdir(), f"preproc_run_{uuid.uuid4().hex}")
-                os.makedirs(out_dir, exist_ok=True)
-                safe_id = "".join(c for c in it["id"] if c.isalnum() or c in ("_", "-"))[:64]
-                out_path = os.path.join(out_dir, f"{safe_id}.png")
-                cv2.imwrite(out_path, img)
-                output_paths.append(out_path)
-
-        base_dataset = {"benchmark_id": self.state.benchmark_id, "domain": self.state.domain}
-        config = {
-            "taskType": self.state.taskType,
-            "device": self.state.device,
-            "batch_size": self.state.batch_size,
-            "metric_preset": self.state.metric_preset,
-            "image_processing": {
-                "algorithm": self.state.image_processing_algorithm,
-                "params": dict(self.state.image_processing_params or {}),
-                "outputs": output_paths,
-            },
-        }
-
         self._cleanup_preproc()
-        self._start_eval_worker(base_dataset, config)
+        self._start_eval_worker()
 
     def _cleanup_preproc(self):
-        # disconnect signals if worker exists
         try:
             if getattr(self, "_preproc_worker", None):
                 sigs = getattr(self._preproc_worker, "signals", None)
@@ -538,49 +381,30 @@ class RunnerScreen(QWidget):
         except Exception:
             pass
 
-        # reset/cancel event and worker references
         self._preproc_cancel_event = None
         self._preproc_worker = None
 
     def _on_stop(self) -> None:
-        # stop preproc if running
         if getattr(self, "_preproc_cancel_event", None):
             try:
                 self._preproc_cancel_event.set()
                 self.progress_panel.on_log("\u23F9 Preprocessing stop requested…")
             except Exception:
                 pass
-
-        # stop eval if running
         if self.worker is not None:
             self.cancel.set()
             self.progress_panel.on_log("\u23F9 Evaluation stop requested…")
 
-    # ---------------- worker callbacks ----------------
-
     def _on_worker_result(self, payload: dict) -> None:
         try:
-            self.progress_panel.on_log(f"[DEBUG] Received result payload: {list(payload.keys())}")
             task = str(payload.get("task", self.state.taskType or "Segmentation"))
             raw_metrics = dict(payload.get("metrics", {}) or {})
             artifacts = dict(payload.get("artifacts", {}) or {})
-            self.progress_panel.on_log(f"[DEBUG] Metrics: {raw_metrics}")
 
             self.metrics_table.set_task_type(task)
             metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)
-
-            meta = {
-                "model": self.state.model_file,
-                "format": self.state.model_format or "?",
-                "arch": self.state.model_arch or "?",
-            }
-
-            self.metrics_table.append_result(
-                meta,
-                metrics_for_table,
-                getattr(self.state, "benchmark_id", None),
-            )
-
+            meta = {"model": self.state.model_file, "format": self.state.model_format or "?", "arch": self.state.model_arch or "?"}
+            self.metrics_table.append_result(meta, metrics_for_table, getattr(self.state, "benchmark_id", None))
             self._refresh_metrics_view()
 
         except Exception as e:
@@ -592,41 +416,22 @@ class RunnerScreen(QWidget):
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
 
-    # ---------------- API vs Local Mode Selection ----------------
-    
-    def _is_local_mode_forced(self) -> bool:
-        """Check if local mode is explicitly forced."""
-        import os
-        env_setting = os.getenv("AGVISION_USE_API", "auto").lower()
-        return env_setting in ("false", "0", "no", "local")
-    
-    def _get_server_url(self) -> str:
-        """Get server URL from configuration."""
-        import os
-        return os.getenv("AGVISION_SERVER_URL", "http://localhost:8000")
-    
-    # ---------------- external API ----------------
-
     def _resolve_db_model_id(self) -> Optional[str]:
-        """Try to resolve a model id from DB by path or by a display name on state."""
         try:
-            db = DBClient()
+            runner: RunnerAPI = self.state.runner  # type: ignore
             if getattr(self.state, "model_file", None):
-                row = getattr(db, "get_model_by_path", None)
-                m = db.get_model_by_path(self.state.model_file) if callable(row) else None
-                if m and m.get("id"):
-                    return m["id"]
+                mid = runner.get_model_id_by_path(self.state.model_file)
+                if mid:
+                    return mid
             if getattr(self.state, "model_name", None):
-                row = getattr(db, "get_model_by_name", None)
-                m = db.get_model_by_name(self.state.model_name) if callable(row) else None
-                if m and m.get("id"):
-                    return m["id"]
+                mid = runner.get_model_id_by_name(self.state.model_name)
+                if mid:
+                    return mid
         except Exception:
             pass
         return None
 
     def _latest_per_model(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Reduce to the latest job per model_id using created_at."""
         latest: dict[str, Dict[str, Any]] = {}
         for r in rows:
             mid = str(r.get("model_id"))
@@ -636,37 +441,24 @@ class RunnerScreen(QWidget):
         return sorted(latest.values(), key=lambda x: x.get("created_at"), reverse=True)
 
     def _refresh_metrics_view(self) -> None:
-        """Refresh history table based on view combo and current benchmark id (JOBS)."""
         self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-
         b_id = getattr(self.state, "benchmark_id", None)
         if not b_id:
             return
-
         try:
-            db = DBClient()
+            runner: RunnerAPI = self.state.runner  # type: ignore
             view_idx = self.cmb_view.currentIndex()
             rows: List[Dict[str, Any]] = []
-
             if view_idx == 0:
                 m_id = self._resolve_db_model_id()
-                if not m_id:
-                    self.metrics_table.replace_with_history([])
-                    return
-                rows = db.list_jobs(model_id=m_id, benchmark_id=b_id, status=None, limit=None)
+                rows = runner.list_jobs(model_id=m_id, benchmark_id=b_id) if m_id else []
             else:
-                rows = db.list_latest_job_per_model_for_benchmark(benchmark_id=b_id)
+                rows = runner.list_latest_job_per_model_for_benchmark(b_id)
 
             normalized = []
             for r in rows:
-                # Compute 'duration' from timestamps if possible
                 dur = _seconds_between(r.get("started_at"), r.get("completed_at"))
-                meta = {
-                    "model": r.get("model_id", "?"),
-                    "format": "-",
-                    "arch": "-",
-                    "duration": dur if dur is not None else "-",
-                }
+                meta = {"model": r.get("model_id", "?"), "format": "-", "arch": "-", "duration": dur if dur is not None else "-"}
                 metrics = r.get("metrics", {}) or {}
                 normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
 
