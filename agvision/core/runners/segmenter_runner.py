@@ -252,6 +252,34 @@ class SegmenterRunner(BaseRunner):
         artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
 
+
+        # --- Progress wiring (injected by EvalWorker) ---
+        _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        _signals = _eval_params.get("signals", None)
+        _total_samples = int(_eval_params.get("total_samples", 0) or 0)
+        _bs_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        if _total_samples <= 0:
+            _total_samples = 1
+        if _bs_cfg <= 0:
+            _bs_cfg = 1
+        _total_batches = int((_total_samples + _bs_cfg - 1) // _bs_cfg)
+        _state = {"done_batches": 0, "last_pct": -1}
+
+        def _emit_after_batch() -> None:
+            """Emit progress after a real inference batch has been processed."""
+            try:
+                _state["done_batches"] += 1
+                pct = int((_state["done_batches"] * 100) / max(1, _total_batches))
+                # keep final 100% for the worker finalize (EvalWorker emits 100 at the end)
+                pct = min(pct, 99)
+                if _signals is not None and hasattr(_signals, "progress") and pct != _state["last_pct"]:
+                    _state["last_pct"] = pct
+                    _signals.progress.emit(pct)
+            except Exception:
+                pass
+        # -----------------------------------------------
+
+
         # Resume guard (same logic as classifier/detector)
         resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
         cfg_sig = compute_config_signature(cfg)
@@ -385,7 +413,7 @@ class SegmenterRunner(BaseRunner):
 
             if records:
                 writer.append_many(records)
-
+            _emit_after_batch()
             # Mark completion (local + S3)
             s3_prefix = os.getenv("ARTIFACTS_PREFIX", "agvision").rstrip("/") + \
                         f"/Segmentation/{_resolve_domain(cfg)}/{_resolve_benchmark(cfg)}/{out_dir.name}"

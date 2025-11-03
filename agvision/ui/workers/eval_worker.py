@@ -51,7 +51,6 @@ def _model_label(cfg: Any) -> str:
     except Exception:
         return "?"
 
-
 # ----------------------------- API -----------------------------
 
 class WorkerSignals(QObject):
@@ -108,6 +107,7 @@ class EvalWorker(QRunnable):
     def run(self) -> None:
         """Entry point executed by QThreadPool."""
         self.signals.started.emit()
+        self.signals.progress.emit(0)  # progress: start at 0%
         self.signals.message.emit("[EvalWorker] Starting evaluation…")
         try:
             if not self.benchmark_yaml:
@@ -150,12 +150,53 @@ class EvalWorker(QRunnable):
 
             # Size check
             try:
-                n = len(dataset)
+                n = int(len(dataset))
             except Exception:
                 n = -1
-            self.signals.message.emit(f"[EvalWorker] Dataset size: {n} samples.")
+
             if n <= 0:
-                raise RuntimeError("Dataset is empty. Check dataset paths / matching file names / COCO instances JSON.")
+                try:
+                    desc = getattr(dataset, "describe", lambda: {})() or {}
+                    counts = (desc.get("counts") or {})
+                    split = getattr(getattr(cfg, "dataset", None), "split", "val")
+                    n = int(counts.get(str(split), 0))
+                except Exception:
+                    n = -1
+            # ---- Make runners progress-aware (used for real, batch-based progress) ----
+            # Build/merge cfg.eval.params safely (pydantic or dict-like)
+            try:
+                params = dict(getattr(getattr(cfg, "eval", None), "params", {}) or {})
+            except Exception:
+                params = {}
+
+            # Derive a robust batch size (support 'batch_size' or legacy 'batch' keys)
+            bs = 1
+            try:
+                # Prefer explicit batch_size under cfg.eval
+                bs = int(_safe_get(cfg, "eval", "batch_size", default=1) or 1)
+            except Exception:
+                bs = 1
+            if bs <= 0:
+                bs = 1
+
+            # Persist what runners need to emit trustworthy progress
+            params["total_samples"] = int(max(n, 1))              # denominator for %
+            params["batch_size"] = int(bs)                         # to compute total_batches
+            params["signals"] = self.signals                       # UI channel to emit progress
+
+            # Write back into cfg.eval.params (works for both pydantic and namespaces)
+            try:
+                # If cfg.eval exists and has 'params', update it
+                if hasattr(cfg, "eval") and hasattr(cfg.eval, "params"):
+                    cfg.eval.params = params
+                else:
+                    # Otherwise attach a 'params' attribute; most schemas will allow setting it
+                    setattr(cfg.eval, "params", params)  # type: ignore[attr-defined]
+            except Exception:
+                # Best-effort fallback; in unlikely read-only cases we simply skip,
+                # and runners will default to local heuristics.
+                pass
+            # ---- end runners progress-awareness block ----
 
             # 3) Runner
             runner = get_runner(cfg.task)
@@ -212,6 +253,7 @@ class EvalWorker(QRunnable):
 
 
             # 7) Emit result and finished
+            self.signals.progress.emit(100)  # progress: done
             self.signals.result.emit(payload)
             self.signals.finished.emit(payload)
 

@@ -358,6 +358,34 @@ class DetectorRunner(BaseRunner):
         model_bucket = os.getenv("MODEL_BUCKET", "models")
         _batch_counter = {"i": 0}
 
+
+        # --- Progress wiring (injected by EvalWorker) ---
+        _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        _signals = _eval_params.get("signals", None)
+        _total_samples = int(_eval_params.get("total_samples", 0) or 0)
+        _bs_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        if _total_samples <= 0:
+            _total_samples = 1
+        if _bs_cfg <= 0:
+            _bs_cfg = 1
+        _total_batches = int((_total_samples + _bs_cfg - 1) // _bs_cfg)
+        _state = {"done_batches": 0, "last_pct": -1}
+
+        def _emit_after_batch() -> None:
+            """Emit progress after a real inference batch has been processed."""
+            try:
+                _state["done_batches"] += 1
+                pct = int((_state["done_batches"] * 100) / max(1, _total_batches))
+                # keep final 100% for the worker finalize
+                pct = min(pct, 99)
+                if _signals is not None and hasattr(_signals, "progress") and pct != _state["last_pct"]:
+                    _state["last_pct"] = pct
+                    _signals.progress.emit(pct)
+            except Exception:
+                pass
+        # -----------------------------------------------
+
+
         # ----------------------- pre-run: model pull + register ----------------
         try:
             model_name = getattr(cfg.model, "name", None)
@@ -438,6 +466,7 @@ class DetectorRunner(BaseRunner):
                     # Inference
                     paths = [str(s["path"]) for s in batch]
                     det_batches = model.predict_batch(paths)
+                    _emit_after_batch()
 
                     # Build COCO records
                     out_records: List[Dict[str, Any]] = []
@@ -493,6 +522,8 @@ class DetectorRunner(BaseRunner):
             if batch and not _is_cancelled(cancel_token):
                 paths = [str(s["path"]) for s in batch]
                 det_batches = model.predict_batch(paths)
+                _emit_after_batch()
+
                 out_records: List[Dict[str, Any]] = []
                 for dets, meta in zip(det_batches, metas):
                     img_id = int(meta["id"])
