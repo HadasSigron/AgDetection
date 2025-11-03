@@ -9,8 +9,7 @@ from PyQt6.QtWidgets import (
 )
 
 from agvision.ui.state.app_state import AppState
-
-# DB registration
+from agvision.core.runners.api import RunnerAPI
 
 
 class ModelUploader(QWidget):
@@ -18,6 +17,8 @@ class ModelUploader(QWidget):
     def __init__(self, state: AppState, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.state = state
+        if not hasattr(self.state, "runner") or self.state.runner is None:
+            self.state.runner = RunnerAPI()
         self._build()
 
     def _build(self):
@@ -33,7 +34,6 @@ class ModelUploader(QWidget):
         btn.clicked.connect(self._pick)
         layout.addWidget(btn)
 
-        # Auto mode: lock inputs and fill from autodetection
         self.chk_auto = QCheckBox("Auto")
         self.chk_auto.setChecked(True)
         self.chk_auto.stateChanged.connect(self._on_auto_changed)
@@ -55,14 +55,14 @@ class ModelUploader(QWidget):
         layout.addWidget(self.lbl_info)
 
     def _on_auto_changed(self, _):
+    # Enable/disable manual fields based on the "Auto" checkbox
         auto = self.chk_auto.isChecked()
         self.state.model_auto = auto
-        # valid & clear:
         self.ed_format.setEnabled(not auto)
         self.ed_arch.setEnabled(not auto)
 
+
     def _pick(self):
-        # Open file dialog and persist selection to AppState
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Select model file",
@@ -91,83 +91,37 @@ class ModelUploader(QWidget):
             fmt_manual = self._canonical_format(self.ed_format.text())
             self.state.model_format = fmt_manual
             self.state.model_arch = (self.ed_arch.text() or None)
-
             if fmt_manual == "pytorch":
                 self.ed_format.setText("Torch/PyTorch")
             self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
 
-    @staticmethod
-    def _guess_format(suffix: str) -> Optional[str]:
-        """Infer canonical format from file extension."""
-        mapping = {
-            ".pt": "pytorch",     
-            ".pth": "pytorch",
-            ".onnx": "onnx",
-            ".engine": "tensorrt",
-            # ".xml": "openvino"  
-        }
-        return mapping.get(suffix)
-
-    # -------------------- DB registration helper --------------------
+    # -------------------- DB registration via RunnerAPI --------------------
 
     def _ensure_registered(self, weights_path: Path) -> str:
         """
-        Ensure the selected model is present in the DB, get UUID, and set it on current config.
-        Returns the model UUID.
+        Ensure the selected model is present in the DB (via RunnerAPI), return UUID.
         """
         fmt_str = (self.state.model_format or "").strip().lower() or None
         arch = self.state.model_arch or None
-        name = arch or weights_path.stem  # prefer arch as human-friendly name
+        name = arch or weights_path.stem
+        if not name or not fmt_str:
+            raise RuntimeError("Missing model metadata for DB registration (name/format).")
 
-        def _enum_or_str(val, enum_cls):
-            if val is None:
-                return None
-            if isinstance(val, enum_cls):
-                return val
-            s = str(val).strip().lower()
-            for e in enum_cls:
-                if s == str(e.value).lower():
-                    return e
-            try:
-                return enum_cls[s.upper()]
-            except Exception:
-                return s  # ModelRegistry handles plain strings too
+        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        domain_val = dom_map.get(getattr(self.state, "domain", "P2"), "plant_disease")
+        task_val = (getattr(self.state, "taskType", None) or "detection").lower()
 
-        fmt_enum = _enum_or_str(fmt_str, ModelFormat)
+        runner: RunnerAPI = getattr(self.state, "runner", None) or RunnerAPI()
+        setattr(self.state, "runner", runner)
 
-        # get task/domain from state.current_config / state.config
-        cfg = getattr(self.state, "current_config", None) or getattr(self.state, "config", None)
-        task_val = getattr(cfg, "task", None) if (cfg is not None and not isinstance(cfg, dict)) else (cfg.get("task") if isinstance(cfg, dict) else None)
-        domain_val = getattr(cfg, "domain", None) if (cfg is not None and not isinstance(cfg, dict)) else (cfg.get("domain") if isinstance(cfg, dict) else None)
-
-        task_enum = _enum_or_str(task_val, TaskType)
-        domain_enum = _enum_or_str(domain_val, Domain)
-
-        if not all([name, fmt_enum, task_enum, domain_enum]):
-            raise RuntimeError("Missing model metadata for DB registration (name/format/task/domain).")
-
-        db = DBClient()
-        registry = ModelRegistry(db)
-        model_id = registry.ensure_registered(
+        model_id = runner.ensure_model_registered(
             name=name,
-            format=fmt_enum,
-            task=task_enum,
-            domain=domain_enum,
+            format=fmt_str,
+            task=task_val,
+            domain=domain_val,
             weights_path=weights_path,
             extra_metadata={"source": "uploader", "arch": arch}
         )
-
-        # inject model.id back to config/state
-        if cfg is not None:
-            try:
-                if hasattr(cfg, "model") and hasattr(cfg.model, "id"):
-                    cfg.model.id = model_id
-                elif hasattr(cfg, "model") and isinstance(cfg.model, dict):
-                    cfg.model["id"] = model_id
-                elif isinstance(cfg, dict):
-                    cfg.setdefault("model", {})["id"] = model_id
-            except Exception:
-                pass
 
         try:
             self.state.model_id = model_id
@@ -180,26 +134,6 @@ class ModelUploader(QWidget):
 
     @staticmethod
     def _canonical_format(s: Optional[str]) -> Optional[str]:
-        """Map user/alias values to canonical schema values."""
-        if not s:
-            return None
-        m = {
-            "torch/pytorch": "pytorch",  
-            "pytorch": "pytorch",
-            "torch": "pytorch",
-            "pt": "pytorch",
-            "script": "script",
-            "ts": "torchscript",
-            "torchscript": "torchscript",
-            "onnx": "onnx",
-            "tensorrt": "tensorrt",
-            "timm": "timm",
-        }
-        return m.get(str(s).strip().lower())
-
-    @staticmethod
-    def _canonical_format(s: Optional[str]) -> Optional[str]:
-        """Map user/alias values to canonical schema values."""
         if not s:
             return None
         m = {
@@ -208,7 +142,6 @@ class ModelUploader(QWidget):
             "torch": "pytorch",
             "pt": "pytorch",
             "script": "script",
-            "ts": "torchscript",
             "torchscript": "torchscript",
             "onnx": "onnx",
             "tensorrt": "tensorrt",
@@ -223,15 +156,12 @@ class ModelUploader(QWidget):
             ".pth": "pytorch",
             ".onnx": "onnx",
             ".engine": "tensorrt",
-            # ".xml": "openvino"  
         }
         return mapping.get(suffix)
 
     @staticmethod
     def _guess_arch_from_name(name: str) -> Optional[str]:
         n = name.lower()
-
-        # YOLO (v5/v8...) with optional "-seg"
         m = re.search(r"(yolov[0-9]+[nxslmxy]?)", n)
         if m:
             arch = m.group(1)
@@ -239,7 +169,6 @@ class ModelUploader(QWidget):
                 arch += "-seg"
             return arch
 
-        # Common architectures
         patterns = [
             r"(resnet\d+)",
             r"(efficientnet[-_]?b\d+)",
