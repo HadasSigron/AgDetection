@@ -19,12 +19,8 @@ from agvision.core.metrics.segmentation import compute_metrics_from_config
 from agvision.core.eval.runs import make_run_dir
 from agvision.core.eval.reporter import save_summary
 
-# Incremental/resume utilities (same surface as classifier/detector)
-from agvision.core.eval.incremental import (
-    PredictionsWriter, ResumeContext, discover_done_ids,
-    mark_done_local, mark_done_s3,
-    compute_config_signature, should_disable_resume, write_config_signature,
-)
+# Incremental engine (single, unified)
+from agvision.core.eval.incremental_core import run_incremental
 
 # ONNX-first (graceful fallback)
 try:
@@ -237,11 +233,12 @@ def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
 
 class SegmenterRunner(BaseRunner):
     """
-    Segmentation runner aligned with Classifier/Detector flow:
+    Segmentation runner aligned to incremental_core:
       - ONNX-first model loading with graceful fallback
-      - Incremental streaming predictions with resume (local + S3 markers)
-      - Config signature guard to auto-disable resume on config change
-      - MinIO uploads: metrics/report plus full run snapshot
+      - Single incremental engine (run_incremental)
+      - Smooth progress (emit after each real batch, capped at 99%)
+      - Eval-only flow (predictions.json) or full inference path
+      - Post-run uploads (metrics/report + artifacts)
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
@@ -252,44 +249,17 @@ class SegmenterRunner(BaseRunner):
         artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
 
-
-        # --- Progress wiring (injected by EvalWorker) ---
+        # --- progress wiring (matches detector/classifier) ---
         _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
         _signals = _eval_params.get("signals", None)
         _total_samples = int(_eval_params.get("total_samples", 0) or 0)
-        _bs_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        _batch_size_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
         if _total_samples <= 0:
             _total_samples = 1
-        if _bs_cfg <= 0:
-            _bs_cfg = 1
-        _total_batches = int((_total_samples + _bs_cfg - 1) // _bs_cfg)
-        _state = {"done_batches": 0, "last_pct": -1}
-
-        def _emit_after_batch() -> None:
-            """Emit progress after a real inference batch has been processed."""
-            try:
-                _state["done_batches"] += 1
-                pct = int((_state["done_batches"] * 100) / max(1, _total_batches))
-                # keep final 100% for the worker finalize (EvalWorker emits 100 at the end)
-                pct = min(pct, 99)
-                if _signals is not None and hasattr(_signals, "progress") and pct != _state["last_pct"]:
-                    _state["last_pct"] = pct
-                    _signals.progress.emit(pct)
-            except Exception:
-                pass
-        # -----------------------------------------------
-
-
-        # Resume guard (same logic as classifier/detector)
-        resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
-        cfg_sig = compute_config_signature(cfg)
-        if resume_enabled and should_disable_resume(out_dir, cfg_sig):
-            resume_enabled = False
-        write_config_signature(out_dir, cfg_sig)
-
-        preds_path = out_dir / "predictions.json"
-        masks_dir = out_dir / "masks"
-        writer = PredictionsWriter(preds_path)
+        if _batch_size_cfg <= 0:
+            _batch_size_cfg = 1
+        _processed_samples = {"n": 0}
+        # ----------------------------------------------------
 
         # Pre-run: optional model pull + one-time registration
         try:
@@ -358,87 +328,90 @@ class SegmenterRunner(BaseRunner):
                 },
             })
 
-        # (B) Inference path: predict masks, stream predictions, mark progress
+        # (B) Inference path via incremental_core
         model = _load_segmenter_with_onnx(cfg)
-        bs = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        batch_size = _batch_size_cfg
+        masks_dir = out_dir / "masks"
+        masks_dir.mkdir(parents=True, exist_ok=True)
 
-        # Discover already completed ids (local + S3)
-        done_ids: set[str] = set()
-        if resume_enabled:
-            s3_prefix = os.getenv("ARTIFACTS_PREFIX", "agvision").rstrip("/") + \
-                        f"/Segmentation/{_resolve_domain(cfg)}/{_resolve_benchmark(cfg)}/{out_dir.name}"
-            ctx = ResumeContext(run_dir=out_dir, s3_bucket=artifacts_bucket, s3_prefix=s3_prefix, id_keys=["id", "image_id"])
-            done_ids = discover_done_ids(ctx)
-
-        y_true_paths: List[Path] = []
-        y_pred_paths: List[Path] = []
-
-        batch: List[Any] = []
-        metas: List[Tuple[Optional[str], Optional[str], int]] = []
-
-        def _flush_batch() -> None:
-            """Run one batch, persist masks, append atomic JSON records, and mark progress."""
-            if not batch:
-                return
-            paths: List[str] = []
-            fm: List[Tuple[Optional[str], Optional[str], int]] = []
-            for s in batch:
+        def infer_batch(samples: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+            """
+            Return one record per input sample:
+            {"id": int, "path": str, "mask": str(Path-to-predicted-mask)}
+            """
+            # Resolve paths and ids
+            inputs: List[Tuple[str, Optional[str], int]] = []
+            for s in samples:
                 img_path, gt_path, sid = _extract_path_and_gt(s)
                 if img_path is None or sid < 0:
                     continue
-                if resume_enabled and str(sid) in done_ids:
-                    continue
-                paths.append(img_path)
-                fm.append((img_path, gt_path, sid))
-            if not paths:
-                return
+                inputs.append((img_path, gt_path, sid))
+            if not inputs:
+                return []
 
             # Predict
+            img_paths = [p for (p, _, _) in inputs]
             if hasattr(model, "predict_batch"):
-                masks = list(model.predict_batch(paths))  # type: ignore
+                masks = list(model.predict_batch(img_paths))  # type: ignore[attr-defined]
             else:
-                masks = [model.predict(p) for p in paths]  # type: ignore
-            if len(masks) != len(fm):
+                masks = [model.predict(p) for p in img_paths]  # type: ignore[attr-defined]
+
+            if len(masks) != len(inputs):
                 raise RuntimeError("predict(_batch) must return one mask per input.")
 
-            # Persist and record
-            masks_dir.mkdir(parents=True, exist_ok=True)
-            records: List[Dict[str, Any]] = []
-            for (img_path, gt_path, sid), m in zip(fm, masks):
+            # Persist masks and build per-sample records
+            out: List[Dict[str, Any]] = []
+            for (img_path, _gt, sid), m in zip(inputs, masks):
                 pred_path = _save_mask(m, masks_dir, f"{sid:08d}")
-                if gt_path and Path(gt_path).exists():
-                    y_true_paths.append(Path(gt_path))
-                    y_pred_paths.append(pred_path)
-                records.append({"id": int(sid), "path": str(img_path), "mask": str(pred_path)})
+                out.append({"id": int(sid), "path": str(img_path), "mask": str(pred_path)})
 
-            if records:
-                writer.append_many(records)
-            _emit_after_batch()
-            # Mark completion (local + S3)
-            s3_prefix = os.getenv("ARTIFACTS_PREFIX", "agvision").rstrip("/") + \
-                        f"/Segmentation/{_resolve_domain(cfg)}/{_resolve_benchmark(cfg)}/{out_dir.name}"
-            for _, _, sid in fm:
-                sid_str = str(int(sid))
-                try:
-                    mark_done_local(out_dir, sid_str)
-                    mark_done_s3(artifacts_bucket, s3_prefix, sid_str)
-                except Exception as e:
-                    print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
+            # Emit smooth progress AFTER finishing the heavy batch
+            try:
+                _processed_samples["n"] += len(inputs)
+                if _signals is not None and hasattr(_signals, "progress"):
+                    pct = int((_processed_samples["n"] * 100) / max(1, _total_samples))
+                    _signals.progress.emit(min(pct, 99))  # keep final 100% for EvalWorker finalize
+            except Exception:
+                pass
 
-        for sample in _iter_samples(dataset):
-            if _is_cancelled(cancel_token):
-                break
-            metas.append(_extract_path_and_gt(sample))
-            batch.append(sample)
-            if len(batch) >= bs:
-                _flush_batch()
-                batch.clear()
-                metas.clear()
+            return out
 
-        if batch and not _is_cancelled(cancel_token):
-            _flush_batch()
+        result = run_incremental(
+            cfg,
+            _DatasetView(dataset, batch_size),
+            infer_batch=infer_batch,
+            sample_id_key="path",       # stable id key for resume/hashing
+            resolve_sample_from_id=None,
+            cancel=cancel_token,
+            run_id=None,                # None => start fresh
+        )
 
-        # Metrics
+        preds_path = str(result.get("predictions_json") or (out_dir / "predictions.json"))
+
+        # ------------------------- metrics computation -------------------------
+        # Build id -> GT path map from dataset
+        id_to_gt: Dict[int, Optional[Path]] = {}
+        for s in _iter_samples(dataset):
+            img_path, gt_path, sid = _extract_path_and_gt(s)
+            if sid >= 0:
+                id_to_gt[sid] = Path(gt_path) if gt_path else None
+
+        # Read predictions.json returned by incremental_core (our per-sample schema)
+        y_true_paths: List[Path] = []
+        y_pred_paths: List[Path] = []
+        try:
+            preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
+            for p in preds:
+                sid = int(p.get("id", -1))
+                gt = id_to_gt.get(sid)
+                pr = Path(str(p.get("mask"))) if p.get("mask") else None
+                if gt and pr and gt.exists() and pr.exists():
+                    y_true_paths.append(gt)
+                    y_pred_paths.append(pr)
+        except Exception:
+            # If predictions file missing/corrupt, continue with empty lists (metrics may be empty)
+            pass
+
         requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
         if not requested:
             raise ValueError("cfg.eval.metrics must be a non-empty list (e.g., ['miou','pixel_accuracy']).")
@@ -490,3 +463,24 @@ class SegmenterRunner(BaseRunner):
             upload_run_artifacts(out_dir, ctx)
         except Exception as e:
             print(f"[WARN] artifacts upload skipped: {e}")
+
+
+# ---------------------------- dataset shim -------------------------------------
+
+class _DatasetView:
+    """
+    Lightweight adapter exposing iter_samples(split='val') when available,
+    otherwise falling back to simple iteration. Batching is managed inside
+    the incremental engine.
+    """
+
+    def __init__(self, dataset: Any, _bs: int):
+        self._ds = dataset
+
+    def iter_samples(self, split: str = "val") -> Iterable[Dict[str, Any]]:
+        if hasattr(self._ds, "iter_samples"):
+            try:
+                return self._ds.iter_samples(split)
+            except TypeError:
+                return self._ds.iter_samples()  # type: ignore[misc]
+        return iter(self._ds)
