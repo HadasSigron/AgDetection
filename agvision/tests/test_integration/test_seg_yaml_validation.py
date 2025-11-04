@@ -14,7 +14,7 @@ from agvision.core.runners.segmenter_runner import SegmenterRunner
 def _cfg_like(task: str | object, dataset_kind: str | None):
     return SimpleNamespace(
         task=task,
-        domain=SimpleNamespace(value="weeds"),
+        domain=SimpleNamespace(value="weed"),
         benchmark_name="x",
         paths=SimpleNamespace(runs_root="runs"),
         dataset=SimpleNamespace(kind=dataset_kind) if dataset_kind else None,

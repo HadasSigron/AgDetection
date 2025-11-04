@@ -74,7 +74,7 @@ def _cfg_like(tmp: Path, yaml_cfg: Dict[str, Any]) -> Any:
     """
     return SimpleNamespace(
         task="Segmentation",
-        domain=SimpleNamespace(value=yaml_cfg.get("domain", "weeds")),
+        domain=SimpleNamespace(value=yaml_cfg.get("domain", "weed")),
         benchmark_name=yaml_cfg.get("benchmark_name", "tiny-seg"),
         paths=SimpleNamespace(runs_root=tmp),
         dataset=SimpleNamespace(kind=yaml_cfg["dataset"]["kind"]),
@@ -129,7 +129,7 @@ def test_segmentation_e2e_autodetect_yaml(tmp_path, monkeypatch):
     # --- 3) YAML that matches Segmentation task
     yaml_dict = {
         "task": "Segmentation",
-        "domain": "weeds",
+        "domain": "weed",
         "benchmark_name": "tiny-seg",
         "dataset": {"kind": "masks_segmentation"},
         "model": {

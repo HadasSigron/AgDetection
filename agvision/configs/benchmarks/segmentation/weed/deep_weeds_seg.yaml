@@ -4,7 +4,7 @@
 
 name: deep_weeds_seg
 task: segmentation
-domain: weeds
+domain: weed
 
 dataset:
   kind: masks_segmentation

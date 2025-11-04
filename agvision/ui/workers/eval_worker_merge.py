@@ -34,7 +34,7 @@ def _infer_domain(yaml_path: Path, overrides: Optional[Dict[str, Any]]) -> str:
         return str(overrides["domain"])
 
     parts = [p.lower() for p in yaml_path.parts]
-    candidates = {"weeds", "plant_disease", "fruit", "uav"}
+    candidates = {"weed", "plant_disease", "fruit", "uav"}
     for i, p in enumerate(parts):
         if p == "benchmarks" and i + 1 < len(parts) and parts[i + 1] in candidates:
             return parts[i + 1]

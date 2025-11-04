@@ -322,7 +322,7 @@ class RunnerScreen(QWidget):
         }
 
         # Domain override from tabs
-        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
         dom = dom_map.get(self.state.domain, "plant_disease")
 
         # Device/batch overrides + domain
