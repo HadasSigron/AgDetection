@@ -416,6 +416,18 @@ class RunnerScreen(QWidget):
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
 
+    def _is_local_mode_forced(self) -> bool:
+        """Check if local mode is explicitly forced."""
+        import os
+        env_setting = os.getenv("AGVISION_USE_API", "auto").lower()
+        return env_setting in ("false", "0", "no", "local")
+
+    def _get_server_url(self) -> str:
+        """Get server URL from configuration."""
+        import os
+        return os.getenv("AGVISION_SERVER_URL", "http://localhost:8000")
+
+
     def _resolve_db_model_id(self) -> Optional[str]:
         try:
             runner: RunnerAPI = self.state.runner  # type: ignore
