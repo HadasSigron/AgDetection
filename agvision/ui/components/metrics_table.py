@@ -154,7 +154,7 @@ class MetricsTable(QWidget):
         self._current_benchmark_id: Optional[str] = None
 
         # Column schema
-        self._meta_cols: List[str] = ["Model", "Format", "Arch", "Run time"]
+        self._meta_cols: List[str] = ["Date", "Model", "Format", "Arch", "Run time"]
         self._metric_raw_keys: List[str] = self._read_metric_keys_from_state()  # raw YAML keys
         self._metric_cols: List[str] = [_display_name(k) for k in self._metric_raw_keys]
         self.columns: List[str] = self._meta_cols + self._metric_cols
@@ -252,7 +252,7 @@ class MetricsTable(QWidget):
 
         # Case 3: (meta_dict, metrics_display_dict, [benchmark_id])  <-- used by screen
         elif len(args) >= 2 and isinstance(args[0], dict) and isinstance(args[1], dict):
-            meta_keys = {"model", "format", "arch", "architecture", "duration"}
+            meta_keys = {"date", "model", "format", "arch", "architecture", "duration"}
             if meta_keys.intersection({k.lower() for k in map(str, args[0].keys())}):
                 payload["meta"] = args[0]
                 payload["metrics_display"] = args[1]
@@ -288,12 +288,19 @@ class MetricsTable(QWidget):
 
         # Meta (left columns)
         duration = meta_in.get("duration", artifacts.get("runtime_sec"))
+
+        date_val = meta_in.get("date") or meta_in.get("run_date") or "-"   
         meta = {
-            "model": meta_in.get("model") or "?",
-            "format": (str(meta_in.get("format") or "").lower() or "?"),
-            "arch": meta_in.get("arch") or meta_in.get("architecture") or "?",
-            "duration": f"{float(duration):.3f}s" if _is_number_like(duration) else (str(duration) if duration is not None else "-"),
-        }
+        "date": date_val,
+        "model": meta_in.get("model") or "?",
+        "format": (str(meta_in.get("format") or "").lower() or "?"),
+        "arch": meta_in.get("arch") or meta_in.get("architecture") or "?",
+        "duration": (
+            f"{float(duration):.3f}s"
+            if _is_number_like(duration)
+            else (str(duration) if duration is not None else "-")
+        ),
+    }
 
         # Build a display dict strictly in YAML/display order
         row_metrics: Dict[str, Any] = {}
@@ -410,12 +417,18 @@ class MetricsTable(QWidget):
             meta = row["meta"]
             mdisp = row["metrics"]
 
-            # Meta cells
-            left = [meta.get("model", "?"), meta.get("format", "?"), meta.get("arch", "?"), meta.get("duration", "-")]
+            # Meta cells: Date, Model, Format, Arch, Run time
+            left = [
+                meta.get("date", "-"),
+                meta.get("model", "?"),
+                meta.get("format", "?"),
+                meta.get("arch", "?"),
+                meta.get("duration", "-"),
+            ]
             for c, val in enumerate(left):
                 self.table.setItem(r, c, QTableWidgetItem(str(val)))
 
-            # Metric cells (exact YAML/display order)
+            # Metrics as before...
             for c, disp in enumerate(self._metric_cols, start=len(self._meta_cols)):
                 v = mdisp.get(disp)
                 if v is None:
@@ -427,3 +440,4 @@ class MetricsTable(QWidget):
                 else:
                     s = str(v)
                 self.table.setItem(r, c, QTableWidgetItem(s))
+

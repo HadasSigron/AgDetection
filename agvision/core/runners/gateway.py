@@ -444,11 +444,74 @@ class RunnerGateway:
     ) -> None:
         self.db.create_artifact(job_id, name=name, type=type, path=path, metadata=metadata or {})
 
-    def list_jobs(self, *, model_id: Optional[str] = None, benchmark_id: Optional[str] = None) -> List[Dict[str, Any]]:
-        return self.db.list_jobs(model_id=model_id, benchmark_id=benchmark_id)
+
+    # ----- history helpers for UI -----
+
+    def _attach_model_meta(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Enrich job rows with model_name / model_format / model_arch from DB when possible.
+        Safe no-op if DBClient doesn't expose get_model.
+        """
+        if not rows:
+            return rows
+
+        model_ids = {str(r.get("model_id")) for r in rows if r.get("model_id")}
+        if not model_ids:
+            return rows
+
+        get_model = getattr(self.db, "get_model", None)
+        if not callable(get_model):
+            return rows
+
+        models: Dict[str, Dict[str, Any]] = {}
+        for mid in model_ids:
+            try:
+                rec = get_model(mid)
+            except Exception:
+                continue
+            if isinstance(rec, dict) and rec.get("id"):
+                models[str(rec["id"])] = rec
+
+        import json
+
+        for r in rows:
+            mid = str(r.get("model_id")) if r.get("model_id") else None
+            m = models.get(mid or "")
+            if not m:
+                continue
+
+            # model name
+            r.setdefault("model_name", m.get("name") or mid)
+
+            # model format
+            fmt = m.get("format") or m.get("model_format")
+            if fmt:
+                r.setdefault("model_format", _enum_to_str(fmt, ""))
+
+            # architecture from metadata if available
+            meta = m.get("metadata") or {}
+            if isinstance(meta, str):
+                try:
+                    meta = json.loads(meta)
+                except Exception:
+                    meta = {}
+            arch = meta.get("arch") or meta.get("architecture") or m.get("arch")
+            if arch:
+                r.setdefault("model_arch", arch)
+
+        return rows
+
+
+    def list_jobs(
+        self, *, model_id: Optional[str] = None, benchmark_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        rows = self.db.list_jobs(model_id=model_id, benchmark_id=benchmark_id)
+        return self._attach_model_meta(rows)
 
     def list_latest_job_per_model_for_benchmark(self, benchmark_id: str) -> List[Dict[str, Any]]:
-        return self.db.list_latest_job_per_model_for_benchmark(benchmark_id)
+        rows = self.db.list_latest_job_per_model_for_benchmark(benchmark_id)
+        return self._attach_model_meta(rows)
+
 
     # ---------------- Internals ----------------
     def _create_benchmark_kw(
