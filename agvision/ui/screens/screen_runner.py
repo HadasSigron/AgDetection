@@ -395,19 +395,35 @@ class RunnerScreen(QWidget):
             self.cancel.set()
             self.progress_panel.on_log("\u23F9 Evaluation stop requested…")
 
-    def _on_worker_result(self, payload: dict) -> None:
+    def _on_worker_result(self, payload: Dict[str, Any]) -> None:
         try:
-            task = str(payload.get("task", self.state.taskType or "Segmentation"))
-            raw_metrics = dict(payload.get("metrics", {}) or {})
-            artifacts = dict(payload.get("artifacts", {}) or {})
+            task = payload.get("task") or getattr(self.state, "taskType", "segmentation")
+            metrics = payload.get("metrics") or {}
+            artifacts = payload.get("artifacts") or {}
 
             self.metrics_table.set_task_type(task)
-            metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)
-            meta = {"model": self.state.model_file, "format": self.state.model_format or "?", "arch": self.state.model_arch or "?"}
-            self.metrics_table.append_result(meta, metrics_for_table, getattr(self.state, "benchmark_id", None))
+            metrics_for_table = _normalize_metrics_for_table(task, metrics, artifacts)
+
+            # Prefer meta from gateway (includes model label/format/arch/duration)
+            meta = dict(payload.get("meta") or {})
+
+            # Legacy fallback if meta missing
+            if not meta:
+                meta = {
+                    "model": getattr(self.state, "model_name", None)
+                             or getattr(self.state, "model_file", None)
+                             or "?",
+                    "format": getattr(self.state, "model_format", None) or "?",
+                    "arch": getattr(self.state, "model_arch", None) or "?",
+                }
+
+            self.metrics_table.append_result(meta, metrics_for_table,
+                                             getattr(self.state, "benchmark_id", None))
             self._refresh_metrics_view()
 
         except Exception as e:
+            self.progress_panel.on_log(f"[UI] Result handling error: {e}")
+
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
     def _on_finished(self, _result: Dict[str, Any]) -> None:
@@ -452,40 +468,90 @@ class RunnerScreen(QWidget):
                 latest[mid] = r
         return sorted(latest.values(), key=lambda x: x.get("created_at"), reverse=True)
 
-    def _refresh_metrics_view(self) -> None:
-        self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
-        b_id = getattr(self.state, "benchmark_id", None)
-        if not b_id:
-            return
-        try:
-            runner: RunnerAPI = self.state.runner  # type: ignore
-            view_idx = self.cmb_view.currentIndex()
-            rows: List[Dict[str, Any]] = []
-            if view_idx == 0:
-                m_id = self._resolve_db_model_id()
-                rows = runner.list_jobs(model_id=m_id, benchmark_id=b_id) if m_id else []
-            else:
-                rows = runner.list_latest_job_per_model_for_benchmark(b_id)
+    from datetime import datetime
+    from typing import Any, Dict, List
 
-            normalized = []
+    
+
+    def _refresh_metrics_view(self) -> None:
+        """Reload jobs history into the metrics table according to the current view mode."""
+        benchmark_id = getattr(self.state, "benchmark_id", None)
+        self.metrics_table.set_current_benchmark(benchmark_id)
+
+        if not benchmark_id:
+            return
+
+        try:
+            # RunnerAPI is attached to the state (do not use self.runner directly)
+            runner: RunnerAPI = self.state.runner  # type: ignore
+
+            view_idx = self.cmb_view.currentIndex()
+            rows: List[Dict[str, Any]]
+
+            if view_idx == 0:
+                # "All jobs of selected model" (fallback: all jobs of the benchmark)
+                model_id = self._resolve_db_model_id()
+                if model_id:
+                    rows = runner.list_jobs(model_id=model_id, benchmark_id=benchmark_id)
+                else:
+                    rows = runner.list_jobs(benchmark_id=benchmark_id)
+            else:
+                # "Latest job per model"
+                rows = runner.list_latest_job_per_model_for_benchmark(benchmark_id)
+
+            normalized: List[Dict[str, Any]] = []
+
             for r in rows:
-                dur = _seconds_between(r.get("started_at"), r.get("completed_at"))
-                meta = {"model": r.get("model_id", "?"), "format": "-", "arch": "-", "duration": dur if dur is not None else "-"}
+                duration = _seconds_between(r.get("started_at"), r.get("completed_at"))
+
+                meta = {
+                    "date": _format_job_time(
+                        r.get("completed_at") or r.get("started_at") or r.get("created_at")
+                    ),
+                    "model": (
+                        r.get("model_name")
+                        or r.get("model_label")
+                        or r.get("model")
+                        or r.get("model_path")
+                        or r.get("model_id", "?")
+                    ),
+                    "format": r.get("model_format") or r.get("format") or "?",
+                    "arch": r.get("model_arch") or r.get("arch") or "?",
+                    "duration": duration if duration is not None else "-",
+                }
+
                 metrics = r.get("metrics", {}) or {}
-                normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
+                normalized.append(
+                    {"meta": meta, "metrics": metrics, "benchmark": str(benchmark_id)}
+                )
 
             self.metrics_table.replace_with_history(normalized)
 
-            shown_before = len(self.metrics_table._filtered_rows())
+            visible_rows = len(self.metrics_table._filtered_rows())
             self.progress_panel.on_log(
-                f"[UI] history (jobs) loaded: {len(normalized)} rows (bench: {b_id}); visible: {shown_before}"
+                f"[UI] history (jobs) loaded: {len(normalized)} rows (bench: {benchmark_id}); visible: {visible_rows}"
             )
-            if shown_before == 0 and len(normalized) > 0:
+            if visible_rows == 0 and len(normalized) > 0:
                 self.metrics_table.set_filter_mode("all")
-                self.progress_panel.on_log("[UI] no rows under current filter → switched 'Results' view to: all")
+                self.progress_panel.on_log(
+                    "[UI] no rows under current filter → switched 'Results' view to: all"
+                )
 
         except Exception as e:
             try:
                 self.progress_panel.on_log(f"[UI] history load error: {e}")
             except Exception:
                 pass
+
+def _format_job_time(val: Any) -> str:
+        """Format job timestamp value into a human-readable string."""
+        if not val:
+            return "-"
+        try:
+            if isinstance(val, str):
+                return datetime.fromisoformat(val).strftime("%Y-%m-%d %H:%M:%S")
+            if hasattr(val, "strftime"):
+                return val.strftime("%Y-%m-%d %H:%M:%S")
+        except Exception:
+            pass
+        return str(val)
