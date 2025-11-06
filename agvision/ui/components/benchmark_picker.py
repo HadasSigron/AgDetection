@@ -1,4 +1,3 @@
-# ui/components/benchmark_picker.py
 from __future__ import annotations
 
 import json
@@ -9,21 +8,16 @@ from typing import Any, Dict, Optional, Tuple
 import yaml
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel,
-    QPushButton, QTextEdit, QComboBox,QLineEdit
+    QPushButton, QTextEdit, QComboBox
 )
 
 from agvision.core.config.schema import TaskType, Domain
-from agvision.core.db.client import DBClient
-from agvision.core.registry.benchmarks import BenchmarkStore
 from agvision.ui.state.app_state import AppState
+from agvision.core.runners.api import RunnerAPI
 
 CONFIGS_DIR = Path(__file__).resolve().parents[2] / "configs"
-
-
 logger = logging.getLogger(__name__)
 
-
-# ---------- helpers ----------
 
 def _normalize_domain(domain_val: Any) -> Optional[Domain]:
     """Accept UI codes (P1..P4), enum, or plain string → Domain enum or None."""
@@ -63,10 +57,6 @@ def _normalize_task(task_val: Any) -> Optional[TaskType]:
 
 
 def _task_to_dir(task: Optional[TaskType | str]) -> str:
-    """
-    Map task to the directory name under configs/benchmarks/<task>/<domain>.
-    Returns lowercase "detection"/"segmentation"/"classification".
-    """
     if isinstance(task, TaskType):
         return getattr(task, "value", None) or getattr(task, "name", "detection").lower()
     if isinstance(task, str) and task:
@@ -75,30 +65,20 @@ def _task_to_dir(task: Optional[TaskType | str]) -> str:
 
 
 def _domain_to_dir(domain: Optional[Domain | str]) -> str:
-    """Map domain to directory segment under configs/benchmarks/<task>/<domain>."""
     if isinstance(domain, Domain):
         return domain.value
     if isinstance(domain, str) and domain:
         return domain.strip().lower()
-    # Default that matches existing repo layout
     return "plant_disease"
 
 
-# ---------- widget ----------
-
 class BenchmarkPicker(QWidget):
-    """Benchmark selection panel with DB-backed storage."""
+    """Benchmark selection panel backed by DB, via RunnerAPI."""
     def __init__(self, state: AppState, parent: QWidget | None = None):
         super().__init__(parent)
         self.state = state
-
-        # Try to connect the store once; if it fails we disable the controls.
-        try:
-            db_client = DBClient()
-            self.store: Optional[BenchmarkStore] = BenchmarkStore(db_client)
-        except Exception as e:
-            logger.error(f"Failed to connect to database: {e}")
-            self.store = None
+        self.runner: RunnerAPI = getattr(self.state, "runner", None) or RunnerAPI()
+        setattr(self.state, "runner", self.runner)
 
         self._build()
         self._update_benchmark_list()
@@ -123,20 +103,10 @@ class BenchmarkPicker(QWidget):
 
         self.txt_summary = QTextEdit()
         self.txt_summary.setReadOnly(True)
-        self.txt_summary.setPlaceholderText(
-            "Select a benchmark to view details..." if self.store else
-            "Database connection failed. Please check configuration."
-        )
+        self.txt_summary.setPlaceholderText("Select a benchmark to view details...")
         layout.addWidget(self.txt_summary)
 
-        if not self.store:
-            self.cmb_benchmarks.setEnabled(False)
-            self.btn_import.setEnabled(False)
-
-    # ---------- interactions ----------
-
     def on_domain_changed(self) -> None:
-        """Called by the parent when the user switches tabs (P1..P4)."""
         logger.info(f"Domain changed to: {self.state.domain}")
         self.txt_summary.clear()
         self.state.benchmark_id = None
@@ -146,18 +116,15 @@ class BenchmarkPicker(QWidget):
         self._update_benchmark_list()
 
     def _current_filters(self) -> Tuple[Optional[Domain], Optional[TaskType]]:
-        """Resolve current domain/task filters from UI state."""
         domain = _normalize_domain(getattr(self.state, "domain", None))
         task = _normalize_task(getattr(self.state, "taskType", None))
         return domain, task
 
     def _update_benchmark_list(self) -> None:
-        """Reload combobox items from DB according to filters."""
-        if not self.store:
-            return
+        """Reload combobox items from DB according to filters via RunnerAPI."""
         try:
             domain, task = self._current_filters()
-            benchmarks = self.store.list_benchmarks(domain=domain, task=task)
+            benchmarks = self.runner.list_benchmarks(domain=domain, task=task)
 
             self.cmb_benchmarks.blockSignals(True)
             self.cmb_benchmarks.clear()
@@ -174,8 +141,8 @@ class BenchmarkPicker(QWidget):
             self.txt_summary.setPlainText(f"Error loading benchmarks: {e}")
 
     def _on_selection_changed(self, index: int) -> None:
-        """Load selected benchmark and display dataset/eval summary."""
-        if index <= 0 or not self.store:
+        """Load selected benchmark using RunnerAPI and display dataset/eval summary."""
+        if index <= 0:
             self.txt_summary.clear()
             self.state.benchmark_id = None
             if hasattr(self.state, "benchmark_summary") and isinstance(self.state.benchmark_summary, dict):
@@ -187,11 +154,11 @@ class BenchmarkPicker(QWidget):
 
         benchmark_id = self.cmb_benchmarks.currentData()
         try:
-            benchmark = self.store.get_benchmark(benchmark_id)
+            benchmark = self.runner.get_benchmark(benchmark_id)
             if not benchmark:
                 raise ValueError(f"Benchmark not found: {benchmark_id}")
 
-            self.state.benchmark_id = benchmark_id
+            self.state.benchmark_id = str(benchmark.get("id"))
             self.state.benchmark_summary = dict(benchmark)
 
             yaml_path = benchmark.get("path")
@@ -201,7 +168,6 @@ class BenchmarkPicker(QWidget):
             self.state.benchmark_yaml = yaml_path
             logger.info(f"Loaded YAML from path: {yaml_path}")
 
-            # Prefer DB metadata; fall back to YAML if missing.
             dataset_config: Dict[str, Any] = {}
             eval_config: Dict[str, Any] = {}
 
@@ -220,9 +186,9 @@ class BenchmarkPicker(QWidget):
                     logger.warning(f"Unable to read YAML file {yaml_path}: {yf}")
 
             summary_lines = [
-                f"Name: {benchmark['name']}",
-                f"Task: {benchmark['task']}",
-                f"Domain: {benchmark['domain']}",
+                f"Name: {benchmark.get('name')}",
+                f"Task: {benchmark.get('task')}",
+                f"Domain: {benchmark.get('domain')}",
                 "\nDataset Configuration:",
                 json.dumps(dataset_config, indent=2, ensure_ascii=False),
             ]
@@ -238,15 +204,7 @@ class BenchmarkPicker(QWidget):
             self.txt_summary.setPlainText(f"Error loading benchmark: {e}")
 
     def _import_yaml(self) -> None:
-        """
-        Import all YAMLs for the current task+domain directory and show an accurate summary.
-        """
-        if not self.store:
-            msg = "[Import] Cannot import benchmarks: database connection not available"
-            logger.error(msg)
-            self.txt_summary.setPlainText(msg)
-            return
-
+        """Import all YAMLs for the current task+domain directory via RunnerAPI."""
         try:
             domain, task = self._current_filters()
             task_dir = _task_to_dir(task)
@@ -259,16 +217,13 @@ class BenchmarkPicker(QWidget):
                 self.txt_summary.setPlainText(msg)
                 return
 
-            stats = self.store.migrate_yaml_directory(yaml_dir)
+            stats = self.runner.migrate_benchmarks_dir(yaml_dir)
             created = int(stats.get("created", 0))
             updated = int(stats.get("updated", 0))
             skipped = int(stats.get("skipped", 0))
             events = list(stats.get("events", []))
-
-            # If store didn't provide "changed", derive it from counters
             changed = bool(stats.get("changed", (created + updated) > 0))
 
-            # Always refresh the list after import
             self._update_benchmark_list()
 
             if not changed:
@@ -277,7 +232,6 @@ class BenchmarkPicker(QWidget):
                 self.txt_summary.setPlainText(human)
                 return
 
-            # Show concise details for created/updated only
             lines = [
                 f"Imported from: {yaml_dir}",
                 f"Created: {created}, Updated: {updated}, Unchanged: {skipped}",
