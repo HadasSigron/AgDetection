@@ -16,5 +16,7 @@ mc mb -p local/models    || true
 mc mb -p local/datasets  || true
 mc mb -p local/artifacts || true
 mc mb -p local/metrics   || true
+mc mb -p "local/${CACHE_BUCKET:-cache}" || true
+
 mc ls local
 echo "[mc] Buckets ready."

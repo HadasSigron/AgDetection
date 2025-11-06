@@ -18,17 +18,8 @@ from core.eval.reporter import save_summary
 from core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
 from core.io.storage_service import upload_file, download_file
 
-# Incremental/resume helpers for detection streaming
-from core.eval.incremental import (
-    PredictionsWriter,
-    ResumeContext,
-    discover_done_ids,
-    mark_done_local,
-    mark_done_s3,
-    compute_config_signature,
-    should_disable_resume,
-    write_config_signature,
-)
+# Unified incremental engine (single contract)
+from core.eval.incremental_core import run_incremental
 
 # Optional registry loader
 try:
@@ -132,14 +123,6 @@ def _out_dir(cfg: AppConfig) -> Path:
 def _resolve_run_id(out_dir: Path) -> str:
     """Use RUN_ID from env when provided; otherwise the out_dir leaf (timestamp)."""
     return os.getenv("RUN_ID") or out_dir.name
-
-
-def _is_cancelled(token: Any | None) -> bool:
-    """Cooperative cancel check (supports objects exposing .is_set())."""
-    try:
-        return bool(token and token.is_set())
-    except Exception:
-        return bool(token)
 
 
 def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
@@ -325,8 +308,7 @@ def _load_detector_with_onnx(cfg: AppConfig) -> Any:
                     }
                 )
         except Exception:
-            # Non-fatal; fall back to original weights
-            pass
+            pass  # fallback
 
     return _registry_load_detector(
         {
@@ -339,15 +321,39 @@ def _load_detector_with_onnx(cfg: AppConfig) -> Any:
     )
 
 
+# ------------------------------ helpers (COCO) ---------------------------------
+
+def _flatten_to_coco(pred_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Convert per-sample {"id","detections":[x1,y1,x2,y2,score,cat]} into COCO-style list.
+    COCO bbox format is [x, y, w, h].
+    """
+    coco: List[Dict[str, Any]] = []
+    for rec in pred_records:
+        img_id = int(rec.get("id", -1))
+        for x1, y1, x2, y2, score, cat in rec.get("detections", []):
+            x1f, y1f, x2f, y2f = float(x1), float(y1), float(x2), float(y2)
+            coco.append(
+                {
+                    "image_id": img_id,
+                    "category_id": int(cat),
+                    "bbox": [x1f, y1f, x2f - x1f, y2f - y1f],
+                    "score": float(score),
+                }
+            )
+    return coco
+
+
 # --------------------------------- runner --------------------------------------
 
 class DetectorRunner(BaseRunner):
     """
-    AppConfig-native detection runner with:
-      - ONNX-first loading (graceful fallback)
-      - Incremental, streaming COCO predictions (atomic writer)
-      - Cloud-aware resume markers (local + MinIO)
-      - MinIO uploads: metrics/report, core artifacts, full snapshot
+    Detection runner aligned with incremental_core:
+      • Progress emits after each real inference batch (smooth 0→99%).
+      • ONNX-first loading (graceful fallback).
+      • Eval-only or full inference flow.
+      • Metrics computed from COCO-flat predictions.
+      • Artifacts + metrics uploads unchanged.
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
@@ -356,7 +362,18 @@ class DetectorRunner(BaseRunner):
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
         artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
         model_bucket = os.getenv("MODEL_BUCKET", "models")
-        _batch_counter = {"i": 0}
+
+        # -------- progress wiring (same idea as ClassifierRunner) ------------
+        _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        _signals = _eval_params.get("signals", None)
+        _total_samples = int(_eval_params.get("total_samples", 0) or 0)
+        _batch_size_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        if _total_samples <= 0:
+            _total_samples = 1
+        if _batch_size_cfg <= 0:
+            _batch_size_cfg = 1
+        _processed_samples = {"n": 0}
+        # ---------------------------------------------------------------------
 
         # ----------------------- pre-run: model pull + register ----------------
         try:
@@ -383,16 +400,20 @@ class DetectorRunner(BaseRunner):
 
         if preds_cfg:
             preds_path = str(preds_cfg)
+            run_dir = out_dir
+
+            # normalize to COCO if user passed per-sample structure
+            try:
+                raw_preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
+                if isinstance(raw_preds, list) and raw_preds and isinstance(raw_preds[0], dict) and "detections" in raw_preds[0]:
+                    coco_preds = _flatten_to_coco(raw_preds)
+                    tmp_coco = run_dir / "predictions.coco.json"
+                    tmp_coco.write_text(json.dumps(coco_preds, ensure_ascii=False), encoding="utf-8")
+                    preds_path = str(tmp_coco)
+            except Exception:
+                pass
         else:
             # --------------------------- inference path -----------------------
-            # Resume control via config signature guard (same pattern as your detection draft)
-            resume_enabled = os.getenv("RESUME_ENABLED", "true").lower() == "true"
-            cfg_sig = compute_config_signature(cfg)
-            if resume_enabled and should_disable_resume(out_dir, cfg_sig):
-                resume_enabled = False
-            write_config_signature(out_dir, cfg_sig)
-
-            # Load detector (ONNX-first)
             model = _load_detector_with_onnx(cfg)
             if not hasattr(model, "predict_batch"):
                 raise TypeError("Detector model must implement predict_batch(paths).")
@@ -400,171 +421,96 @@ class DetectorRunner(BaseRunner):
             # Optional class-id mapping (dataset<->model)
             _, model_to_dataset = _normalize_class_map(cfg)
 
-            # Discover done ids (local + S3) for resume by image_id/id
-            done_ids: set[str] = set()
-            if resume_enabled:
-                ctx = ResumeContext(
-                    run_dir=out_dir,
-                    s3_bucket=artifacts_bucket,
-                    s3_prefix=f"artifacts/{rid}/",
-                    id_keys=["image_id", "id"],
-                )
-                done_ids = discover_done_ids(ctx)
+            batch_size = _batch_size_cfg
 
-            # Streaming, atomic predictions file (COCO list of records)
-            preds_path_p = Path(out_dir) / "predictions.json"
-            writer = PredictionsWriter(preds_path_p)
-
-            bs = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
-            batch: List[Dict[str, Any]] = []
-            metas: List[Dict[str, Any]] = []
-
-            def _append(records: List[Dict[str, Any]]) -> None:
-                """Append COCO records atomically."""
-                writer.append_many(records)
-
-            for sample in _iter_samples(dataset):
-                if _is_cancelled(cancel_token):
-                    break
-
-                sid = int(sample.get("id", -1))
-                if resume_enabled and str(sid) in done_ids:
-                    continue
-
-                metas.append({"id": sid})
-                batch.append(sample)
-
-                if len(batch) >= bs:
-                    # Inference
-                    paths = [str(s["path"]) for s in batch]
-                    det_batches = model.predict_batch(paths)
-
-                    # Build COCO records
-                    out_records: List[Dict[str, Any]] = []
-                    for dets, meta in zip(det_batches, metas):
-                        img_id = int(meta["id"])
-                        for (x1, y1, x2, y2, score, cls_id) in dets:
-                            cls_id = int(cls_id)
-                            ds_cat = int(model_to_dataset.get(cls_id, cls_id))
-                            out_records.append(
-                                {
-                                    "image_id": img_id,
-                                    "category_id": ds_cat,
-                                    "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
-                                    "score": float(score),
-                                }
-                            )
-
-                    if out_records:
-                        _append(out_records)
-
-                    # Upload tiny overlay placeholders (progress visibility like classifier)
-                    _batch_counter["i"] += 1
-                    batch_idx = _batch_counter["i"]
-                    try:
-                        import tempfile
-                        for m in metas:
-                            img_id = int(m["id"])
-                            key = f"artifacts/{rid}/{batch_idx}/overlay_{img_id}.png"
-                            with tempfile.NamedTemporaryFile(delete=False) as tmp:
-                                tmp_path = Path(tmp.name)
-                            tmp_path.write_bytes(b"")  # zero-byte placeholder
-                            upload_file(artifacts_bucket, key, tmp_path)
-                            try:
-                                tmp_path.unlink(missing_ok=True)
-                            except Exception:
-                                pass
-                    except Exception as e:
-                        print(f"[WARN] overlay upload failed for batch {batch_idx}: {e}")
-
-                    # Mark resume progress (local + S3)
-                    for m in metas:
-                        sid_str = str(int(m["id"]))
-                        try:
-                            mark_done_local(out_dir, sid_str)
-                            mark_done_s3(artifacts_bucket, f"artifacts/{rid}/", sid_str)
-                        except Exception as e:
-                            print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
-
-                    batch.clear()
-                    metas.clear()
-
-            # Flush tail
-            if batch and not _is_cancelled(cancel_token):
-                paths = [str(s["path"]) for s in batch]
+            def infer_batch(samples: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                """
+                Must return exactly one record per input sample.
+                For detection we return {"id","path","detections": [...]}, where detections is a list of
+                [x1,y1,x2,y2,score,cat] in absolute pixel coords (model space).
+                """
+                paths = [str(s["path"]) for s in samples]
                 det_batches = model.predict_batch(paths)
-                out_records: List[Dict[str, Any]] = []
-                for dets, meta in zip(det_batches, metas):
-                    img_id = int(meta["id"])
+
+                results: List[Dict[str, Any]] = []
+                for dets, meta in zip(det_batches, samples):
+                    img_id = int(meta.get("id", -1))
+                    mapped: List[List[float]] = []
                     for (x1, y1, x2, y2, score, cls_id) in dets:
                         cls_id = int(cls_id)
                         ds_cat = int(model_to_dataset.get(cls_id, cls_id))
-                        out_records.append(
-                            {
-                                "image_id": img_id,
-                                "category_id": ds_cat,
-                                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
-                                "score": float(score),
-                            }
-                        )
-                if out_records:
-                    _append(out_records)
+                        mapped.append([float(x1), float(y1), float(x2), float(y2), float(score), float(ds_cat)])
+                    results.append(
+                        {
+                            "id": img_id,
+                            "path": str(meta["path"]),
+                            "detections": mapped,
+                        }
+                    )
 
+                # --- Emit smooth progress AFTER finishing the heavy batch ---
                 try:
-                    _batch_counter["i"] += 1
-                    batch_idx = _batch_counter["i"]
-                    import tempfile
-                    for m in metas:
-                        img_id = int(m["id"])
-                        key = f"artifacts/{rid}/{batch_idx}/overlay_{img_id}.png"
-                        with tempfile.NamedTemporaryFile(delete=False) as tmp:
-                            tmp_path = Path(tmp.name)
-                        tmp_path.write_bytes(b"")
-                        upload_file(artifacts_bucket, key, tmp_path)
-                        try:
-                            tmp_path.unlink(missing_ok=True)
-                        except Exception:
-                            pass
-                except Exception as e:
-                    print(f"[WARN] overlay upload failed for batch {batch_idx}: {e}")
+                    _processed_samples["n"] += len(samples)
+                    if _signals is not None and hasattr(_signals, "progress"):
+                        pct = int((_processed_samples["n"] * 100) / max(1, _total_samples))
+                        _signals.progress.emit(min(pct, 99))  # keep 100 for worker finalize
+                except Exception:
+                    pass
+                # -------------------------------------------------------------
 
-                for m in metas:
-                    sid_str = str(int(m["id"]))
-                    try:
-                        mark_done_local(out_dir, sid_str)
-                        mark_done_s3(artifacts_bucket, f"artifacts/{rid}/", sid_str)
-                    except Exception as e:
-                        print(f"[WARN] failed to mark sample {sid_str} as done: {e}")
+                return results
 
-            preds_path = str(preds_path_p)
+            result = run_incremental(
+                cfg,
+                _DatasetView(dataset, batch_size),
+                infer_batch=infer_batch,
+                sample_id_key="path",       # unique id key for resume/hashing
+                resolve_sample_from_id=None,
+                cancel=cancel_token,
+                run_id=None,                # None => start fresh
+            )
+
+            preds_path = str(result.get("predictions_json"))
+            run_dir = Path(str(result.get("run_dir") or out_dir))
+
+            # Normalize to COCO-flat file for metrics (predictions.coco.json)
+            try:
+                raw_preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
+                if isinstance(raw_preds, list) and raw_preds and isinstance(raw_preds[0], dict) and "detections" in raw_preds[0]:
+                    coco_preds = _flatten_to_coco(raw_preds)
+                    tmp_coco = run_dir / "predictions.coco.json"
+                    tmp_coco.write_text(json.dumps(coco_preds, ensure_ascii=False), encoding="utf-8")
+                    preds_path = str(tmp_coco)
+            except Exception:
+                pass
 
         # ------------------------------ metrics ------------------------------
         metrics = compute_metrics_from_config(
             dataset,
             preds_path,
-            _image_ids(dataset),
+            img_ids,
             requested=requested,
             strict=strict,
         )
 
-        # Save + upload metrics artifacts (same as classifier)
-        (out_dir / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+        # Save + upload metrics artifacts
+        (run_dir / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
         save_summary(
-            out_dir,
+            run_dir,
             metrics,
             {"task": "detection", "domain": getattr(cfg, "domain", "unknown"), "benchmark": getattr(cfg, "benchmark_name", "")},
         )
         try:
-            upload_file(metrics_bucket, f"metrics/{rid}/metrics.json", out_dir / "metrics.json")
-            upload_file(metrics_bucket, f"metrics/{rid}/report.csv", out_dir / "report.csv")
+            upload_file(metrics_bucket, f"metrics/{rid}/metrics.json", run_dir / "metrics.json")
+            upload_file(metrics_bucket, f"metrics/{rid}/report.csv", run_dir / "report.csv")
         except Exception as e:
             print(f"[WARN] metrics/report upload failed: {e}")
 
-        # ------------------ Minimal explicit artifact uploads ------------------
+        # Core artifacts (handy for UI links)
         try:
             prefix = f"artifacts/{rid}/"
-            for fname in ("predictions.json", "progress.json", "run_config.json", "config.used.json"):
-                fpath = out_dir / fname
+            for fname in ("predictions.json", "predictions.coco.json", "progress.json", "run_config.json", "config.used.json"):
+                fpath = run_dir / fname
                 if fpath.exists():
                     upload_file(artifacts_bucket, prefix + fname, fpath)
         except Exception as e:
@@ -576,9 +522,9 @@ class DetectorRunner(BaseRunner):
                 "task": _task_name(cfg),
                 "domain": _resolve_domain(cfg),
                 "benchmark": _resolve_benchmark(cfg),
-                "timestamp": out_dir.name,
+                "timestamp": run_dir.name,
             }
-            upload_run_artifacts(out_dir, ctx)
+            upload_run_artifacts(run_dir, ctx)
         except Exception as e:
             print(f"[WARN] artifacts upload skipped: {e}")
 
@@ -587,8 +533,30 @@ class DetectorRunner(BaseRunner):
                 "metrics": metrics,
                 "artifacts": {
                     "predictions_json": str(preds_path),
-                    "run_dir": str(out_dir),
+                    "run_dir": str(run_dir),
                     "run_id": rid,
                 },
             }
         )
+
+
+# ---------------------------- dataset shim -------------------------------------
+
+class _DatasetView:
+    """
+    Lightweight adapter exposing iter_samples(split='val') when available,
+    otherwise falling back to simple iteration. Batching is managed inside
+    the incremental engine.
+    """
+
+    def __init__(self, dataset: Any, _bs: int):
+        self._ds = dataset
+
+    def iter_samples(self, split: str = "val") -> Iterable[Dict[str, Any]]:
+        if hasattr(self._ds, "iter_samples"):
+            try:
+                return self._ds.iter_samples(split)
+            except TypeError:
+                return self._ds.iter_samples()  # type: ignore[misc]
+        return iter(self._ds)
+

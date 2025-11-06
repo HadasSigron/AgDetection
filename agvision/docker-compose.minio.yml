@@ -1,14 +1,12 @@
-
 services:
   minio:
     image: minio/minio:latest
     container_name: agvision-minio
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"   # S3-compatible API
-      - "9001:9001"   # Web Console
+      - "9000:9000"
+      - "9001:9001"
     environment:
-      # Never hardcode credentials here. Read them from .env
       MINIO_ROOT_USER: "${S3_ACCESS_KEY?missing}"
       MINIO_ROOT_PASSWORD: "${S3_SECRET_KEY?missing}"
       MINIO_REGION: "${S3_REGION:-us-east-1}"
@@ -29,14 +27,15 @@ services:
     environment:
       S3_ACCESS_KEY: "${S3_ACCESS_KEY?missing}"
       S3_SECRET_KEY: "${S3_SECRET_KEY?missing}"
+      S3_ENDPOINT: "http://minio:9000"
+      DATASETS_BUCKET:  "${DATASETS_BUCKET:-datasets}"
+      MODELS_BUCKET:    "${MODELS_BUCKET:-models}"
+      ARTIFACTS_BUCKET: "${ARTIFACTS_BUCKET:-artifacts}"
+      METRICS_BUCKET:   "${METRICS_BUCKET:-metrics}"
+      CACHE_BUCKET:     "${CACHE_BUCKET:-cache}"     # <<< NEW
     volumes:
       - ./scripts:/init:ro
     entrypoint: ["/bin/sh", "/init/mc-init.sh"]
-
-
-
-
-
 
   app:
     build:
@@ -49,7 +48,6 @@ services:
       mc:
         condition: service_completed_successfully
     environment:
-      # Inside the Docker network, refer to MinIO by service name, not localhost.
       S3_ENDPOINT: "http://minio:9000"
       S3_ACCESS_KEY: "${S3_ACCESS_KEY?missing}"
       S3_SECRET_KEY: "${S3_SECRET_KEY?missing}"
@@ -63,6 +61,10 @@ services:
       ARTIFACTS_UPLOAD_ENABLED: "${ARTIFACTS_UPLOAD_ENABLED:-true}"
       ARTIFACTS_BUCKET: "${ARTIFACTS_BUCKET:-artifacts}"
       ARTIFACTS_PREFIX: "${ARTIFACTS_PREFIX:-agvision}"
+
+      # (Optional) pass cache naming to the app if you plan to use it there
+      CACHE_BUCKET: "${CACHE_BUCKET:-cache}"
+      CACHE_PREFIX: "${CACHE_PREFIX:-samples}"
     volumes:
       - ./:/workspace
       - app-cache:/root/.cache/agvision

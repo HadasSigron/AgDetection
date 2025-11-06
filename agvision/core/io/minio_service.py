@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterator, Optional
 
+import os
 import boto3
 from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
@@ -21,20 +22,37 @@ from botocore.exceptions import ClientError
 from .minio_config import get_s3_config
 
 
+def _normalize_endpoint_url(raw_endpoint: str, secure: bool) -> str:
+    """
+    Return a valid endpoint_url for boto3:
+    - If schema is missing, add http/https depending on `secure`.
+    - If schema exists, keep it as is.
+    """
+    ep = (raw_endpoint or "").strip()
+    if not ep:
+        raise RuntimeError("S3 endpoint is empty (check your configuration/env).")
+    if "://" not in ep:
+        ep = ("https://" if secure else "http://") + ep
+    return ep
+
 
 def _client():
     cfg = get_s3_config()
+    endpoint_url = _normalize_endpoint_url(cfg.endpoint, bool(cfg.secure))
+
+    # Note: do not pass use_ssl; when endpoint_url already has a schema, it is redundant and can be confusing.
+    # verify=False when working over HTTP (local), True for HTTPS.
     return boto3.session.Session().client(
         "s3",
         aws_access_key_id=cfg.access_key,          # S3_ACCESS_KEY
         aws_secret_access_key=cfg.secret_key,      # S3_SECRET_KEY
-        endpoint_url=cfg.endpoint,                 # http://localhost:9000
-        region_name=cfg.region,                    # us-east-1
-        use_ssl=bool(cfg.secure),                
+        endpoint_url=endpoint_url,                 # e.g. http://localhost:9000 or http://minio:9000
+        region_name=(cfg.region or "us-east-1"),   # us-east-1 by default
         config=BotoConfig(
             signature_version="s3v4",
-            s3={"addressing_style": "path"}      
+            s3={"addressing_style": "path"}
         ),
+        verify=True if cfg.secure else False,
     )
 
 

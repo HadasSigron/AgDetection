@@ -32,10 +32,10 @@ from PyQt6.QtWidgets import (
     QButtonGroup, QMessageBox, QCheckBox
 )
 
-from ui.state.app_state import AppState
-from ui.components.intent_bar import IntentBar
-from ui.utils.intent_service import IntentService
-from ui.utils.benchmark_router import BenchmarkRouter
+from agvision.ui.state.app_state import AppState
+from agvision.ui.components.intent_bar import IntentBar
+from agvision.ui.utils.intent_service import IntentService
+from agvision.ui.utils.benchmark_router import BenchmarkRouter
 
 
 class TaskSelectScreen(QWidget):
