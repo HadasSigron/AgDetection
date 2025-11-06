@@ -1,23 +1,17 @@
 task: segmentation
 domain: fruit
-benchmark_name: "Apple-MinneApple-COCO-segmentation"
+benchmark_name: "Apple-MinneApple-COCO"
 
 
 dataset:
   kind: masks_segmentation
-  root: C:/data/segmentation/   
+  root: C:/data/segmentation/Apple-MinneApple-COCO/test   
   img_dir: images                                      
   mask_dir: masks
   classes: [background]
   transforms:
     resize: [640, 640]
 
-# model:
-#   format: onnx
-#   path: models/weights/yolov8n-seg.onnx
-#   input_size: [512, 512] 
-#   conf_threshold: 0.25
-#   iou_threshold: 0.5
 
 eval:
   batch_size: 2
