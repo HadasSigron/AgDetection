@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from agvision.core.logging_config import get_logger
 from typing import Any, Callable, Dict, Optional
 
 log = logging.getLogger(__name__)

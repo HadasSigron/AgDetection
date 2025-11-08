@@ -1,0 +1,9 @@
+# UI stack
+PyQt6>=6.4.0
+pytest-qt>=4.2.0
+
+# Shared utils
+loguru>=0.7.0
+PyYAML>=6.0
+psutil
+requests>=2.25.0

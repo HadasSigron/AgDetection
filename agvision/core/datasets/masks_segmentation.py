@@ -8,7 +8,7 @@ from typing import Dict, Iterator, List, Optional, Any, Tuple, Iterable
 import numpy as np
 from PIL import Image
 
-from core.datasets.base import BaseAdapter  # Adapter contract
+from agvision.core.datasets.base import BaseAdapter  # Adapter contract
 
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 _MASK_EXT = ".png"

@@ -6,7 +6,7 @@ import json
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from core.runners.detector_runner import _normalize_class_map, _make_class_maps, _read_mapping_file
+from agvision.core.runners.detector_runner import _normalize_class_map, _make_class_maps, _read_mapping_file
 
 def test_normalize_class_map_empty():
     """Test _normalize_class_map with empty/None inputs."""

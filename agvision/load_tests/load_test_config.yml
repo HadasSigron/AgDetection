@@ -1,0 +1,117 @@
+# Artillery Load Test Configuration for AgVision
+# Tests concurrent client capacity and performance
+
+config:
+  target: 'http://localhost'  # Change to your server URL
+  phases:
+    # Warm-up phase
+    - duration: 30
+      arrivalRate: 5
+      name: "Warm-up"
+    
+    # Ramp-up phase
+    - duration: 60
+      arrivalRate: 10
+      rampTo: 50
+      name: "Ramp-up"
+    
+    # Sustained load
+    - duration: 300  # 5 minutes
+      arrivalRate: 100
+      name: "Sustained High Load"
+    
+    # Peak load test
+    - duration: 120  # 2 minutes
+      arrivalRate: 200
+      name: "Peak Load"
+    
+    # Cool down
+    - duration: 60
+      arrivalRate: 50
+      rampTo: 10
+      name: "Cool-down"
+
+  processor: "./load_test_functions.js"
+  
+  variables:
+    # Different client tiers for testing
+    client_tiers:
+      - "free_client"
+      - "basic_client" 
+      - "premium_client"
+      - "enterprise_client"
+    
+    # Sample datasets for testing
+    test_datasets:
+      - "/test/classification/cifar10"
+      - "/test/detection/coco_sample"
+      - "/test/segmentation/cityscapes_sample"
+
+scenarios:
+  # Health check scenario (should always work)
+  - name: "Health Check"
+    weight: 20
+    requests:
+      - get:
+          url: "/health"
+      - get:
+          url: "/api/v1/health"
+
+  # Task submission scenario (main load test)
+  - name: "Submit Classification Task"
+    weight: 40
+    requests:
+      - post:
+          url: "/api/v1/evaluate"
+          headers:
+            Content-Type: "application/json"
+            X-Client-ID: "{{ client_id }}"
+          json:
+            config:
+              task:
+                type: "classification"
+              dataset:
+                type: "folder"
+                path: "{{ $randomElement(test_datasets) }}"
+              model:
+                type: "onnx"
+                path: "/models/resnet50.onnx"
+            client_id: "{{ client_id }}"
+            use_queue: true
+          beforeRequest: "setClientId"
+          capture:
+            - json: "$.task_id"
+              as: "taskId"
+
+  # Task status checking
+  - name: "Check Task Status"  
+    weight: 30
+    requests:
+      - get:
+          url: "/api/v1/tasks/{{ taskId }}/status"
+          headers:  
+            X-Client-ID: "{{ client_id }}"
+        ifTrue: "taskId"
+
+  # Submit detection tasks (more resource intensive)
+  - name: "Submit Detection Task"
+    weight: 10
+    requests:
+      - post:
+          url: "/api/v1/evaluate"
+          headers:
+            Content-Type: "application/json"
+            X-Client-ID: "{{ client_id }}"
+          json:
+            config:
+              task:
+                type: "detection"
+              dataset:
+                type: "coco"
+                path: "{{ $randomElement(test_datasets) }}"
+              model:
+                type: "yolo"
+                path: "/models/yolov8n.onnx"
+            client_id: "{{ client_id }}"
+            use_queue: true
+          beforeRequest: "setClientId"

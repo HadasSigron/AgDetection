@@ -1,0 +1,361 @@
+services:
+  # ---------- PostgreSQL Database ----------
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: ${AG_DB_NAME}
+      POSTGRES_USER: ${AG_DB_USER}
+      POSTGRES_PASSWORD: ${AG_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./agvision/docker/init_db:/docker-entrypoint-initdb.d
+    ports:
+      - "${AG_DB_PORT}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AG_DB_USER} -d ${AG_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agvision-network
+
+  # ---------- Migration Runner ----------
+  migrator:
+    image: postgres:15
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${AG_DB_USER}
+      PGPASSWORD: ${AG_DB_PASSWORD}
+      PGDATABASE: ${AG_DB_NAME}
+      PGPORT: ${AG_DB_PORT}
+      MIGRATIONS_DIR: /migrations
+    volumes:
+      - ./agvision/docker/migrations:/migrations
+      - ./agvision/docker/scripts:/scripts
+    working_dir: /scripts
+    command: ["bash", "migrate.sh"]
+    networks:
+      - agvision-network
+
+  # ---------- Redis (Broker/Backend) ----------
+  redis:
+    image: redis:7-alpine
+    container_name: agvision-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - agvision-network
+
+  # ---------- FastAPI Server Instances ----------
+  agvision-server-1:
+    build: .
+    container_name: agvision-server-1
+    expose:
+      - "8000"
+    environment:
+      # Database
+      AG_DB_HOST: ${AG_DB_HOST}
+      AG_DB_PORT: ${AG_DB_PORT}
+      AG_DB_NAME: ${AG_DB_NAME}
+      AG_DB_USER: ${AG_DB_USER}
+      AG_DB_PASSWORD: ${AG_DB_PASSWORD}
+
+      # Redis (provide all common keys)
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      CACHE_URL: ${AGVISION_REDIS_URL}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+
+      # App
+      SERVER_INSTANCE: 1
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      APP_ROLE: server
+      AGVISION_HOST: ${AGVISION_HOST}
+      AGVISION_PORT: ${AGVISION_PORT}
+      AGVISION_LOG_LEVEL: ${AGVISION_LOG_LEVEL}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - agvision-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "1.0"
+        reservations:
+          memory: 1G
+
+  agvision-server-2:
+    build: .
+    container_name: agvision-server-2
+    expose:
+      - "8000"
+    environment:
+      # Database
+      AG_DB_HOST: ${AG_DB_HOST}
+      AG_DB_PORT: ${AG_DB_PORT}
+      AG_DB_NAME: ${AG_DB_NAME}
+      AG_DB_USER: ${AG_DB_USER}
+      AG_DB_PASSWORD: ${AG_DB_PASSWORD}
+
+      # Redis (provide all common keys)
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      CACHE_URL: ${AGVISION_REDIS_URL}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # App
+      SERVER_INSTANCE: 2
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      APP_ROLE: server
+      AGVISION_HOST: ${AGVISION_HOST}
+      AGVISION_PORT: ${AGVISION_PORT}
+      AGVISION_LOG_LEVEL: ${AGVISION_LOG_LEVEL}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - agvision-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "1.0"
+        reservations:
+          memory: 1G
+
+  agvision-server-3:
+    build: .
+    container_name: agvision-server-3
+    expose:
+      - "8000"
+    environment:
+      # Database
+      AG_DB_HOST: ${AG_DB_HOST}
+      AG_DB_PORT: ${AG_DB_PORT}
+      AG_DB_NAME: ${AG_DB_NAME}
+      AG_DB_USER: ${AG_DB_USER}
+      AG_DB_PASSWORD: ${AG_DB_PASSWORD}
+
+      # Redis (provide all common keys)
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      CACHE_URL: ${AGVISION_REDIS_URL}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # App
+      SERVER_INSTANCE: 3
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      APP_ROLE: server
+      AGVISION_HOST: ${AGVISION_HOST}
+      AGVISION_PORT: ${AGVISION_PORT}
+      AGVISION_LOG_LEVEL: ${AGVISION_LOG_LEVEL}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - agvision-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "1.0"
+        reservations:
+          memory: 1G
+
+  # ---------- NGINX Load Balancer ----------
+  nginx:
+    image: nginx:alpine
+    container_name: agvision-load-balancer
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - ./agvision/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./agvision/nginx/logs:/var/log/nginx
+    depends_on:
+      - agvision-server-1
+      - agvision-server-2
+      - agvision-server-3
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - agvision-network
+
+  # ---------- Celery Workers ----------
+  celery-worker-classification:
+    build: .
+    container_name: agvision-worker-classification
+    command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=classification --concurrency=4 --hostname=classification@%h
+    environment:
+      APP_ROLE: worker
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      CELERY_WORKER_TYPE: classification
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - agvision-network
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+          cpus: "2.0"
+        reservations:
+          memory: 1.5G
+
+  celery-worker-detection:
+    build: .
+    container_name: agvision-worker-detection
+    command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=detection --concurrency=3 --hostname=detection@%h
+    environment:
+      APP_ROLE: worker
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      CELERY_WORKER_TYPE: detection
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - agvision-network
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2.0"
+        reservations:
+          memory: 2G
+
+  celery-worker-segmentation:
+    build: .
+    container_name: agvision-worker-segmentation
+    command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=segmentation --concurrency=2 --hostname=segmentation@%h
+    environment:
+      APP_ROLE: worker
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      CELERY_WORKER_TYPE: segmentation
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./agvision/data:/app/agvision/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - agvision-network
+    deploy:
+      resources:
+        limits:
+          memory: 5G
+          cpus: "2.0"
+        reservations:
+          memory: 2.5G
+
+  # ---------- Celery Flower ----------
+  celery-flower:
+    build: .
+    container_name: agvision-flower
+    command: celery -A agvision.core.queue.celery_app flower --port=5555 --broker=${AGVISION_REDIS_URL}
+    ports:
+      - "5555:5555"
+    environment:
+      APP_ROLE: flower
+      AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
+      REDIS_URL: ${AGVISION_REDIS_URL}
+      FLOWER_BASIC_AUTH: admin:secure_password_123
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u $FLOWER_BASIC_AUTH http://localhost:5555/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agvision-network
+
+# ---------- Volumes ----------
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# ---------- Network ----------
+networks:
+  agvision-network:
+    driver: bridge

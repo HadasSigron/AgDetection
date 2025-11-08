@@ -1,14 +1,12 @@
 from __future__ import annotations
-from typing import Any, Dict, Optional, Tuple
-from pathlib import Path
+from typing import Any, Dict, Optional
 import traceback
 
 from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
 
 
-from agvision.core.datasets.factory import build_dataset_adapter
-from agvision.core.runners.registry import get_runner
-from agvision.ui.workers.eval_worker_merge import build_appconfig
+# Facade (no direct DB in UI)
+from agvision.core.runners.api import RunnerAPI
 
 
 # ----------------------------- helpers -----------------------------
@@ -74,9 +72,8 @@ class WorkerSignals(QObject):
 
 class EvalWorker(QRunnable):
     """
-    QRunnable that executes a model evaluation on a background thread.
-    It operates in YAML mode (recommended): the worker builds a full
-    application config from the provided YAML + auto_model + overrides.
+    UI background worker. Delegates the entire evaluation orchestration to RunnerAPI.
+    UI remains thin; no DB logic here.
     """
 
     def __init__(
@@ -87,9 +84,11 @@ class EvalWorker(QRunnable):
         auto_model: Optional[Dict[str, Any]] = None,
         model_name: Optional[str] = None,
         overrides: Optional[Dict[str, Any]] = None,
-
-        # Cancellation:
         cancel_token: Any | None = None,
+        # legacy args (ignored):
+        task: Optional[str] = None,
+        dataset: Any | None = None,
+        config: Dict[str, Any] | Any | None = None,
     ) -> None:
         """
         Construct EvalWorker in YAML mode only. For simplicity and
@@ -111,15 +110,18 @@ class EvalWorker(QRunnable):
         self.signals.message.emit("[EvalWorker] Starting evaluation…")
         try:
             if not self.benchmark_yaml:
-                raise ValueError("EvalWorker requires 'benchmark_yaml' in YAML mode.")
+                raise ValueError("EvalWorker: YAML path is required.")
 
-            # 1) Build config from YAML (+auto-model/+overrides)
-            cfg = build_appconfig(
+            payload = RunnerAPI().evaluate_yaml(
                 benchmark_yaml=str(self.benchmark_yaml),
-                auto_model=(self.auto_model or None),
-                model_name=(self.model_name or None),
-                overrides=self.overrides,
+                auto_model=self.auto_model or {},
+                model_name=self.model_name,
+                overrides=self.overrides or {},
+                cancel_token=self.cancel_token,
             )
+
+            if payload.get("error"):
+                self.signals.error.emit(str(payload["error"]))
 
             # Log a concise summary (best-effort)
             try:

@@ -1,0 +1,23 @@
+task: segmentation
+domain: fruit
+benchmark_name: "Apple-MinneApple-COCO"
+
+
+dataset:
+  kind: masks_segmentation
+  root: C:/data/segmentation/Apple-MinneApple-COCO/test   
+  img_dir: images                                      
+  mask_dir: masks
+  classes: [background]
+  transforms:
+    resize: [640, 640]
+
+
+eval:
+  batch_size: 2
+  num_workers: 2
+  device: cpu
+  metrics: [mean_accuracy, pixel_accuracy]
+
+paths:
+  runs_root: runs

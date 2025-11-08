@@ -15,7 +15,7 @@ from typing import Any, Dict
 
 import pytest
 
-from ui.workers.eval_worker import EvalWorker
+from agvision.ui.workers.eval_worker import EvalWorker
 
 
 class _EnumLike:

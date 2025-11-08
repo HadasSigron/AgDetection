@@ -69,9 +69,17 @@ except Exception:
 
 # Classification (required)
 try:
-    from core.datasets.classification_folder import ClassificationFolderAdapter
+    from agvision.core.datasets.classification_folder import ClassificationFolderAdapter
     register_dataset("classification_folder", ClassificationFolderAdapter.from_config)
     register_dataset("classification",        ClassificationFolderAdapter.from_config)   # alias
     register_dataset("imagefolder",           ClassificationFolderAdapter.from_config)   # alias
+except Exception:
+    pass
+
+
+# YOLO detection (new)
+try:
+    from agvision.core.datasets.yolo_detection import YoloDetectionAdapter
+    register_dataset("yolo_detection", YoloDetectionAdapter.from_config)
 except Exception:
     pass
