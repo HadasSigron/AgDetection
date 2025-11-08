@@ -1,0 +1,82 @@
+task: detection
+domain: fruit
+
+benchmark:
+  id: "apple_coco"
+  name: "Apple-MinneApple-COCO"
+  task: "detection"
+  domain: "fruit"
+  version: "v1"
+
+dataset:
+  kind: "coco_detection"
+  remote:
+    bucket: "datasets"
+    prefix: "apple_coco/v1/apple_coco"
+  cache_dir: "~/.cache/agvision/datasets/apple_coco"
+  img_dir: "images"
+  ann_file: "annotations.json"
+  # Optional class remapping (example):
+  # map original category ids to consolidated ids (string keys are OK)
+  class_map: { "0": 47 }
+  # Optional: explicit category names if you want the UI to display them
+  categories:
+    - id: 47
+      name: "apple"
+
+eval:
+  batch_size: 8
+  device: "auto"
+  metrics: ["mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"]
+  params:
+    num_workers: 2
+    shuffle: false
+    # confidence / NMS thresholds can be added if your loader reads them:
+    # conf_threshold: 0.25
+    # iou_threshold: 0.50
+
+outputs:
+  root_dir: "runs"
+
+nlp:
+  description: >
+    Detect apples in orchard images with bounding boxes (COCO format). Suitable for
+    “detect fruits on trees”, “count apples on branches”, occlusions, variable lighting,
+    and orchard scenes.
+
+  tags:
+    - "fruit detection"
+    - "apple detection"
+    - "orchard"
+    - "count fruit"
+    - "COCO"
+    - "object detection"
+    - "bounding boxes"
+
+  positives:
+    - "detect apples on branches"
+    - "count apples per image"
+    - "find fruit on the tree"
+    - "apple object detection"
+    - "detect fruits in orchard photos"
+    - "measure apple yield with detections"
+
+  negatives:
+    - "classify leaf diseases"
+    - "segment crop rows"
+    - "weed detection in field"
+    - "drone low-altitude segmentation"
+    - "semantic/instance segmentation"
+    - "leaf pathology classification"
+
+  examples:
+    - text: "count apples on each tree"
+      intent: "FRUIT"
+    - text: "detect fruit on branches and handle occlusion"
+      intent: "FRUIT"
+    - text: "classify plant disease on leaves"
+      intent: "PLANT_DISEASE"
+      exclude: true
+    - text: "segment fields from UAV flight"
+      intent: "UAV_LOW_ALT"
+      exclude: true

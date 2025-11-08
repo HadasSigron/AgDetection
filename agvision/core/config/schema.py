@@ -135,6 +135,7 @@ class ModelConfig(BaseModel):
                 "pytorch":       "pytorch",
                 "torch":         "pytorch",
                 "pt":            "pytorch",
+                "pth":           "pytorch",
                 "ts":            "torchscript",
             }
             s = str(v).strip().lower()
@@ -153,6 +154,7 @@ class ModelConfig(BaseModel):
                 "torch":         "pytorch",
                 "pt":            "pytorch",
                 "ts":            "torchscript",
+                "pth":           "pytorch",
             }
             s = str(v).strip().lower()
             return mapping.get(s, s)

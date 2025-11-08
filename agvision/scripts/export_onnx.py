@@ -1,40 +1,39 @@
-"""Export to ONNX placeholder."""
-"""Export to ONNX utility."""
-
-import torch
+# scripts/export_onnx.py
+"""
+Backward-compatible wrapper used by runners: export_to_onnx(weights, out_path, input_size=(1,3,H,W))
+Returns path to produced ONNX file or raises.
+"""
+from __future__ import annotations
 from pathlib import Path
-from agvision.core.logging_config import get_logger
+from typing import Tuple, Optional
+from agvision.core.convert.manager import ModelConverter
 
-logger = get_logger("scripts.export_onnx")
-
-def export_to_onnx(model_path: str, onnx_path: str, input_size=(1, 3, 224, 224)) -> None:
+def export_to_onnx(weights: str, out: str, input_size: Tuple[int,int,int,int] | None = None, imgsz: int = 640, opset: Optional[int] = None, simplify: bool = True, dynamic: bool = False, trusted: bool = False) -> str:
     """
-    Export a PyTorch model to ONNX format.
-
-    Args:
-        model_path (str): Path to the PyTorch model file (.pt or .pth).
-        onnx_path (str): Path to save the ONNX model.
-        input_size (tuple): Input tensor size (default: (1, 3, 224, 224)).
+    Wrapper used by DetectorRunner._load_detector.
+    - weights: path to .pt
+    - out: path to desired .onnx
+    - input_size: optional (1,3,H,W) - we only use imgsz from it for convenience
+    Returns produced ONNX path (string) on success.
+    Raises on failure.
     """
-    model_path = Path(model_path)
-    onnx_path = Path(onnx_path)
+    weights_p = Path(weights).expanduser().resolve()
+    out_p = Path(out).expanduser().resolve()
+    if input_size is not None:
+        try:
+            _, c, h, w = input_size
+            imgsz = int(h)
+        except Exception:
+            pass
 
-    # Load the PyTorch model
-    model = torch.load(model_path)
-    model.eval()
-
-    # Create a dummy input tensor
-    dummy_input = torch.randn(*input_size)
-
-    # Export the model to ONNX
-    torch.onnx.export(
-        model,
-        dummy_input,
-        str(onnx_path),
-        export_params=True,
-        opset_version=11,  # Adjust opset version if needed
-        do_constant_folding=True,
-        input_names=["input"],
-        output_names=["output"]
-    )
-    logger.info(f"Model exported to ONNX: {onnx_path}")
+    conv = ModelConverter()
+    report = conv.ensure_onnx(weights_p, imgsz=imgsz, opset=opset, simplify=simplify, dynamic=dynamic, trusted=trusted, report_out=out_p.with_suffix(".conversion.json"))
+    if not report.success or report.onnx is None:
+        raise RuntimeError(f"ONNX export failed: {report.warnings}")
+    # out may not equal produced path if handler put it elsewhere; ensure copy to requested out
+    produced = Path(report.onnx)
+    if produced.resolve() != out_p.resolve():
+        data = produced.read_bytes()
+        from core.convert.utils import atomic_write_bytes
+        atomic_write_bytes(out_p, data)
+    return str(out_p)

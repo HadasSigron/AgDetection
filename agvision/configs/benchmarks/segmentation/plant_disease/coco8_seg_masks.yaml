@@ -1,29 +1,80 @@
-# configs/benchmarks/segmentation/coco8-seg-masks.yaml
-name: coco8-seg-masks
 task: segmentation
 domain: plant_disease
 
+benchmark:
+  id: "coco8_seg_masks"
+  name: "COCO8 Segmentation (Masks)"
+  task: "segmentation"
+  domain: "segmentation"
+  version: "v1"
+
 dataset:
-  kind: masks_segmentation
-  root:  "data/benchmarks/segmentation/coco8-seg-masks"
-  img_dir: images                                     
-  mask_dir: masks
-  classes: [background]
+  kind: "masks_segmentation"
+  remote:
+    bucket: "datasets"
+    prefix: "segmentation/coco8-seg-masks/v1/coco8-seg-masks"
+  cache_dir: "~/.cache/agvision/datasets/coco8_seg_masks"
+  img_dir: "images"
+  mask_dir: "masks"
+  version: "v1"
+  classes: ["background"]
   transforms:
     resize: [640, 640]
 
 model:
-  format: onnx
-  path: models/weights/yolov8n-seg.onnx
-  input_size: [512, 512] 
+  format: "onnx"
+  path: "models/weights/yolov8n-seg.onnx"
+  input_size: [512, 512]
   conf_threshold: 0.25
   iou_threshold: 0.5
 
 eval:
   batch_size: 2
-  num_workers: 2
-  device: cpu
-  metrics: [mean_accuracy, pixel_accuracy]
+  device: "auto"
+  metrics: ["mIoU", "mean_accuracy", "pixel_accuracy", "Dice/F1"]
+  params:
+    num_workers: 2
+    shuffle: false
 
-paths:
-  runs_root: runs
+outputs:
+  root_dir: "runs"
+
+nlp:
+  description: >
+    Pixel-wise instance/semantic segmentation producing masks for objects in
+    COCO-style images. Suitable for requests like “segment objects in the photo”,
+    “generate masks”, or “pixel-level regions”.
+
+  tags:
+    - "segmentation"
+    - "mask generation"
+    - "COCO"
+    - "pixel-wise"
+    - "instance/semantic"
+    - "object masks"
+
+  positives:
+    - "segment objects in the image"
+    - "produce pixel masks for objects"
+    - "semantic segmentation of scenes"
+    - "instance segmentation with YOLO-style head"
+    - "get per-pixel regions"
+
+  negatives:
+    - "object detection with bounding boxes"
+    - "classify plant diseases"
+    - "weed detection bounding boxes"
+    - "count apples on branches"
+    - "UAV path planning"
+
+  examples:
+    - text: "segment the objects and output masks"
+      intent: "UAV_LOW_ALT"
+    - text: "pixel-level segmentation of the scene"
+      intent: "UAV_LOW_ALT"
+    - text: "detect apples with bounding boxes"
+      intent: "FRUIT"
+      exclude: true
+    - text: "classify leaf disease type"
+      intent: "PLANT_DISEASE"
+      exclude: true
