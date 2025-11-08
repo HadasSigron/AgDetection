@@ -95,7 +95,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision:/app/agvision
+      - .:/app  # Mount root project directory for model files
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -147,7 +147,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision:/app/agvision
+      - .:/app  # Mount root project directory for model files
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -199,7 +199,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision:/app/agvision
+      - .:/app  # Mount root project directory for model files
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -257,7 +257,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision:/app/agvision
+      - .:/app  # Mount root project directory for model files
       - ./logs:/app/logs
     restart: unless-stopped
     networks:
@@ -284,7 +284,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision:/app/agvision
+      - .:/app  # Mount root project directory for model files
       - ./logs:/app/logs
     restart: unless-stopped
     networks:
@@ -311,7 +311,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision:/app/agvision
+      - .:/app  # Mount root project directory for model files
       - ./logs:/app/logs
     restart: unless-stopped
     networks:

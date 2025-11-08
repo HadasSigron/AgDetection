@@ -137,6 +137,8 @@ def convert_config_paths_to_docker(config_dict: Dict[str, Any]) -> Dict[str, Any
                 (is_path_key and '/' in str_value)  # path key with forward slashes
             )
             
+            # For path keys, ALWAYS try to convert (even bare filenames like "model.onnx")
+            # since they might be relative paths that need to be resolved
             if is_path_key or looks_like_path:
                 config_dict[key] = convert_path_to_docker(str_value)
     

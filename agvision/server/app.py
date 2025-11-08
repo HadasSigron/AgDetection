@@ -336,8 +336,7 @@ async def run_evaluation(request: EvaluationRequest):
             
             # Extract task type from cfg
             task_type = cfg.task.value if hasattr(cfg.task, 'value') else str(cfg.task)
-            runner_class = get_runner(task_type)
-            runner = runner_class()
+            runner = get_runner(task_type)  # get_runner already returns an instance
 
             result = runner.run(
                 dataset=dataset,

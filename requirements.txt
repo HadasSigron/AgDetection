@@ -31,6 +31,9 @@ requests>=2.25.0
 torch>=2.1.0
 torchvision>=0.16.0
 torchaudio>=2.1.0
+
+# ONNX Runtime (for ONNX model inference)
+onnxruntime>=1.16.0
 # Simple HTTP client for PyQt
 requests>=2.25.0
 
