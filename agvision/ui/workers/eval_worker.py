@@ -1,9 +1,6 @@
-# agvision/ui/workers/eval_worker.py
 from __future__ import annotations
-from typing import Any, Dict, Optional, Tuple
-from pathlib import Path
+from typing import Any, Dict, Optional
 import traceback
-import time
 
 # Qt (prefer PyQt6; allow PyQt5)
 try:  # pragma: no cover
@@ -11,9 +8,8 @@ try:  # pragma: no cover
 except Exception:  # pragma: no cover
     from PyQt5.QtCore import QObject, QRunnable, pyqtSignal
 
-from agvision.core.datasets.factory import build_dataset_adapter
-from agvision.core.runners.registry import get_runner
-from agvision.ui.workers.eval_worker_merge import build_appconfig
+# Facade (no direct DB in UI)
+from agvision.core.runners.api import RunnerAPI
 
 # JSON-ability helpers (Path/Enum/etc.)
 from agvision.core.utils.jsonify import to_jsonable
@@ -91,60 +87,48 @@ class WorkerSignals(QObject):
     finished = pyqtSignal(object)
 
 
-# ------------------------------ worker ------------------------------
-
 class EvalWorker(QRunnable):
     """
-    QRunnable that executes a model evaluation on a background thread.
-    Emits a SINGLE dict payload shaped for the UI (MetricsTable).
-    Persists to DB **JOBS** (no RUNS).
+    UI background worker. Delegates the entire evaluation orchestration to RunnerAPI.
+    UI remains thin; no DB logic here.
     """
 
     def __init__(
         self,
-        # YAML-driven inputs:
+        *,
         benchmark_yaml: Optional[str] = None,
         auto_model: Optional[Dict[str, Any]] = None,
         model_name: Optional[str] = None,
         overrides: Optional[Dict[str, Any]] = None,
-
-        # Pre-built path (not used here):
+        cancel_token: Any | None = None,
+        # legacy args (ignored):
         task: Optional[str] = None,
         dataset: Any | None = None,
         config: Dict[str, Any] | Any | None = None,
-
-        # Cancellation:
-        cancel_token: Any | None = None,
     ) -> None:
         super().__init__()
-        self._mode = "yaml" if benchmark_yaml else "prebuilt"
         self.benchmark_yaml = benchmark_yaml
         self.auto_model = auto_model or {}
         self.model_name = model_name
         self.overrides = overrides or {}
-
-        self.task = task
-        self.dataset = dataset
-        self.config = config
-
         self.cancel_token = cancel_token
+
         self.signals = WorkerSignals()
 
     def run(self) -> None:
         self.signals.started.emit()
-        self.signals.message.emit("[EvalWorker] Starting evaluation...")
-        job_id: Optional[str] = None
+        self.signals.message.emit("[EvalWorker] Starting evaluation (business-layer orchestration)...")
 
         try:
-            if self._mode != "yaml":
-                raise ValueError("EvalWorker: YAML mode is required.")
+            if not self.benchmark_yaml:
+                raise ValueError("EvalWorker: YAML path is required.")
 
-            # 1) Build config from YAML (+auto-model/+overrides)
-            cfg = build_appconfig(
+            payload = RunnerAPI().evaluate_yaml(
                 benchmark_yaml=str(self.benchmark_yaml),
-                auto_model=(self.auto_model or None),
-                model_name=(self.model_name or None),
-                overrides=self.overrides,
+                auto_model=self.auto_model or {},
+                model_name=self.model_name,
+                overrides=self.overrides or {},
+                cancel_token=self.cancel_token,
             )
 
             # 2) Prefer IDs provided by UI/config, then resolve via DB only if missing
@@ -354,10 +338,4 @@ class EvalWorker(QRunnable):
         except Exception:
             tb = traceback.format_exc()
             self.signals.error.emit(tb)
-            # If we already created a job, mark it failed
-            try:
-                if job_id and 'db_client' in locals() and db_client:
-                    db_client.update_job_status(job_id, JobStatus.FAILED.value, error_message=tb)
-            except Exception:
-                pass
             self.signals.finished.emit({"cancelled": True, "error": tb})
