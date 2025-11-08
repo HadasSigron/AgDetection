@@ -116,7 +116,7 @@ def run_classification_task(self, config_dict: Dict[str, Any], client_id: Option
         )
         
         # Update progress: Processing results
-        progress.update(4, 4, "Processing results...")
+        progress.update(5, 5, "Processing results...")
         
         # Extract results
         if hasattr(result, 'metrics') and hasattr(result, 'artifacts'):
@@ -224,7 +224,7 @@ def run_detection_task(self, config_dict: Dict[str, Any], client_id: Optional[st
             cancel_token=None
         )
         
-        progress.update(4, 4, "Processing results...")
+        progress.update(5, 5, "Processing results...")
         
         # Extract results (same logic as classification)
         if hasattr(result, 'metrics') and hasattr(result, 'artifacts'):

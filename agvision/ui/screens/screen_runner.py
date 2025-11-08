@@ -293,7 +293,7 @@ class RunnerScreen(QWidget):
         except Exception:
             return None
 
-    def _start_eval_worker(self, dataset: Dict[str, Any], config: Dict[str, Any]):
+    def _start_eval_worker(self):
         """
         Start the EvalWorker with a standard pattern:
           - create CancelToken for eval,
@@ -335,15 +335,35 @@ class RunnerScreen(QWidget):
             }
         }
 
-        self.cancel = CancelToken()
-        self.progress_panel.on_log("Starting evaluation (business-layer orchestration)...")
+        # NEW: register model and inject model_id into overrides (so JOBS can be persisted)
+        model_id = self._ensure_model_registered()
+        if model_id:
+            overrides.setdefault("model", {})
+            overrides["model"]["id"] = model_id
+            if getattr(self.state, "benchmark_id", None):
+                overrides.setdefault("benchmark", {})
+                overrides["benchmark"]["id"] = str(self.state.benchmark_id)
+            try:
+                self.progress_panel.on_log(f"[UI] Model ensured in DB (id: {model_id})")
+            except Exception:
+                pass
+        else:
+            try:
+                self.progress_panel.on_log("[UI] Warning: model_id missing; job may not be saved to DB.")
+            except Exception:
+                pass
 
-        self.worker = EvalWorker(
+        self.cancel = CancelToken()
+        
+        # Use worker (tries API first, falls back to local automatically)
+        self.progress_panel.on_log("Starting evaluation (API with local fallback)...")
+
+        self.worker = create_worker(
             benchmark_yaml=str(yaml_path),
             auto_model=auto_model,
-            model_name=None,
             overrides=overrides,
             cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
         )
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
@@ -465,9 +485,11 @@ class RunnerScreen(QWidget):
 
     def _on_worker_result(self, payload: dict) -> None:
         try:
+            self.progress_panel.on_log(f"[DEBUG] Received result payload: {list(payload.keys())}")
             task = str(payload.get("task", self.state.taskType or "Segmentation"))
             raw_metrics = dict(payload.get("metrics", {}) or {})
             artifacts = dict(payload.get("artifacts", {}) or {})
+            self.progress_panel.on_log(f"[DEBUG] Metrics: {{'metrics': {raw_metrics}, 'artifacts': {artifacts}}}")
 
             self.metrics_table.set_task_type(task)
             metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)
