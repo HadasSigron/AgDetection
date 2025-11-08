@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import os
+import sys
 import time
 from typing import Any, Dict, Optional
 from pathlib import Path
@@ -18,6 +19,128 @@ from agvision.ui.workers.eval_worker_merge import build_appconfig
 from agvision.core.logging_config import get_logger
 
 logger = get_logger("api_worker")
+
+
+def convert_path_to_docker(path_str: str, workspace_root: Optional[str] = None, is_relative: bool = False) -> str:
+    """
+    Convert Windows paths to Docker container paths.
+    
+    On Windows: C:\AgDetection\agvision\data\... -> /app/agvision/data/...
+    On Unix: paths are typically already correct
+    
+    Args:
+        path_str: Path string to convert
+        workspace_root: Optional workspace root (defaults to C:\AgDetection on Windows)
+        is_relative: If True, treat as relative path and only normalize slashes
+        
+    Returns:
+        Docker-compatible path with forward slashes
+    """
+    if not path_str:
+        return path_str
+    
+    # Convert to string if it's a Path object
+    path_str = str(path_str)
+    
+    # If we're not on Windows, just ensure forward slashes
+    if sys.platform != "win32":
+        return path_str.replace("\\", "/")
+    
+    # Check if this is a relative path (doesn't start with drive letter or \\)
+    is_absolute = (
+        (len(path_str) > 2 and path_str[1:3] == ':\\') or  # C:\path
+        path_str.startswith('\\\\') or  # \\network\path
+        path_str.startswith('/')  # /unix/path
+    )
+    
+    # For relative paths, just normalize slashes without making absolute
+    if not is_absolute or is_relative:
+        normalized = path_str.replace("\\", "/")
+        logger.debug(f"Normalized relative path: {path_str} -> {normalized}")
+        return normalized
+    
+    # On Windows, convert absolute paths to Docker mount path
+    if workspace_root is None:
+        # Try to detect workspace root
+        workspace_root = os.getenv("WORKSPACE_ROOT")
+        if not workspace_root:
+            # Default assumption: C:\AgDetection
+            cwd = os.getcwd()
+            if "AgDetection" in cwd:
+                workspace_root = cwd.split("AgDetection")[0] + "AgDetection"
+            else:
+                workspace_root = "C:\\AgDetection"
+    
+    # Normalize the workspace root (ensure forward slashes for comparison)
+    workspace_root_normalized = str(Path(workspace_root).resolve()).replace("\\", "/")
+    
+    # Convert path to absolute and resolve it, then normalize slashes
+    try:
+        abs_path = str(Path(path_str).resolve()).replace("\\", "/")
+    except Exception:
+        # If path resolution fails, try string manipulation
+        abs_path = path_str.replace("\\", "/")
+    
+    # For comparison, also normalize workspace_root comparison string
+    workspace_root_compare = workspace_root_normalized.lower()
+    abs_path_compare = abs_path.lower()
+    
+    # Replace Windows workspace root with Docker mount point
+    if abs_path_compare.startswith(workspace_root_compare):
+        # Remove workspace root and replace with /app
+        relative_path = abs_path[len(workspace_root_normalized):]
+        # Ensure it starts with /app (relative_path should start with /)
+        if not relative_path.startswith("/"):
+            relative_path = "/" + relative_path
+        docker_path = "/app" + relative_path
+        logger.debug(f"Converted absolute path: {path_str} -> {docker_path}")
+        return docker_path
+    else:
+        # If path doesn't start with workspace root, just ensure forward slashes
+        logger.warning(f"Path {path_str} doesn't start with workspace root {workspace_root_normalized}")
+        return abs_path
+
+
+def convert_config_paths_to_docker(config_dict: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Recursively convert all Path-like values in config dict to Docker paths.
+    
+    This modifies the config dict in-place and returns it for convenience.
+    """
+    # Keys that are known to contain filesystem paths
+    path_keys = {
+        'root', 'img_dir', 'ann_file', 'mask_dir', 'class_map',
+        'weights', 'data_root', 'runs_root', 'registry_db',
+        'path', 'file', 'dir', 'directory', 'folder'
+    }
+    
+    for key, value in config_dict.items():
+        if isinstance(value, dict):
+            # Recursively convert nested dicts
+            convert_config_paths_to_docker(value)
+        elif isinstance(value, (str, Path)):
+            # Convert if the key suggests it's a path, or if it looks like a filesystem path
+            str_value = str(value)
+            key_lower = key.lower()
+            
+            # Check if key indicates a path field
+            is_path_key = any(pk in key_lower for pk in path_keys)
+            
+            # Check if value looks like a filesystem path
+            # Windows: starts with drive letter (C:) or UNC (\\)
+            # Unix: starts with / or contains backslashes
+            looks_like_path = (
+                (len(str_value) > 2 and str_value[1:3] == ':\\') or  # C:\path
+                str_value.startswith('\\\\') or  # \\network\path
+                (str_value.startswith('/') and not str_value.startswith('//')) or  # /unix/path (not URL)
+                '\\' in str_value or  # has backslashes
+                (is_path_key and '/' in str_value)  # path key with forward slashes
+            )
+            
+            if is_path_key or looks_like_path:
+                config_dict[key] = convert_path_to_docker(str_value)
+    
+    return config_dict
 
 
 class APIWorkerSignals(QObject):
@@ -123,14 +246,20 @@ class APIWorker(QRunnable):
                 }
                 config_dict = self._convert_to_json_serializable(config_dict)
             
+            # Convert Windows paths to Docker container paths
+            logger.info("Converting paths for Docker environment...")
+            config_dict = convert_config_paths_to_docker(config_dict)
+            
             # Debug: log the format value being sent
             model_format = config_dict.get("model", {}).get("format")
             logger.debug(f"Model format being sent to server: {model_format!r} (type: {type(model_format).__name__})")
             logger.debug(f"Full model config being sent: {config_dict.get('model')}")
             
-            # Double-check: print to console too
-            print(f"[API DEBUG] Format being sent: {model_format!r} type={type(model_format).__name__}")
-            print(f"[API DEBUG] Full model dict: {config_dict.get('model')}")
+            # Debug: log converted paths
+            if "dataset" in config_dict:
+                logger.info(f"Dataset paths after conversion: {config_dict['dataset']}")
+            if "model" in config_dict and "weights" in config_dict["model"]:
+                logger.info(f"Model weights path: {config_dict['model']['weights']}")
             
             self.signals.message.emit("Submitting evaluation to server...")
             self.signals.progress.emit(30.0)
