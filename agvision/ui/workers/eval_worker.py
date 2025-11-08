@@ -48,6 +48,13 @@ def _safe_get(obj: Any, *path: str, default: Any = None) -> Any:
     return cur if cur is not None else default
 
 
+def _extract_enum_value(obj: Any) -> str:
+    """Extract value from enum or convert to string."""
+    if hasattr(obj, "value"):
+        return str(obj.value)
+    return str(obj)
+
+
 def _model_label(cfg: Any) -> str:
     """
     Produce a concise model label for the table.
@@ -335,7 +342,7 @@ class EvalWorker(QRunnable):
                 "artifacts": artifacts or {},
                 "meta": {
                     "model": _model_label(cfg),
-                    "format": str(_safe_get(cfg, "model", "format", default="?")).lower(),
+                    "format": _extract_enum_value(_safe_get(cfg, "model", "format", default="?")).lower(),
                     "arch": str(_safe_get(cfg, "model", "name", default="")) or str(_safe_get(cfg, "model", "arch", default="?")),
                     "duration": metrics.get("duration") or (artifacts or {}).get("runtime_sec"),
                 },

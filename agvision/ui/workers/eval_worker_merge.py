@@ -146,7 +146,13 @@ def build_appconfig(
         model["format"] = "pytorch" if (w.endswith(".pt") or w.endswith(".pth")) else "script"
 
     # canonicalize format aliases to enum-friendly values
-    fmt = str(model.get("format", "")).strip().lower()
+    fmt_raw = model.get("format", "")
+    # Handle enum objects: extract .value if it's an enum
+    if hasattr(fmt_raw, "value"):
+        fmt = str(fmt_raw.value).strip().lower()
+    else:
+        fmt = str(fmt_raw).strip().lower()
+    
     alias = {
         "torch/pytorch": "pytorch",
         "pytorch":       "pytorch",

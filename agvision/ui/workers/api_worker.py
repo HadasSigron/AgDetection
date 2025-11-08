@@ -1,6 +1,7 @@
 """API worker - replacement for local execution."""
 
 from __future__ import annotations
+import os
 import time
 from typing import Any, Dict, Optional
 from pathlib import Path
@@ -99,14 +100,20 @@ class APIWorker(QRunnable):
             self.signals.progress.emit(20.0)
             
             cfg = build_appconfig(
-                yaml_path=Path(self.benchmark_yaml),
-                overrides=self.overrides,
-                validate=True
+                benchmark_yaml=str(self.benchmark_yaml),
+                auto_model=self.auto_model,
+                overrides=self.overrides
             )
             
             # Convert AppConfig to dict for API
-            if hasattr(cfg, 'dict'):
+            # Use Pydantic's JSON mode which automatically converts enums to their values
+            if hasattr(cfg, 'model_dump'):
+                # Pydantic v2: use mode='json' for automatic enum/Path serialization
+                config_dict = cfg.model_dump(mode='json')
+            elif hasattr(cfg, 'dict'):
+                # Pydantic v1: get dict and then manually convert
                 config_dict = cfg.dict()
+                config_dict = self._convert_to_json_serializable(config_dict)
             else:
                 # Fallback: convert object to dict manually
                 config_dict = {
@@ -114,6 +121,16 @@ class APIWorker(QRunnable):
                     for key in dir(cfg) 
                     if not key.startswith('_') and not callable(getattr(cfg, key))
                 }
+                config_dict = self._convert_to_json_serializable(config_dict)
+            
+            # Debug: log the format value being sent
+            model_format = config_dict.get("model", {}).get("format")
+            logger.debug(f"Model format being sent to server: {model_format!r} (type: {type(model_format).__name__})")
+            logger.debug(f"Full model config being sent: {config_dict.get('model')}")
+            
+            # Double-check: print to console too
+            print(f"[API DEBUG] Format being sent: {model_format!r} type={type(model_format).__name__}")
+            print(f"[API DEBUG] Full model dict: {config_dict.get('model')}")
             
             self.signals.message.emit("Submitting evaluation to server...")
             self.signals.progress.emit(30.0)
@@ -140,8 +157,36 @@ class APIWorker(QRunnable):
                 
         except Exception as e:
             logger.warning(f"API evaluation failed: {e}")
-            self.signals.message.emit(f"API evaluation failed: {e}")
+            logger.debug(f"Server URL: {self.server_url or os.getenv('AGVISION_SERVER_URL', 'http://localhost:8000')}")
+            self.signals.message.emit(f"⚠️ Cannot connect to server: {e}")
             return False
+    
+    def _convert_to_json_serializable(self, obj: Any) -> Any:
+        """
+        Recursively convert Path objects, Enums, and Pydantic models to JSON-serializable types.
+        """
+        from enum import Enum
+        from pydantic import BaseModel
+        
+        if isinstance(obj, Path):
+            return str(obj)
+        elif isinstance(obj, Enum):
+            return obj.value
+        elif isinstance(obj, BaseModel):
+            # Convert Pydantic model to dict and recursively process
+            # Support both Pydantic v1 (dict) and v2 (model_dump)
+            if hasattr(obj, 'model_dump'):
+                return self._convert_to_json_serializable(obj.model_dump(mode='python'))
+            else:
+                return self._convert_to_json_serializable(obj.dict())
+        elif isinstance(obj, dict):
+            return {key: self._convert_to_json_serializable(value) for key, value in obj.items()}
+        elif isinstance(obj, list):
+            return [self._convert_to_json_serializable(item) for item in obj]
+        elif isinstance(obj, tuple):
+            return tuple(self._convert_to_json_serializable(item) for item in obj)
+        else:
+            return obj
     
     def _run_local_evaluation(self) -> None:
         """Fallback to local evaluation using original worker logic."""
@@ -189,7 +234,7 @@ class APIWorker(QRunnable):
             "artifacts": artifacts,
             "meta": {
                 "model": self._extract_model_label(cfg),
-                "format": str(getattr(getattr(cfg, "model", None), "format", "")).lower(),
+                "format": self._extract_enum_value(getattr(getattr(cfg, "model", None), "format", "")).lower(),
                 "dataset": getattr(getattr(cfg, "dataset", None), "kind", ""),
                 "domain": str(getattr(cfg, "domain", "")),
                 "evaluation_mode": "server"  # Mark as server-based
@@ -212,6 +257,12 @@ class APIWorker(QRunnable):
             return Path(weights).stem
         
         return "Unknown Model"
+    
+    def _extract_enum_value(self, obj) -> str:
+        """Extract value from enum or convert to string."""
+        if hasattr(obj, "value"):
+            return str(obj.value)
+        return str(obj)
 
 
 # Factory function for easy integration

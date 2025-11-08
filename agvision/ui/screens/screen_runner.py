@@ -269,7 +269,12 @@ class RunnerScreen(QWidget):
         Minimal and safe: does not change existing run logic; only registers if missing.
         """
         weights_path = getattr(self.state, "model_file", None)
-        fmt_str = (getattr(self.state, "model_format", None) or "").lower()
+        # Handle both enum and string for format
+        fmt_raw = getattr(self.state, "model_format", None) or ""
+        if hasattr(fmt_raw, "value"):
+            fmt_str = str(fmt_raw.value).lower()
+        else:
+            fmt_str = str(fmt_raw).lower() if fmt_raw else ""
         arch_name = getattr(self.state, "model_arch", None) or (Path(weights_path).stem if weights_path else None)
         if not weights_path or not fmt_str:
             return None
@@ -278,7 +283,12 @@ class RunnerScreen(QWidget):
             reg = ModelRegistry(db)
             # Map enums defensively
             try:
-                task_val = TaskType((self.state.taskType or "detection").lower())
+                task_raw = self.state.taskType or "detection"
+                if hasattr(task_raw, "value"):
+                    task_str = task_raw.value
+                else:
+                    task_str = str(task_raw).lower()
+                task_val = TaskType(task_str)
             except Exception:
                 task_val = TaskType.detection
             try:
@@ -312,7 +322,14 @@ class RunnerScreen(QWidget):
         yaml_path = self.state.benchmark_yaml
 
         # Auto-model from AppState
-        fmt = (self.state.model_format or "").strip().lower()
+        # Handle both enum (ModelFormat.onnx) and string ('onnx')
+        fmt_raw = self.state.model_format or ""
+        if hasattr(fmt_raw, "value"):
+            # It's an enum, extract the value
+            fmt = str(fmt_raw.value).strip().lower()
+        else:
+            # It's already a string
+            fmt = str(fmt_raw).strip().lower()
         if fmt in (".onnx",):
             fmt = "onnx"
         auto_model = {
@@ -569,9 +586,14 @@ class RunnerScreen(QWidget):
             self.metrics_table.set_task_type(task)
             metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)
 
+            # Handle enum vs string for format display
+            fmt_display = self.state.model_format or "?"
+            if hasattr(fmt_display, "value"):
+                fmt_display = fmt_display.value
+            
             meta = {
                 "model": self.state.model_file,
-                "format": self.state.model_format or "?",
+                "format": fmt_display,
                 "arch": self.state.model_arch or "?",
             }
 
