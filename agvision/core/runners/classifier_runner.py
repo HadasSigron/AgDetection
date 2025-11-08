@@ -267,6 +267,23 @@ class ClassifierRunner(BaseRunner):
         out_dir = _out_dir(cfg)
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
 
+
+
+        # --- Progress wiring from EvalWorker (trustworthy batch-based progress) ---
+        _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        _signals = _eval_params.get("signals", None)
+        _total_samples = int(_eval_params.get("total_samples", 0) or 0)
+        _batch_size_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 16) or 16)
+        # Guard rails
+        if _total_samples <= 0:
+            _total_samples = 1
+        if _batch_size_cfg <= 0:
+            _batch_size_cfg = 1
+        # Counter we will update after every real inference batch:
+        _processed_samples = {"n": 0}
+        # -------------------------------------------------------------------------
+
+
         # Minimal additions used for artifact uploads during/after inference
         rid = _resolve_run_id(out_dir)
         artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
@@ -385,6 +402,16 @@ class ClassifierRunner(BaseRunner):
                         pass
             except Exception as e:
                 print(f"[WARN] overlay upload failed for batch {batch_idx}: {e}")
+            # --- Emit trustworthy progress AFTER doing the heavy batch inference ---
+            try:
+                _processed_samples["n"] += len(samples)
+                if _signals is not None and hasattr(_signals, "progress"):
+                    pct = int((_processed_samples["n"] * 100) / max(1, _total_samples))
+                    # keep UI smooth; cap at 99 — EvalWorker will push 100 at the very end
+                    _signals.progress.emit(min(pct, 99))
+            except Exception:
+                pass
+            # ----------------------------------------------------------------------
 
             return [
                 {
