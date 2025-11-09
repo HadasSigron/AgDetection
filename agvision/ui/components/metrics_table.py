@@ -17,6 +17,77 @@ from agvision.ui.state.app_state import AppState
 FilterMode = Literal["current", "all"]
 
 
+# --- Tooltips dictionary (EN only) ---
+
+HEADER_HELP: dict[str, str] = {
+    "Date": "Timestamp the run finished (or started).",
+    "Model": "Human-friendly model label (name or file stem).",
+    "Format": "Model format: ONNX / TorchScript / registry, etc.",
+    "Arch": "Model architecture or family (e.g., YOLOv8, ConvNeXt-T).",
+    "Run time": "Total run duration (seconds) or reported runtime.",
+    "Combined Score": (
+        "Single ranking score computed from normalized metrics with weights "
+        "and directions defined in configs/metrics.defaults.yaml. Higher is better."
+    ),
+}
+
+METRIC_HELP: dict[str, str] = {
+    # Classification
+    "Accuracy": "Correct predictions / total samples. Range [0,1]. Higher is better.",
+    "Precision": "TP / (TP + FP): of the predicted positives, how many are correct. Higher is better.",
+    "Recall": "TP / (TP + FN): of the true positives, how many were found. Higher is better.",
+    "F1": "Harmonic mean of Precision and Recall: 2*P*R/(P+R). Higher is better.",
+
+    # Detection (AP/mAP)
+    "AP@0.5": (
+        "Average Precision at IoU=0.5 (area under the precision-recall curve). "
+        "Per-class AP averaged if multiple classes. Higher is better."
+    ),
+    "AP@0.5:0.95": (
+        "Average Precision averaged across IoU thresholds [0.50:0.95] step 0.05. "
+        "Stricter and more informative; higher is better."
+    ),
+    "mAP@0.5": (
+        "Mean AP at IoU=0.5 across classes (mAP50). Higher is better."
+    ),
+    "mAP@0.5:0.95": (
+        "Mean AP averaged across IoU thresholds [0.50..0.95] (COCO style). Higher is better."
+    ),
+
+    # Segmentation
+    "mIoU": (
+        "Mean Intersection over Union across classes. "
+        "IoU = TP / (TP + FP + FN). Higher is better."
+    ),
+    "Dice": (
+        "Dice coefficient (a.k.a. Sørensen–Dice / F1 for masks): "
+        "2*TP / (2*TP + FP + FN). Higher is better."
+    ),
+    "Pixel Accuracy": (
+        "Fraction of correctly classified pixels. Higher is better."
+    ),
+
+    # Performance
+    "Latency": (
+        "Average inference time per image (milliseconds). Lower is better."
+    ),
+    "Run time (s)": (
+        "Overall run duration in seconds. Lower is better."
+    ),
+}
+
+def _tooltip_for_title(title: str) -> str:
+    """Return tooltip HTML for a given header title."""
+    t = (title or "").strip()
+    aliases = {
+        "Dice/F1": "Dice",
+        "Run time": "Run time (s)",
+    }
+    key = aliases.get(t, t)
+    return _METRIC_TIPS.get(key, f"<b>{t}</b>")
+
+
+
 # ----------------------------- helpers -----------------------------
 
 def _display_name(key: str) -> str:
@@ -165,7 +236,8 @@ class MetricsTable(QWidget):
         self._title = QLabel("Results")
         self.table = QTableWidget(0, len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
-
+        
+        self._apply_header_tooltips()
         # Extend metric columns with Combined Score (always present)
         self._combined_label = "Combined Score"
         if self._combined_label not in self._metric_cols:
@@ -223,7 +295,8 @@ class MetricsTable(QWidget):
         self.columns = self._meta_cols + self._metric_cols
         self.table.setColumnCount(len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
-        
+        self._apply_header_tooltips()
+
     # def set_metric_keys(self, raw_metric_keys: List[str]) -> None:
     #     """Rebuild metric columns using RAW keys from YAML."""
     #     raw = _unique([str(k).strip() for k in (raw_metric_keys or []) if str(k).strip()])
@@ -588,4 +661,34 @@ class MetricsTable(QWidget):
 
 
 
-  
+    def _apply_header_tooltips(self) -> None:
+        """
+        Apply helpful tooltips to header cells based on HEADER_HELP and METRIC_HELP.
+        """
+        header = self.table.horizontalHeader()
+        for idx, name in enumerate(self.columns):
+            item = self.table.horizontalHeaderItem(idx)
+            if item is None:
+                from PyQt6.QtWidgets import QTableWidgetItem  # or PyQt5 fallback above
+                item = QTableWidgetItem(name)
+                self.table.setHorizontalHeaderItem(idx, item)
+
+            # Try header help first (meta columns), then metric help
+            tip = HEADER_HELP.get(name)
+            if tip is None:
+                # normalize some known variants
+                aliases = {
+                    "AP@0.5:0.95": "AP@0.5:0.95",
+                    "AP@0.5": "AP@0.5",
+                    "mAP@0.5:0.95": "mAP@0.5:0.95",
+                    "mAP@0.5": "mAP@0.5",
+                    "mIoU": "mIoU",
+                    "Pixel Accuracy": "Pixel Accuracy",
+                    "Run time (s)": "Run time (s)",
+                }
+                key = aliases.get(name, name)
+                tip = METRIC_HELP.get(key)
+
+            if tip:
+                item.setToolTip(tip)
+
