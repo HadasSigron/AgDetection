@@ -5,3 +5,64 @@ app:
 ui:
   metrics_view_default: current_benchmark
   resource_sampling_ms: 500
+
+nlp:
+  intent_embed_model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+  intent_embed_clf_path: "data/nlp/intent_embed_lr.joblib"
+  
+  task_clf_path: "data/nlp/intent_task_lr.joblib"
+   # leave empty until you train it
+
+  intent_threshold: 0.45
+  intent_margin: 0.05
+
+  # Tag -> default Tab (domain)
+  intent_tab_map:
+    WEED_DETECTION: P1
+    PLANT_DISEASE:  P2
+    FRUIT:          P3
+    UAV_LOW_ALT:    P4
+
+  # List of benchmarks with metadata (we will rank among candidates by text similarity)
+  benchmarks:
+    - id: "fruit_yolo_v1"
+      task: "Detection"
+      tab: "P3"
+      keywords: ["count","detect","oranges","apples","bbox","orchard"]
+      description: "Object detection of fruits in tree images."
+    - id: "fruit_coco_v2"
+      task: "Detection"
+      tab: "P3"
+      keywords: ["coco","multi-class","fruit","bbox"]
+      description: "COCO-format multi-class fruit detector."
+    - id: "fruit_maturity_cls"
+      task: "Classification"
+      tab: "P3"
+      keywords: ["ripe","ripeness","maturity","stage","grade"]
+      description: "Classify fruit maturity (ripe/unripe/etc)."
+    - id: "fruit_mask_v1"
+      task: "Segmentation"
+      tab: "P3"
+      keywords: ["mask","segmentation","pixel","bunch"]
+      description: "Fruit segmentation (pixel-level)."
+    - id: "weeds_coco_v1"
+      task: "Detection"
+      tab: "P1"
+      keywords: ["weed","weeds","bbox","field"]
+      description: "Weed detection in fields."
+    - id: "weeds_mask_v1"
+      task: "Segmentation"
+      tab: "P1"
+      keywords: ["weed","segmentation","mask","coverage"]
+      description: "Weed segmentation and coverage."
+    - id: "plantdoc_cls"
+      task: "Classification"
+      tab: "P2"
+      keywords: ["disease","leaf","rust","mildew","blight","diagnose"]
+      description: "Plant disease classification."
+    - id: "uav_low_alt_v1"
+      task: "Detection"
+      tab: "P4"
+      keywords: ["uav","low altitude","mapping","drone","gsd"]
+      description: "Low-altitude UAV artifacts."
+

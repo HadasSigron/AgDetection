@@ -57,9 +57,15 @@ class RunnerGateway:
         model_name: Optional[str],
         overrides: Dict[str, Any],
         cancel_token: Any = None,
+        log_callback: Optional[Any] = None,
     ) -> Dict[str, Any]:
+        def _log(msg: str) -> None:
+            if log_callback:
+                log_callback(msg)
+        
         job_id: Optional[str] = None
         try:
+            _log("[RunnerGateway] Building config from YAML...")
             # 1) Build config
             cfg = build_appconfig(
                 benchmark_yaml=str(benchmark_yaml),
@@ -88,6 +94,7 @@ class RunnerGateway:
                 fmt  = _enum_to_str(getattr(getattr(cfg, "model",  None), "format", "onnx"), "onnx")
                 task = _enum_to_str(getattr(cfg, "task",   None), "detection")
                 dom  = _enum_to_str(getattr(cfg, "domain", None), "fruit")
+                _log(f"[RunnerGateway] Auto-registering model: name={getattr(getattr(cfg, 'model', None), 'name', '?')}, format={fmt}, task={task}")
 
                 model_id = self.ensure_model_registered(
                     name=str(
@@ -103,22 +110,39 @@ class RunnerGateway:
                     ),
                     extra_metadata=getattr(getattr(cfg, "model", None), "extra", {}) or {},
                 )
+                _log(f"[RunnerGateway] Model registered with ID: {model_id}")
 
             # benchmark id
             if not bench_id and benchmark_yaml:
                 bench_id = self._ensure_benchmark_id(cfg=cfg, benchmark_yaml=str(benchmark_yaml))
 
+            if model_id:
+                _log(f"[RunnerGateway] Model ID: {model_id}")
+            if bench_id:
+                _log(f"[RunnerGateway] Benchmark ID: {bench_id}")
+
             # 3) Build dataset
+            _log("[RunnerGateway] Building dataset adapter...")
             dataset = build_dataset_adapter(cfg)
+            
+            # Adapter info
+            desc = getattr(dataset, "describe", lambda: {})()
+            if desc:
+                _log("[RunnerGateway] Resolved paths:")
+                for k, v in desc.items():
+                    _log(f"  {k}={v}")
+            
             try:
                 n = len(dataset)
             except Exception:
                 n = -1
+            _log(f"[RunnerGateway] Dataset size: {n} samples.")
             if n <= 0:
                 raise RuntimeError("Dataset is empty. Check dataset paths / instances file.")
 
             # 4) Create job (optional)
             if model_id and bench_id:
+                _log(f"[RunnerGateway] Creating job record (model_id={model_id}, benchmark_id={bench_id})...")
                 cfg_dict = cfg.model_dump() if hasattr(cfg, "model_dump") else {}
                 run_id_hint = f"{getattr(cfg,'task','?')}-{getattr(cfg,'benchmark_name','?')}-{int(time.time())}"
                 job_id = self.create_job(
@@ -127,11 +151,17 @@ class RunnerGateway:
                     config=to_jsonable(cfg_dict),
                     run_id_hint=run_id_hint,
                 )
+                _log(f"[RunnerGateway] Created job record (id: {job_id})")
 
             # 5) Run
+            task_str = _enum_to_str(getattr(cfg, "task", None), "?")
+            _log(f"[RunnerGateway] Config → task={task_str}, benchmark={getattr(cfg, 'benchmark_name', '?')}")
             runner = get_runner(cfg.task)
+            _log(f"[RunnerGateway] Using runner: {runner.__class__.__name__}")
+            _log("[RunnerGateway] Running evaluation...")
             raw = runner.run(dataset, cfg, cancel_token)
             metrics, artifacts = self._normalize_result(raw)
+            _log("[RunnerGateway] Evaluation completed.")
 
             # 6) Ensure duration
             if "duration" not in metrics and isinstance(artifacts, dict) and artifacts.get("runtime_sec") is not None:
@@ -152,6 +182,7 @@ class RunnerGateway:
 
             # 7) Persist (optional)
             if job_id:
+                _log(f"[RunnerGateway] Saving results to database (job_id: {job_id})...")
                 try:
                     out_dir = Path("runs") / str(cfg.task) / str(cfg.benchmark_name) / str(int(time.time()))
                     out_dir.mkdir(parents=True, exist_ok=True)
@@ -167,6 +198,7 @@ class RunnerGateway:
                 except Exception:
                     pass
                 self._save_job_results_robust(job_id=job_id, metrics=to_jsonable(metrics), status="completed")
+                _log(f"[RunnerGateway] Results saved to database (job_id: {job_id})")
 
             # 8) UI payload
             requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])

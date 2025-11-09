@@ -135,9 +135,14 @@ class ModelConfig(BaseModel):
                 "pytorch":       "pytorch",
                 "torch":         "pytorch",
                 "pt":            "pytorch",
+                "pth":           "pytorch",
                 "ts":            "torchscript",
             }
-            s = str(v).strip().lower()
+            # Handle enum objects: extract .value if it's an enum
+            if hasattr(v, "value"):
+                s = str(v.value).strip().lower()
+            else:
+                s = str(v).strip().lower()
             return mapping.get(s, s)
     else:
         # ---- Pydantic v2 ----
@@ -153,8 +158,13 @@ class ModelConfig(BaseModel):
                 "torch":         "pytorch",
                 "pt":            "pytorch",
                 "ts":            "torchscript",
+                "pth":           "pytorch",
             }
-            s = str(v).strip().lower()
+            # Handle enum objects: extract .value if it's an enum
+            if hasattr(v, "value"):
+                s = str(v.value).strip().lower()
+            else:
+                s = str(v).strip().lower()
             return mapping.get(s, s)
 
 

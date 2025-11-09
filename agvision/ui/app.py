@@ -1,5 +1,6 @@
 # """PyQt application entry-point (placeholder)."""
 from __future__ import annotations
+import onnxruntime
 import sys
 
 import torch
@@ -61,7 +62,6 @@ def main():
                             font-size: 12px;
                         }
                     """)
-
     sys.exit(app.exec())
 
 

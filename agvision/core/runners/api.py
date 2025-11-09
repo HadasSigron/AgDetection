@@ -6,14 +6,15 @@ from agvision.core.runners.gateway import RunnerGateway
 class RunnerAPI:
     """UI-facing facade; delegates to RunnerGateway."""
 
-    def __init__(self, gw: Optional[RunnerGateway] = None) -> None:
+    def __init__(self, gw: Optional[RunnerGateway] = None, log_callback: Optional[Any] = None) -> None:
         self.gw = gw or RunnerGateway()
+        self.log_callback = log_callback
 
     def evaluate_yaml(self, *, benchmark_yaml: str, auto_model: Dict[str, Any],
                       model_name: Optional[str], overrides: Dict[str, Any], cancel_token: Any = None) -> Dict[str, Any]:
         return self.gw.evaluate_yaml(
             benchmark_yaml=benchmark_yaml, auto_model=auto_model, model_name=model_name,
-            overrides=overrides, cancel_token=cancel_token
+            overrides=overrides, cancel_token=cancel_token, log_callback=self.log_callback
         )
 
     def list_benchmarks(self, *, domain: Any = None, task: Any = None) -> List[Dict[str, Any]]:

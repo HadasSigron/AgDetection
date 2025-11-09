@@ -1,0 +1,81 @@
+# configs/benchmarks/segmentation/leaf_seg_masks.yaml
+task: segmentation
+domain: segmentation
+
+benchmark:
+  id: "leaf_seg_masks"
+  name: "Leaf Segmentation (Masks)"
+  task: "segmentation"
+  domain: "segmentation"
+  version: "v1"
+
+dataset:
+  kind: "masks_segmentation"
+  remote:
+    bucket: "datasets"
+    # Upload your dataset under this prefix in MinIO:
+    # datasets/segmentation/leaf-seg-masks/v1/...
+    prefix: "segmentation/leaf-seg-masks/v1/leaf-seg-masks"
+  cache_dir: "~/.cache/agvision/datasets/leaf_seg_masks"
+  img_dir: "images"     # expects images/{train|val|test}/...
+  mask_dir: "masks"     # expects masks/{train|val|test}/...  (same stems as images)
+  version: "v1"
+  classes: ["leaf"]     # update if you have multiple classes, e.g. ["leaf","stem",...]
+  transforms:
+    resize: [640, 640]
+
+model:
+  format: "onnx"
+  # Prefer your exported ONNX in MinIO. You can also give a local path if you want.
+  path: "s3://models/segmentation/leaf-seg/v1/best.onnx"
+  input_size: [640, 640]
+  conf_threshold: 0.25
+  iou_threshold: 0.5
+
+eval:
+  batch_size: 2
+  device: "auto"
+  metrics: ["mIoU", "mean_accuracy", "pixel_accuracy", "Dice/F1"]
+  params:
+    num_workers: 2
+    shuffle: false
+
+outputs:
+  root_dir: "runs"
+
+nlp:
+  description: >
+    Pixel-wise semantic/instance segmentation for plant leaves. Produces 1-channel
+    masks aligned to input images; ideal for evaluating models trained on the same data.
+
+  tags:
+    - "segmentation"
+    - "mask generation"
+    - "plants"
+    - "pixel-wise"
+    - "semantic/instance"
+
+  positives:
+    - "segment leaves in the image"
+    - "produce pixel masks for plant regions"
+    - "semantic segmentation of foliage"
+    - "instance segmentation of leaves"
+    - "per-pixel regions for plants"
+
+  negatives:
+    - "object detection with bounding boxes"
+    - "image classification"
+    - "count apples (detection)"
+    - "UAV path planning"
+
+  examples:
+    - text: "segment the leaves and output masks"
+      intent: "PLANT_DISEASE"
+    - text: "pixel-level segmentation of plant foliage"
+      intent: "PLANT_DISEASE"
+    - text: "detect apples with bounding boxes"
+      intent: "FRUIT"
+      exclude: true
+    - text: "classify leaf disease type"
+      intent: "PLANT_DISEASE"
+      exclude: true

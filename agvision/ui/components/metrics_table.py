@@ -1,6 +1,5 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Iterable, Literal
-from PyQt6.QtCore import Qt, QSettings
 
 # Prefer PyQt6; allow PyQt5 fallback
 try:  # pragma: no cover
@@ -217,7 +216,6 @@ class MetricsTable(QWidget):
     def __init__(self, state: AppState, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.state = state
-        
 
         # Append-only storage
         self._all: List[Dict[str, Any]] = []
@@ -297,17 +295,6 @@ class MetricsTable(QWidget):
         self.table.setHorizontalHeaderLabels(self.columns)
         self._apply_header_tooltips()
 
-    # def set_metric_keys(self, raw_metric_keys: List[str]) -> None:
-    #     """Rebuild metric columns using RAW keys from YAML."""
-    #     raw = _unique([str(k).strip() for k in (raw_metric_keys or []) if str(k).strip()])
-    #     if raw == self._metric_raw_keys:
-    #         return
-    #     self._metric_raw_keys = raw
-    #     self._metric_cols = [_display_name(k) for k in self._metric_raw_keys]
-    #     self.columns = self._meta_cols + self._metric_cols
-    #     self.table.setColumnCount(len(self.columns))
-    #     self.table.setHorizontalHeaderLabels(self.columns)
-    #     self._refresh_view()
 
     def refresh_metric_keys_from_state(self) -> None:
         """Pull RAW YAML keys from AppState and rebuild columns."""
@@ -390,7 +377,6 @@ class MetricsTable(QWidget):
         if not self._metric_raw_keys:
             inferred = list(metrics_in.keys()) or list(metrics_display.keys())
             self.set_metric_keys(inferred)
-
 
         # Union any newly-seen raw metric keys so nothing gets dropped
         unseen = [k for k in metrics_in.keys() if str(k).strip() and str(k).strip() not in self._metric_raw_keys]
