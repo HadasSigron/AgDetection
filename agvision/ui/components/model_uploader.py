@@ -101,7 +101,12 @@ class ModelUploader(QWidget):
         """
         Ensure the selected model is present in the DB (via RunnerAPI), return UUID.
         """
-        fmt_str = (self.state.model_format or "").strip().lower() or None
+        # Handle both enum and string for format
+        fmt_raw = self.state.model_format or ""
+        if hasattr(fmt_raw, "value"):
+            fmt_str = str(fmt_raw.value).strip().lower() or None
+        else:
+            fmt_str = str(fmt_raw).strip().lower() or None if fmt_raw else None
         arch = self.state.model_arch or None
         name = arch or weights_path.stem
         if not name or not fmt_str:

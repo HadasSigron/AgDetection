@@ -143,6 +143,9 @@ async def health_check(strict: int = Query(0, description="Return 503 on degrade
     except Exception as e:
         logger.warning(f"Redis health ping failed: {e}")
         redis_connected = False
+    
+    # Log to confirm this is the updated server code
+    logger.debug("Health check called - server has config reconstruction fix")
 
     # Celery workers
     celery_workers = 0
@@ -240,10 +243,32 @@ async def run_evaluation(request: EvaluationRequest):
     """
     config_dict = request.config
     client_id = request.client_id or f"client_{uuid.uuid4().hex[:8]}"
+    
+    logger.info(f"=== EVALUATION REQUEST RECEIVED ===")
+    logger.info(f"Client ID: {client_id}")
+    logger.info(f"Use queue: {request.use_queue}")
+    logger.info(f"Config keys: {list(config_dict.keys())}")
+    logger.info(f"Dataset type: {type(config_dict.get('dataset'))}")
+    
+    # DEBUG: Log model format received from client
+    if "model" in config_dict and isinstance(config_dict["model"], dict):
+        model_format = config_dict["model"].get("format")
+        logger.info(f"[SERVER DEBUG] Received model format: {model_format!r} (type: {type(model_format).__name__})")
+        logger.info(f"[SERVER DEBUG] Full model dict: {config_dict['model']}")
+    else:
+        logger.warning(f"[SERVER DEBUG] Model not in config or not a dict: {type(config_dict.get('model'))}")
 
     if request.use_queue:
         try:
-            task_type = config_dict.get("task", {}).get("type", "classification")
+            # Extract task type safely - handle both string and dict formats
+            task_field = config_dict.get("task")
+            if isinstance(task_field, str):
+                task_type = task_field
+            elif isinstance(task_field, dict):
+                task_type = task_field.get("type", "classification")
+            else:
+                task_type = "classification"
+            
             if task_type not in TASK_REGISTRY:
                 raise ValueError(f"Unsupported task type: {task_type}")
 
@@ -263,14 +288,59 @@ async def run_evaluation(request: EvaluationRequest):
 
     if not request.use_queue:
         try:
-            dataset = build_dataset_adapter(config_dict.get("dataset", {}))
-            task_type = config_dict.get("task", {}).get("type", "classification")
-            runner_class = get_runner(task_type)
-            runner = runner_class()
+            # Import config schema classes for proper reconstruction
+            from agvision.core.config.schema import (
+                DatasetConfig, ModelConfig, EvalConfig, TaskType, DatasetKind, ModelFormat
+            )
+            
+            # Properly reconstruct nested Pydantic models from dict
+            # The issue is that nested dicts don't auto-convert to Pydantic models
+            config_copy = config_dict.copy()
+            
+            # Convert nested dict fields to proper Pydantic objects
+            # Pydantic validators will handle Path and enum conversions
+            if "dataset" in config_copy and isinstance(config_copy["dataset"], dict):
+                ds_dict = config_copy["dataset"].copy()
+                # Ensure 'kind' is converted to DatasetKind enum if it's a string
+                if "kind" in ds_dict and isinstance(ds_dict["kind"], str):
+                    ds_dict["kind"] = DatasetKind(ds_dict["kind"])
+                config_copy["dataset"] = DatasetConfig(**ds_dict)
+            
+            if "model" in config_copy and isinstance(config_copy["model"], dict):
+                model_dict = config_copy["model"].copy()
+                # Debug: log the format value received
+                if "format" in model_dict:
+                    logger.debug(f"Received model format: {model_dict['format']!r} (type: {type(model_dict['format'])})")
+                # Ensure 'format' is converted to ModelFormat enum if it's a string
+                if "format" in model_dict and isinstance(model_dict["format"], str):
+                    logger.debug(f"Converting format string '{model_dict['format']}' to ModelFormat enum")
+                    model_dict["format"] = ModelFormat(model_dict["format"])
+                config_copy["model"] = ModelConfig(**model_dict)
+            
+            if "eval" in config_copy and isinstance(config_copy["eval"], dict):
+                config_copy["eval"] = EvalConfig(**config_copy["eval"])
+            
+            # Convert task string/dict to TaskType enum
+            if "task" in config_copy:
+                task_val = config_copy["task"]
+                if isinstance(task_val, dict):
+                    task_val = task_val.get("type", "classification")
+                if isinstance(task_val, str):
+                    config_copy["task"] = TaskType(task_val)
+            
+            # Now create AppConfig with properly structured nested objects
+            cfg = AppConfig(**config_copy)
+            
+            # Build dataset using the properly structured cfg, not the dict
+            dataset = build_dataset_adapter(cfg)
+            
+            # Extract task type from cfg
+            task_type = cfg.task.value if hasattr(cfg.task, 'value') else str(cfg.task)
+            runner = get_runner(task_type)  # get_runner already returns an instance
 
             result = runner.run(
                 dataset=dataset,
-                cfg=config_dict,
+                cfg=cfg,  # Pass AppConfig object with proper nested objects
                 cancel_token=None
             )
 
@@ -295,8 +365,12 @@ async def run_evaluation(request: EvaluationRequest):
             return EvaluationResponse(success=True, metrics=metrics, artifacts=artifacts)
 
         except Exception as e:
-            logger.error(f"Sync evaluation error: {e}")
-            logger.debug(f"Full traceback: {traceback.format_exc()}")
+            error_details = f"Sync evaluation error: {e}"
+            logger.error(error_details)
+            logger.error(f"Full traceback: {traceback.format_exc()}")
+            logger.error(f"Config keys received: {list(config_dict.keys())}")
+            if "dataset" in config_dict:
+                logger.error(f"Dataset type: {type(config_dict['dataset'])}, keys: {list(config_dict['dataset'].keys()) if isinstance(config_dict['dataset'], dict) else 'N/A'}")
             return EvaluationResponse(success=False, error=f"Evaluation failed: {str(e)}")
 
 @app.get("/api/v1/tasks/{task_id}/status", response_model=TaskStatusResponse)

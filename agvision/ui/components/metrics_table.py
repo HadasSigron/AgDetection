@@ -288,9 +288,14 @@ class MetricsTable(QWidget):
 
         # Meta (left columns)
         duration = meta_in.get("duration", artifacts.get("runtime_sec"))
+        
+        # Handle format: extract .value if it's an enum
+        fmt_raw = meta_in.get("format") or ""
+        fmt_str = fmt_raw.value if hasattr(fmt_raw, "value") else str(fmt_raw)
+        
         meta = {
             "model": meta_in.get("model") or "?",
-            "format": (str(meta_in.get("format") or "").lower() or "?"),
+            "format": (fmt_str.lower() or "?"),
             "arch": meta_in.get("arch") or meta_in.get("architecture") or "?",
             "duration": f"{float(duration):.3f}s" if _is_number_like(duration) else (str(duration) if duration is not None else "-"),
         }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import requests
+import json
 from typing import Dict, Any, Optional
 from pathlib import Path
 
@@ -40,18 +41,30 @@ class AgVisionAPIClient:
         Run evaluation on server.
         
         Args:
-            config: Configuration dictionary
+            config: Configuration dictionary (must be JSON-serializable)
             
         Returns:
             Dict with success, metrics, artifacts, or error
         """
         try:
             logger.debug("Sending evaluation request to server")
-            payload = {"config": config}
+            # Debug: log model format being sent
+            if "model" in config and "format" in config["model"]:
+                logger.debug(f"Model format in config: {config['model']['format']} (type: {type(config['model']['format'])})")
+            
+            # Force sync mode (use_queue=False) to avoid queue complexity
+            # This ensures immediate execution with proper error handling
+            payload = {"config": config, "use_queue": False}
+            
+            # Manually serialize to JSON to ensure proper handling
+            # (config should already be JSON-serializable from api_worker)
+            json_payload = json.dumps(payload)
+            logger.debug(f"JSON payload length: {len(json_payload)} bytes")
             
             response = self.session.post(
                 f"{self.base_url}/api/v1/evaluate",
-                json=payload,
+                data=json_payload,
+                headers={"Content-Type": "application/json"},
                 timeout=300  # 5 minutes for evaluation
             )
             response.raise_for_status()
