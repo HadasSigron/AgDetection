@@ -9,6 +9,8 @@ from agvision.ui.workers.eval_worker_merge import build_appconfig
 from agvision.core.datasets.factory import build_dataset_adapter
 from agvision.core.runners.registry import get_runner
 from agvision.core.utils.jsonify import to_jsonable
+from agvision.core.metrics.combined import CombinedScorer
+
 
 # DB client
 from agvision.core.db.client import DBClient
@@ -33,6 +35,7 @@ class RunnerGateway:
 
     def __init__(self, db: Optional[DBClient] = None) -> None:
         self.db = db or DBClient()
+        self._combined = CombinedScorer()  # looks for configs/metrics.defaults.yaml by default
 
     # ---------- path utils (Windows-safe) ----------
     @staticmethod
@@ -138,6 +141,14 @@ class RunnerGateway:
                     dur = artifacts["runtime_sec"]
                 metrics = dict(metrics)
                 metrics["duration"] = dur
+
+            # Inject combined_score (server-side semantics), computed locally as a fallback
+            if "combined_score" not in metrics:
+                try:
+                    cs = self._combined.combined_score(metrics)
+                    metrics = dict(metrics); metrics["combined_score"] = float(cs)
+                except Exception:
+                    pass
 
             # 7) Persist (optional)
             if job_id:
@@ -506,11 +517,30 @@ class RunnerGateway:
         self, *, model_id: Optional[str] = None, benchmark_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         rows = self.db.list_jobs(model_id=model_id, benchmark_id=benchmark_id)
-        return self._attach_model_meta(rows)
+        rows = self._attach_model_meta(rows)
+        # Ensure each row has combined_score
+        for r in rows:
+            m = (r.get("metrics") or {}) or {}
+            if "combined_score" not in m:
+                try:
+                    m = dict(m); m["combined_score"] = float(self._combined.combined_score(m))
+                    r["metrics"] = m
+                except Exception:
+                    pass
+        return rows
 
     def list_latest_job_per_model_for_benchmark(self, benchmark_id: str) -> List[Dict[str, Any]]:
         rows = self.db.list_latest_job_per_model_for_benchmark(benchmark_id)
-        return self._attach_model_meta(rows)
+        rows = self._attach_model_meta(rows)
+        for r in rows:
+            m = (r.get("metrics") or {}) or {}
+            if "combined_score" not in m:
+                try:
+                    m = dict(m); m["combined_score"] = float(self._combined.combined_score(m))
+                    r["metrics"] = m
+                except Exception:
+                    pass
+        return rows
 
 
     # ---------------- Internals ----------------

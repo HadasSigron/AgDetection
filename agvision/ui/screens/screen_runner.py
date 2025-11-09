@@ -527,6 +527,12 @@ class RunnerScreen(QWidget):
 
             self.metrics_table.replace_with_history(normalized)
 
+            try:
+                # Re-apply header state (ensures default Combined Score DESC if first time)
+                self.metrics_table._restore_sort_state_or_default()
+            except Exception:
+                pass
+
             visible_rows = len(self.metrics_table._filtered_rows())
             self.progress_panel.on_log(
                 f"[UI] history (jobs) loaded: {len(normalized)} rows (bench: {benchmark_id}); visible: {visible_rows}"

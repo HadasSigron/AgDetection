@@ -1,0 +1,10 @@
+{
+  "weights": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\agvision\\models\\weights\\yolov8s-seg.pt",
+  "onnx": "C:\\Users\\user1\\Documents\\SoftWare\\Kamatech\\AgDetection\\P2_app\\AgDetection\\agvision\\models\\weights\\yolov8s-seg.onnx",
+  "success": true,
+  "exporter": "ultralytics",
+  "warnings": [],
+  "duration_sec": 4.8812782764434814,
+  "model_hash": "c035c6c5f9c48ee962518ef648854c2cc5e60fa404fac443e17d306fdda16543",
+  "extra": {}
+}

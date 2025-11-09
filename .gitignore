@@ -88,11 +88,12 @@ Thumbs.db
 *.onnx
 *.h5
 *.hdf5
+models/weights/xlm-roberta-large-xnli
 
 # data
 .datasets/
 *.zip
-
+_minio_data/
 # runs / outputs / logs
 runs/
 results.jsonl

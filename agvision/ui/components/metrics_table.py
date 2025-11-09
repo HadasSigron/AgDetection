@@ -1,5 +1,6 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Iterable, Literal
+from PyQt6.QtCore import Qt, QSettings
 
 # Prefer PyQt6; allow PyQt5 fallback
 try:  # pragma: no cover
@@ -145,6 +146,7 @@ class MetricsTable(QWidget):
     def __init__(self, state: AppState, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.state = state
+        
 
         # Append-only storage
         self._all: List[Dict[str, Any]] = []
@@ -163,11 +165,30 @@ class MetricsTable(QWidget):
         self._title = QLabel("Results")
         self.table = QTableWidget(0, len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
+
+        # Extend metric columns with Combined Score (always present)
+        self._combined_label = "Combined Score"
+        if self._combined_label not in self._metric_cols:
+            self._metric_cols = self._metric_cols + [self._combined_label]
+        self.columns = self._meta_cols + self._metric_cols
+
+        self.table = QTableWidget(0, len(self.columns))
+        self.table.setHorizontalHeaderLabels(self.columns)
         header = self.table.horizontalHeader()
         try:
-            header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)  # PyQt6
-        except Exception:  # pragma: no cover
-            header.setSectionResizeMode(QHeaderView.Stretch)             # PyQt5
+            header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        except Exception:
+            header.setSectionResizeMode(QHeaderView.Stretch)
+
+        # Enable sorting + connect header click for toggle behavior
+        self.table.setSortingEnabled(True)
+        header.sectionClicked.connect(self._on_header_clicked)
+
+        # Restore previous sort state (desktop-friendly "URL state")
+        self._settings = QSettings("AgVision", "MetricsTable")
+        self._restore_sort_state_or_default()
+          
+        # PyQt5
 
         layout = QVBoxLayout(self)
         layout.addWidget(self._title)
@@ -189,17 +210,31 @@ class MetricsTable(QWidget):
         self._filter_mode = mode
         self._refresh_view()
 
+    
+
+    # ---- in set_metric_keys(...) make sure Combined Score stays at the end ----
     def set_metric_keys(self, raw_metric_keys: List[str]) -> None:
-        """Rebuild metric columns using RAW keys from YAML."""
         raw = _unique([str(k).strip() for k in (raw_metric_keys or []) if str(k).strip()])
-        if raw == self._metric_raw_keys:
-            return
         self._metric_raw_keys = raw
+        # Always append "Combined Score" display column (virtual)
         self._metric_cols = [_display_name(k) for k in self._metric_raw_keys]
+        if self._combined_label not in self._metric_cols:
+            self._metric_cols.append(self._combined_label)
         self.columns = self._meta_cols + self._metric_cols
         self.table.setColumnCount(len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
-        self._refresh_view()
+        
+    # def set_metric_keys(self, raw_metric_keys: List[str]) -> None:
+    #     """Rebuild metric columns using RAW keys from YAML."""
+    #     raw = _unique([str(k).strip() for k in (raw_metric_keys or []) if str(k).strip()])
+    #     if raw == self._metric_raw_keys:
+    #         return
+    #     self._metric_raw_keys = raw
+    #     self._metric_cols = [_display_name(k) for k in self._metric_raw_keys]
+    #     self.columns = self._meta_cols + self._metric_cols
+    #     self.table.setColumnCount(len(self.columns))
+    #     self.table.setHorizontalHeaderLabels(self.columns)
+    #     self._refresh_view()
 
     def refresh_metric_keys_from_state(self) -> None:
         """Pull RAW YAML keys from AppState and rebuild columns."""
@@ -234,7 +269,7 @@ class MetricsTable(QWidget):
         yaml_keys = self._read_metric_keys_from_state()
         if yaml_keys:
             self.set_metric_keys(yaml_keys)
-
+        
         payload: Dict[str, Any] = {}
 
         # Case 1: payload dict
@@ -265,6 +300,8 @@ class MetricsTable(QWidget):
         # Merge kwargs
         payload.update(kwargs or {})
 
+        
+
         # Requested metrics (force column order)
         req = _coerce_list(payload.get("requested_metrics"))
         if req:
@@ -280,6 +317,7 @@ class MetricsTable(QWidget):
         if not self._metric_raw_keys:
             inferred = list(metrics_in.keys()) or list(metrics_display.keys())
             self.set_metric_keys(inferred)
+
 
         # Union any newly-seen raw metric keys so nothing gets dropped
         unseen = [k for k in metrics_in.keys() if str(k).strip() and str(k).strip() not in self._metric_raw_keys]
@@ -311,6 +349,19 @@ class MetricsTable(QWidget):
                 row_metrics[disp] = metrics_display.get(disp)
             else:
                 row_metrics[disp] = _lookup_metric(raw_key, metrics_in, metrics_display)
+
+        if self._combined_label not in row_metrics:
+            # Try from 'metrics' (raw) under keys ['combined_score','combinedscore']
+            comb = None
+            for k in ("combined_score", "combinedscore"):
+                if k in metrics_in:
+                    comb = metrics_in[k]
+                    break
+            if comb is None and metrics_display:
+                disp_name = self._combined_label  # "Combined Score"
+                if disp_name in metrics_display:
+                    comb = metrics_display[disp_name]
+            row_metrics[self._combined_label] = comb
 
         benchmark_id = payload.get("benchmark") or payload.get("benchmark_id") or self._current_benchmark_id
 
@@ -425,19 +476,116 @@ class MetricsTable(QWidget):
                 meta.get("arch", "?"),
                 meta.get("duration", "-"),
             ]
-            for c, val in enumerate(left):
-                self.table.setItem(r, c, QTableWidgetItem(str(val)))
 
-            # Metrics as before...
+            # Meta:
+            for c, val in enumerate(left):
+                item = QTableWidgetItem(str(val))
+                # duration is numeric seconds when possible
+                if c == self._meta_cols.index("Run time"):
+                    try:
+                        item.setData(Qt.ItemDataRole.UserRole, float(str(val).rstrip("s")))
+                    except Exception:
+                        pass
+                self.table.setItem(r, c, item)
+
+            # Metrics:
             for c, disp in enumerate(self._metric_cols, start=len(self._meta_cols)):
                 v = mdisp.get(disp)
+                text = ""
                 if v is None:
-                    s = ""
+                    text = ""
                 elif isinstance(v, float):
-                    s = f"{v:.4f}"
-                elif _is_number_like(v):
-                    s = str(v)
+                    text = f"{v:.4f}"
                 else:
-                    s = str(v)
-                self.table.setItem(r, c, QTableWidgetItem(s))
+                    text = str(v)
+                item = QTableWidgetItem(text)
+                # set numeric data role to get correct numeric sorting
+                try:
+                    item.setData(Qt.ItemDataRole.UserRole, float(v))
+                except Exception:
+                    pass
 
+                self.table.setItem(r, c, item)
+
+
+
+
+    def _combined_index(self) -> int:
+        """Return the current column index of 'Combined Score'."""
+        try:
+            return self.columns.index(self._combined_label)
+        except ValueError:
+            return len(self._meta_cols)  # safe fallback
+
+    def _on_header_clicked(self, section: int) -> None:
+        """
+        Toggle sort direction on header click and persist the state.
+        """
+        current_section = self.table.horizontalHeader().sortIndicatorSection()
+        order = self.table.horizontalHeader().sortIndicatorOrder()
+        if section == current_section:
+            # toggle
+            order = Qt.SortOrder.DescendingOrder if order == Qt.SortOrder.AscendingOrder else Qt.SortOrder.AscendingOrder
+        else:
+            # first click on a different column → default to descending for Combined Score, else ascending
+            if section == self._combined_index():
+                order = Qt.SortOrder.DescendingOrder
+            else:
+                order = Qt.SortOrder.AscendingOrder
+
+        self.table.sortItems(section, order)
+        self._persist_sort_state(section, order)
+        self._paint_active_arrow(section, order)
+
+    def _paint_active_arrow(self, section: int, order: Qt.SortOrder) -> None:
+        """
+        Visual indicator on the active sort column (↑ / ↓ appended to header text).
+        """
+        labels = list(self.columns)
+        arrow = " ↓" if order == Qt.SortOrder.DescendingOrder else " ↑"
+        for i in range(len(labels)):
+            txt = labels[i]
+            if i == section:
+                if not txt.endswith((" ↑", " ↓")):
+                    txt = f"{txt}{arrow}"
+                else:
+                    txt = txt[:-2] + arrow  # replace arrow
+            else:
+                if txt.endswith((" ↑", " ↓")):
+                    txt = txt[:-2]
+            labels[i] = txt
+        self.table.setHorizontalHeaderLabels(labels)
+
+    def _persist_sort_state(self, section: int, order: Qt.SortOrder) -> None:
+        self._settings.setValue("sort/section", int(section))
+        try:
+            val = int(order.value)
+        except Exception:
+            val = int(order)
+        self._settings.setValue("sort/order", val)
+
+
+    def _restore_sort_state_or_default(self) -> None:
+        """
+        Restore previous sort from QSettings or set default:
+        - default: sort by Combined Score DESC
+        """
+        section = self._settings.value("sort/section", None)
+        order = self._settings.value("sort/order", None)
+
+        if section is None or order is None:
+            section = self._combined_index()
+            order = Qt.SortOrder.DescendingOrder
+        section = int(section)
+        order = Qt.SortOrder(int(order)) if isinstance(order, (int, str)) else order
+
+        # apply
+        try:
+            self.table.sortItems(section, order)
+            self._paint_active_arrow(section, order)
+        except Exception:
+            pass
+
+
+
+  

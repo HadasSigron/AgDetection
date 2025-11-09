@@ -4,3 +4,25 @@ detection:
   columns: ["map@0.5", "map@0.5:0.95", "precision", "recall", "latency"]
 segmentation:
   columns: ["miou", "dice", "precision", "recall", "latency"]
+
+
+# Default combined-score configuration.
+# Tune weights and ranges per your use-case/benchmark.
+metrics:
+  accuracy:
+    weight: 0.40
+    direction: high
+    min: 0.0
+    max: 1.0
+
+  f1:
+    weight: 0.40
+    direction: high
+    min: 0.0
+    max: 1.0
+
+  latency:
+    weight: 0.20
+    direction: low   # lower latency is better
+    min: 10.0
+    max: 300.0
