@@ -135,6 +135,7 @@ class ModelConfig(BaseModel):
                 "pytorch":       "pytorch",
                 "torch":         "pytorch",
                 "pt":            "pytorch",
+                "pth":           "pytorch",
                 "ts":            "torchscript",
             }
             # Handle enum objects: extract .value if it's an enum
@@ -157,6 +158,7 @@ class ModelConfig(BaseModel):
                 "torch":         "pytorch",
                 "pt":            "pytorch",
                 "ts":            "torchscript",
+                "pth":           "pytorch",
             }
             # Handle enum objects: extract .value if it's an enum
             if hasattr(v, "value"):

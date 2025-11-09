@@ -88,6 +88,7 @@ Thumbs.db
 *.onnx
 *.h5
 *.hdf5
+models/
 
 # data
 .datasets/
@@ -115,6 +116,10 @@ agvision/postgresql.exe
 *.ex
 
 !agvision/data/.gitkeep
-
+_minio_data/
 agvision/tests/data/
 tests/data/
+
+
+.env
+_minio_data/

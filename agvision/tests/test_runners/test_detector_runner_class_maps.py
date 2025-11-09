@@ -1,4 +1,3 @@
-# --- Class Mapping Tests ---
 """
 These tests cover class mapping functionality in the detector runner.
 They test both file-based and inline mapping configurations.

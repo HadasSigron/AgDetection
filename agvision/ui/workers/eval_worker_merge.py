@@ -9,6 +9,9 @@ import yaml
 from agvision.core.config.schema import AppConfig
 from agvision.core.config.defaults import apply_task_defaults
 
+# NEW: bring high-level MinIO resolver
+from agvision.core.io.minio_integration import resolve_remote_to_local_root
+
 
 def _shallow_merge(dst: Dict[str, Any], src: Optional[Dict[str, Any]]) -> None:
     """Shallow merge: only top-level keys (e.g., 'eval', 'model', 'dataset', 'paths')."""
@@ -43,45 +46,97 @@ def _infer_domain(yaml_path: Path, overrides: Optional[Dict[str, Any]]) -> str:
 
 def _normalize_dataset_paths(dsd: Dict[str, Any]) -> None:
     """
-    Ensure DatasetConfig has a 'root' and that img_dir/mask_dir/ann_file are relative to it.
+    Ensure DatasetConfig has a local 'root' and that split paths are valid.
 
-    Accepts inputs where img_dir/mask_dir/ann_file can be absolute:
-    - If 'root' is missing, compute a common ancestor and rewrite subpaths relative to it.
-    - If only one path exists, set root to its parent and make that field relative.
+    Supported inputs:
+    - Local root already provided (string path): validate and return.
+    - Remote MinIO mapping via 'remote':
+        * {'bucket': '...', 'prefix': 'folder/prefix'}  -> mirror folder into cache and use it as root
+        * {'bucket': '...', 'key': 'path/to/archive.zip'} -> download ZIP, extract to cache, use extracted dir as root
+    - Legacy inference from absolute img_dir/ann_file/mask_dir when root is missing.
+
+    Raises:
+      ValueError if root cannot be resolved,
+      FileNotFoundError if requested split subdirectories are missing.
     """
+    # Split names (classification_folder expects train/val by default).
+    train_dir = dsd.get("train_dir")
+    val_dir   = dsd.get("val_dir")
+    test_dir  = dsd.get("test_dir")
+
+    # Cache directory (where remote data will be materialized).
+    cache_dir = Path(os.path.expanduser(dsd.get("cache_dir") or "~/.cache/agvision/datasets")).resolve()
+
+    # 0) If local root is explicitly provided → fast path.
+    root = (dsd.get("root") or "").strip()
+    if root:
+        root_path = Path(os.path.expanduser(root)).resolve()
+        dsd["root"] = root_path.as_posix()
+        _validate_required_subdirs(root_path, train_dir, val_dir, test_dir)
+        return
+
+    # 1) If a 'remote' mapping exists → resolve via MinIO and set local root.
+    remote = dsd.get("remote")
+    if isinstance(remote, dict) and remote:
+        local_root = resolve_remote_to_local_root(remote, cache_dir)
+        dsd["root"] = Path(local_root).as_posix()
+        _validate_required_subdirs(Path(local_root), train_dir, val_dir, test_dir)
+        return
+
+    # 2) Back-compat: try to infer root from absolute img/ann/mask paths.
     img = dsd.get("img_dir")
-    ann = dsd.get("ann_file") or dsd.get("annotations")  # accept alias here too
+    ann = dsd.get("ann_file") or dsd.get("annotations")  # allow alias
     msk = dsd.get("mask_dir")
 
     img_p = Path(str(img)).expanduser() if img else None
     ann_p = Path(str(ann)).expanduser() if ann else None
     msk_p = Path(str(msk)).expanduser() if msk else None
 
-    if dsd.get("root"):
+    candidates = [p for p in (img_p, ann_p, msk_p) if p is not None]
+    if candidates:
+        common = Path(os.path.commonpath([str(p.resolve()) for p in candidates]))
+        dsd["root"] = common.as_posix()
+
+        if img_p:
+            try:
+                dsd["img_dir"] = img_p.resolve().relative_to(common).as_posix()
+            except Exception:
+                dsd["img_dir"] = img_p.as_posix()
+        if msk_p:
+            try:
+                dsd["mask_dir"] = msk_p.resolve().relative_to(common).as_posix()
+            except Exception:
+                dsd["mask_dir"] = msk_p.as_posix()
+        if ann_p:
+            try:
+                dsd["ann_file"] = ann_p.resolve().relative_to(common).as_posix()
+            except Exception:
+                dsd["ann_file"] = ann_p.as_posix()
+
+        _validate_required_subdirs(Path(common), train_dir, val_dir, test_dir)
         return
 
-    candidates = [p for p in (img_p, ann_p, msk_p) if p is not None]
-    if not candidates:
-        raise ValueError("dataset.root is missing and no img_dir/ann_file/mask_dir to infer from.")
+    # 3) Could not determine root.
+    raise ValueError(
+        "dataset.root is missing and neither 'remote' mapping nor absolute subpaths were provided."
+    )
 
-    common = Path(os.path.commonpath([str(p.resolve()) for p in candidates]))
-    dsd["root"] = common
 
-    if img_p:
-        try:
-            dsd["img_dir"] = img_p.resolve().relative_to(common)
-        except Exception:
-            dsd["img_dir"] = img_p
-    if msk_p:
-        try:
-            dsd["mask_dir"] = msk_p.resolve().relative_to(common)
-        except Exception:
-            dsd["mask_dir"] = msk_p
-    if ann_p:
-        try:
-            dsd["ann_file"] = ann_p.resolve().relative_to(common)
-        except Exception:
-            dsd["ann_file"] = ann_p
+def _validate_required_subdirs(root: Path, train_dir: Optional[str], val_dir: Optional[str], test_dir: Optional[str]) -> None:
+    """
+    Ensure required split directories exist under 'root'.
+    For classification_folder we typically expect train/val (or train/test).
+    """
+    def _must_exist(sub: Optional[str]) -> None:
+        if not sub:
+            return
+        p = root / sub
+        if not p.exists():
+            raise FileNotFoundError(f"Expected dataset subdir not found: {p}")
+
+    _must_exist(train_dir)
+    _must_exist(val_dir)
+    _must_exist(test_dir)
 
 
 def build_appconfig(
@@ -103,7 +158,9 @@ def build_appconfig(
     Normalization done here so schema validation will pass:
       - benchmark_name := YAML.name (or file stem) if missing
       - domain := overrides.domain or infer from path or default
-      - dataset.root inferred from img_dir/mask_dir/ann_file if missing
+      - dataset.root resolved:
+          • from 'remote' (MinIO) into local cache, or
+          • inferred from absolute subpaths as back-compat
       - model.path -> model.weights
       - model.format normalized to canonical values (pytorch/onnx/torchscript/tensorrt/timm)
     """
