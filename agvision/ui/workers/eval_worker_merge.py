@@ -34,7 +34,7 @@ def _infer_domain(yaml_path: Path, overrides: Optional[Dict[str, Any]]) -> str:
         return str(overrides["domain"])
 
     parts = [p.lower() for p in yaml_path.parts]
-    candidates = {"weeds", "plant_disease", "fruit", "uav"}
+    candidates = {"weed", "plant_disease", "fruit", "uav"}
     for i, p in enumerate(parts):
         if p == "benchmarks" and i + 1 < len(parts) and parts[i + 1] in candidates:
             return parts[i + 1]
@@ -146,7 +146,13 @@ def build_appconfig(
         model["format"] = "pytorch" if (w.endswith(".pt") or w.endswith(".pth")) else "script"
 
     # canonicalize format aliases to enum-friendly values
-    fmt = str(model.get("format", "")).strip().lower()
+    fmt_raw = model.get("format", "")
+    # Handle enum objects: extract .value if it's an enum
+    if hasattr(fmt_raw, "value"):
+        fmt = str(fmt_raw.value).strip().lower()
+    else:
+        fmt = str(fmt_raw).strip().lower()
+    
     alias = {
         "torch/pytorch": "pytorch",
         "pytorch":       "pytorch",

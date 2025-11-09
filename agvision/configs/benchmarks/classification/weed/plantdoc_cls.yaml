@@ -1,13 +1,13 @@
 # configs/benchmarks/plantdoc_cls.yaml
 name: plantdoc_cls
 task: classification              # <-- REQUIRED at top-level
-domain: weed          
+domain: weed             
 
 benchmark:
   id: "plantdoc_cls"
   name: "PlantDoc-Classification"
   task: "classification"         
-  domain: "weeds"
+  domain: "weed"
 
 dataset:
   kind: "classification_folder"

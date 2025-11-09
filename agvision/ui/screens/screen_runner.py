@@ -245,16 +245,84 @@ class RunnerScreen(QWidget):
         path = getattr(self.state, "model_file", None)
         self.state.model_signature = _sha256_file(path) if path else None
 
+    # ---------- NEW: ensure model registration in DB ----------
+    def _ensure_model_registered(self) -> Optional[str]:
+        """
+        Ensure the current model is registered in DB and return model_id (or None on failure).
+        Minimal and safe: does not change existing run logic; only registers if missing.
+        """
+        weights_path = getattr(self.state, "model_file", None)
+        # Handle both enum and string for format
+        fmt_raw = getattr(self.state, "model_format", None) or ""
+        if hasattr(fmt_raw, "value"):
+            fmt_str = str(fmt_raw.value).lower()
+        else:
+            fmt_str = str(fmt_raw).lower() if fmt_raw else ""
+        arch_name = getattr(self.state, "model_arch", None) or (Path(weights_path).stem if weights_path else None)
+        if not weights_path or not fmt_str:
+            return None
+        try:
+            db = DBClient()
+            reg = ModelRegistry(db)
+            # Map enums defensively
+            try:
+                task_raw = self.state.taskType or "detection"
+                if hasattr(task_raw, "value"):
+                    task_str = task_raw.value
+                else:
+                    task_str = str(task_raw).lower()
+                task_val = TaskType(task_str)
+            except Exception:
+                task_val = TaskType.detection
+            try:
+                dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+                domain_val = Domain(dom_map.get(self.state.domain, "plant_disease"))
+            except Exception:
+                domain_val = Domain.plant_disease
+            fmt_enum = fmt_str if hasattr(fmt_str, "value") else ModelFormat(fmt_str)
+
+            model_id = reg.ensure_registered(
+                name=arch_name or Path(weights_path).stem,
+                format=fmt_enum,
+                task=task_val,
+                domain=domain_val,
+                weights_path=Path(weights_path),
+                extra_metadata={"source": "ui.run_click"}
+            )
+            return model_id
+        except Exception:
+            return None
+
     def _start_eval_worker(self):
-        """Start evaluation worker that delegates orchestration to business layer."""
+        """
+        Start the EvalWorker with a standard pattern:
+          - create CancelToken for eval,
+          - instantiate EvalWorker,
+          - connect signals,
+          - start the worker and flip UI-run state.
+        """
+        
         yaml_path = self.state.benchmark_yaml
+
+        # Auto-model from AppState
+        # Handle both enum (ModelFormat.onnx) and string ('onnx')
+        fmt_raw = self.state.model_format or ""
+        if hasattr(fmt_raw, "value"):
+            # It's an enum, extract the value
+            fmt = str(fmt_raw.value).strip().lower()
+        else:
+            # It's already a string
+            fmt = str(fmt_raw).strip().lower()
+        if fmt in (".onnx",):
+            fmt = "onnx"
         auto_model = {
             "format": (self.state.model_format or "").strip().lower() or "onnx",
             "path": self.state.model_file,
             "imgsz": 640,
         }
 
-        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        # Domain override from tabs
+        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
         dom = dom_map.get(self.state.domain, "plant_disease")
 
         dev = (self.state.device or "Auto").strip().lower()
@@ -267,15 +335,35 @@ class RunnerScreen(QWidget):
             }
         }
 
-        self.cancel = CancelToken()
-        self.progress_panel.on_log("Starting evaluation (business-layer orchestration)...")
+        # NEW: register model and inject model_id into overrides (so JOBS can be persisted)
+        model_id = self._ensure_model_registered()
+        if model_id:
+            overrides.setdefault("model", {})
+            overrides["model"]["id"] = model_id
+            if getattr(self.state, "benchmark_id", None):
+                overrides.setdefault("benchmark", {})
+                overrides["benchmark"]["id"] = str(self.state.benchmark_id)
+            try:
+                self.progress_panel.on_log(f"[UI] Model ensured in DB (id: {model_id})")
+            except Exception:
+                pass
+        else:
+            try:
+                self.progress_panel.on_log("[UI] Warning: model_id missing; job may not be saved to DB.")
+            except Exception:
+                pass
 
-        self.worker = EvalWorker(
+        self.cancel = CancelToken()
+        
+        # Use worker (tries API first, falls back to local automatically)
+        self.progress_panel.on_log("Starting evaluation (API with local fallback)...")
+
+        self.worker = create_worker(
             benchmark_yaml=str(yaml_path),
             auto_model=auto_model,
-            model_name=None,
             overrides=overrides,
             cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
         )
         self.signals = self.worker.signals
         self.signals.progress.connect(self.progress_panel.on_progress)
@@ -397,14 +485,32 @@ class RunnerScreen(QWidget):
 
     def _on_worker_result(self, payload: dict) -> None:
         try:
+            self.progress_panel.on_log(f"[DEBUG] Received result payload: {list(payload.keys())}")
             task = str(payload.get("task", self.state.taskType or "Segmentation"))
             raw_metrics = dict(payload.get("metrics", {}) or {})
             artifacts = dict(payload.get("artifacts", {}) or {})
+            self.progress_panel.on_log(f"[DEBUG] Metrics: {{'metrics': {raw_metrics}, 'artifacts': {artifacts}}}")
 
             self.metrics_table.set_task_type(task)
             metrics_for_table = _normalize_metrics_for_table(task, raw_metrics, artifacts)
-            meta = {"model": self.state.model_file, "format": self.state.model_format or "?", "arch": self.state.model_arch or "?"}
-            self.metrics_table.append_result(meta, metrics_for_table, getattr(self.state, "benchmark_id", None))
+
+            # Handle enum vs string for format display
+            fmt_display = self.state.model_format or "?"
+            if hasattr(fmt_display, "value"):
+                fmt_display = fmt_display.value
+            
+            meta = {
+                "model": self.state.model_file,
+                "format": fmt_display,
+                "arch": self.state.model_arch or "?",
+            }
+
+            self.metrics_table.append_result(
+                meta,
+                metrics_for_table,
+                getattr(self.state, "benchmark_id", None),
+            )
+
             self._refresh_metrics_view()
 
         except Exception as e:
