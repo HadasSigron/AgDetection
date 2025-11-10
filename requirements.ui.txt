@@ -7,3 +7,5 @@ loguru>=0.7.0
 PyYAML>=6.0
 psutil
 requests>=2.25.0
+onnxruntime>=1.16
+

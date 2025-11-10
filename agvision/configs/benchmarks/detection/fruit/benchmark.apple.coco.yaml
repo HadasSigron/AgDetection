@@ -4,13 +4,21 @@ domain: fruit
 benchmark_name: "Apple-MinneApple-COCO-detection"
 
 
+# dataset:
+#   kind: coco_detection
+#   root: "C:/data/detection/apple-coco-detection/"
+#   split: "test"
+#   img_dir: "images"
+#   ann_file: "annotations.json"
+#   class_map: {0: 47}   
+
 dataset:
   kind: coco_detection
-  root: "C:/data/detection/apple-coco-detection/"
-  split: "test"
-  img_dir: "images"
-  ann_file: "annotations.json"
-  class_map: {0: 47}   
+  root: C:/data/detection/apple-coco-detection/test
+  img_dir: images
+  ann_file: annotations.json         
+  class_map: {0: 1}   
+
 
 eval:
   batch_size: 8
@@ -18,7 +26,7 @@ eval:
   device: "auto"
   mixed_precision: false
   seed: 42
-  metrics: []      
+  metrics: ["mAP@0.5:0.95","AP@0.5","AP@0.75","AR_all"]     
   params: {}
     # conf_threshold: 0.001
     # nms_iou: 0.6 
