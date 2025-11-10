@@ -27,7 +27,7 @@ def test_legacy_overlay_keys_exist_if_enabled(tmp_path: Path, monkeypatch, s3_bu
     weights.write_text("w", encoding="utf-8")
     cfg = type("C", (), {})()
     cfg.task = type("T", (), {"value": "Classification"})()
-    cfg.domain = "weeds"
+    cfg.domain = "weed"
     cfg.benchmark_name = "legacy_check"
     cfg.dataset = type("DS", (), {"input_size": 224})()
     cfg.eval = type("E", (), {"device": "cpu", "batch_size": 2, "params": {}, "metrics": ["accuracy"]})()

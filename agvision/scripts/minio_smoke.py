@@ -10,8 +10,8 @@ Expected:
     OK: hello-minio
 """
 from pathlib import Path
-from core.io.minio_service import MinioService
-from core.io.minio_config import load_minio_config
+from agvision.core.io.minio_service import MinioService
+from agvision.core.io.minio_config import load_minio_config
 
 def main():
     cfg = load_minio_config()

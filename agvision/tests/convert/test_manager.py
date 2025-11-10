@@ -7,8 +7,8 @@ import numpy as np            # ← make sure numpy is imported
 import pytest
 
 import core.convert.manager as manager
-from core.convert.manager import ModelConverter, ConversionReport
-from core.convert import utils as utils_mod
+from agvision.core.convert.manager import ModelConverter, ConversionReport
+from agvision.core.convert import utils as utils_mod
 
 
 class DummyHandler:

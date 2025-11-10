@@ -30,8 +30,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from core.runners.segmenter_runner import SegmenterRunner
-from core.config import load_config_from_dict
+from agvision.core.runners.segmenter_runner import SegmenterRunner
+from agvision.core.config import load_config_from_dict
 
 
 # -----------------------------
@@ -87,7 +87,7 @@ def cfg_tmp(tmp_path: Path):
     """
     d = {
         "task": "segmentation",
-        "domain": "weeds",
+        "domain": "weed",
         "benchmark_name": "demo",
         "paths": {"runs_root": tmp_path.as_posix()},
         "dataset": {"kind": "masks_segmentation", "root": tmp_path.as_posix()},
@@ -132,7 +132,7 @@ def test_segmenter_runner_onnx_inference(monkeypatch: pytest.MonkeyPatch, cfg_tm
     produced_onnx.write_bytes(b"FAKE ONNX")
 
     # PATCH 1: Patch the loader symbol AS IMPORTED INSIDE the runner module.
-    # The runner does: `from core.models.registry import load_segmenter`
+    # The runner does: `from agvision.core.models.registry import load_segmenter`
     monkeypatch.setattr("core.runners.segmenter_runner.load_segmenter", lambda _opts: DummySegmenter(), raising=True)
 
     # PATCH 2: Stub metrics on the RUNNER MODULE, so the call inside run() hits our stub.

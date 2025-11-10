@@ -60,7 +60,7 @@ class _MiniCfg:
     def __init__(self, tmp_root: Path, model_format):
         # Task/Domain/Benchmark used for paths/labels only
         self.task = type("T", (), {"value": "Classification"})()
-        self.domain = type("D", (), {"value": "weeds"})()
+        self.domain = type("D", (), {"value": "weed"})()
         self.benchmark_name = "plantdoc_cls"
 
         # Dataset attributes the runner may look at (e.g., input_size)

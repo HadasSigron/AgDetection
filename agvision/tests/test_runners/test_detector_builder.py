@@ -8,8 +8,8 @@ from unittest.mock import MagicMock, patch
 from pathlib import Path
 import tempfile
 
-from core.config.schema import AppConfig, ModelFormat, TaskType, Domain
-from core.runners.detector_runner import _build_detector, _dynamic_detector_from_script
+from agvision.core.config.schema import AppConfig, ModelFormat, TaskType, Domain
+from agvision.core.runners.detector_runner import _build_detector, _dynamic_detector_from_script
 
 # --- Test Fixtures ---
 

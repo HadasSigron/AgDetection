@@ -4,9 +4,9 @@ from __future__ import annotations
 from typing import Dict, Type, Union
 from agvision.core.config.schema import TaskType  # enum: classification|detection|segmentation
 from agvision.core.runners.base import BaseRunner
-from .classifier_runner import ClassifierRunner
-from .detector_runner import DetectorRunner
-from .segmenter_runner import SegmenterRunner  # make sure this file exists and is wired
+from agvision.core.runners.classifier_runner import ClassifierRunner
+from agvision.core.runners.detector_runner import DetectorRunner
+from agvision.core.runners.segmenter_runner import SegmenterRunner  # make sure this file exists and is wired
 
 # Map logical Task -> concrete Runner class
 _REGISTRY: Dict[TaskType, Type[BaseRunner]] = {

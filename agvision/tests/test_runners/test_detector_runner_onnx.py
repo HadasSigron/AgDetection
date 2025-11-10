@@ -28,8 +28,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.runners.detector_runner import DetectorRunner
-from core.config import load_config_from_dict
+from agvision.core.runners.detector_runner import DetectorRunner
+from agvision.core.config import load_config_from_dict
 
 
 # -----------------------------
@@ -88,7 +88,7 @@ def cfg_tmp(tmp_path: Path):
     """
     d = {
         "task": "detection",
-        "domain": "weeds",
+        "domain": "weed",
         "benchmark_name": "demo",
         "paths": {"runs_root": tmp_path.as_posix()},
         "dataset": {

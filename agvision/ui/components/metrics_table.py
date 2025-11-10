@@ -16,6 +16,12 @@ from agvision.ui.state.app_state import AppState
 FilterMode = Literal["current", "all"]
 
 
+try:  # PyQt6 preferred
+    from PyQt6.QtCore import Qt, QSettings
+except Exception:  # PyQt5 fallback
+    from PyQt5.QtCore import Qt, QSettings
+
+
 # --- Tooltips dictionary (EN only) ---
 
 HEADER_HELP: dict[str, str] = {
@@ -83,7 +89,7 @@ def _tooltip_for_title(title: str) -> str:
         "Run time": "Run time (s)",
     }
     key = aliases.get(t, t)
-    return _METRIC_TIPS.get(key, f"<b>{t}</b>")
+    return METRIC_HELP.get(key, f"<b>{t}</b>")
 
 
 

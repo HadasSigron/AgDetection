@@ -21,7 +21,7 @@ from typing import List, Tuple
 try:
     from agvision.core.io.storage_service import list_objects, download_file  # type: ignore
 except Exception:
-    from core.io.storage_service import list_objects, download_file  # type: ignore
+    from agvision.core.io.storage_service import list_objects, download_file  # type: ignore
 
 
 def _artifacts_prefix(run_id: str) -> str:

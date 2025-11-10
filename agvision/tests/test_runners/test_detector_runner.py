@@ -14,8 +14,8 @@ from unittest.mock import MagicMock, patch
 from typing import Dict, Any
 from PIL import Image
 
-from core.config.schema import AppConfig, ModelFormat, TaskType
-from core.runners.detector_runner import (
+from agvision.core.config.schema import AppConfig, ModelFormat, TaskType
+from agvision.core.runners.detector_runner import (
     DetectorRunner,
     _is_cancelled,
     _iter_samples,
@@ -26,7 +26,7 @@ from core.runners.detector_runner import (
     _flush_batch,
     _out_dir
 )
-from core.datasets.coco_detection import COCODetectionAdapter
+from agvision.core.datasets.coco_detection import COCODetectionAdapter
 
 
 def norm_result(res):

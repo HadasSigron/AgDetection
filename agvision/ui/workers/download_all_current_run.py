@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal, QRunnable
 
-from core.io.artifacts_current import download_all_for_run
+from agvision.core.io.artifacts_current import download_all_for_run
 
 
 class DownloadAllSignals(QObject):

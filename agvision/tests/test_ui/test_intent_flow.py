@@ -181,5 +181,5 @@ def test_runner_build_eval_params_includes_domain_override(qtbot):
 
     auto_model, overrides = runner._build_eval_params(image_outputs=None)
     assert auto_model["format"] == "onnx"
-    assert overrides["domain"] in {"plant_disease", "weeds", "fruit", "uav"}
+    assert overrides["domain"] in {"plant_disease", "weed", "fruit", "uav"}
     assert overrides["domain"] == "plant_disease"
