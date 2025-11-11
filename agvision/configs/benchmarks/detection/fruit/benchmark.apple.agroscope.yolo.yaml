@@ -1,0 +1,33 @@
+# benchmark.apple.agroscope.yolo.yaml
+task: detection
+domain: fruit
+benchmark_name: "Apple-Agroscope-YOLO-detection"
+
+dataset:
+  kind: yolo_detection
+  root: "C:/data/detection/Agroscope_apple"
+  split: test          
+  img_dir: images
+  label_dir: labels
+  class_map: {0: 47}    
+
+eval:
+  batch_size: 8
+  num_workers: 4
+  device: "auto"
+  mixed_precision: false
+  seed: 42
+  metrics: ["mAP@0.5:0.95","AP@0.5","AP@0.75","AR_all"] 
+  params: {}
+    # conf_threshold: 0.001
+    # nms_iou: 0.6
+
+paths:
+  data_root: "data"
+  runs_root: "runs"
+  registry_db: "data/registry.sqlite"
+
+logging:
+  level: "INFO"
+  progress_interval_s: 0.5
+  save_predictions: true

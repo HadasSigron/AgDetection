@@ -13,11 +13,13 @@ benchmark_name: "Apple-MinneApple-COCO-detection"
 #   class_map: {0: 47}   
 
 dataset:
-  kind: coco_detection
-  root: C:/data/detection/apple-coco-detection/test
+  kind: yolo_detection
+  root: C:/data/detection/apple-coco-detection
+  split: test  
   img_dir: images
-  ann_file: annotations.json         
-  class_map: {0: 1}   
+  label_dir: labels
+  # ann_file: annotations.json         
+  class_map: {0: 0}   
 
 
 eval:
