@@ -13,7 +13,7 @@ from ui.components.run_download_link import RunDownloadLink
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
-    QHBoxLayout, QPushButton, QComboBox
+    QHBoxLayout, QPushButton, QComboBox, QCheckBox
 )
 
 from agvision.ui.state.app_state import AppState
@@ -33,6 +33,7 @@ from agvision.core.background.cancel_token import CancelToken
 
 # UI talks only with RunnerAPI (no DB client in UI)
 from agvision.core.runners.api import RunnerAPI
+from PyQt6.QtCore import pyqtSlot
 
 
 def _segmentation_aliases() -> dict[str, str]:
@@ -189,7 +190,6 @@ class RunnerScreen(QWidget):
         self.metrics_table.set_filter_mode("current")
         self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
 
-
         right_l.addWidget(self.progress_panel)
         right_l.addWidget(filter_bar)
         right_l.addWidget(self.metrics_table)
@@ -241,6 +241,20 @@ class RunnerScreen(QWidget):
             self.progress_panel.on_log(f"Image processing: {self.state.image_processing_algorithm or 'None'}")
         except Exception:
             pass
+
+    @pyqtSlot(int)
+    def _on_filter_toggle(self, _state: int) -> None:
+        """
+        Toggle the metrics table scope based on the checkbox state.
+        When checked: show rows only for the current benchmark.
+        When unchecked: show rows from all benchmarks.
+        """
+        mode = "current" if self.chk_show_current_only.isChecked() else "all"
+        # Defensive guard in case MetricsTable API changes:
+        if hasattr(self.metrics_table, "set_filter_mode"):
+            self.metrics_table.set_filter_mode(mode)
+        if hasattr(self.metrics_table, "set_current_benchmark"):
+            self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
 
     # ---------------- run lifecycle ----------------
 
@@ -502,6 +516,12 @@ class RunnerScreen(QWidget):
 
             self.metrics_table.replace_with_history(normalized)
 
+            try:
+                # Re-apply header state (ensures default Combined Score DESC if first time)
+                self.metrics_table._restore_sort_state_or_default()
+            except Exception:
+                pass
+
             shown_before = len(self.metrics_table._filtered_rows())
             self.progress_panel.on_log(
                 f"[UI] history (jobs) loaded: {len(normalized)} rows (bench: {b_id}); visible: {shown_before}"
@@ -531,7 +551,7 @@ class RunnerScreen(QWidget):
         }
 
         # Domain override from tabs
-        dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
         dom = dom_map.get(self.state.domain, "plant_disease")
 
         # Device/batch overrides + domain

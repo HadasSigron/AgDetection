@@ -48,7 +48,7 @@ nlp:
     - id: "weeds_coco_v1"
       task: "Detection"
       tab: "P1"
-      keywords: ["weed","weeds","bbox","field"]
+      keywords: ["weed","weed","bbox","field"]
       description: "Weed detection in fields."
     - id: "weeds_mask_v1"
       task: "Segmentation"

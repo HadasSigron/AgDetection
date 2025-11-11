@@ -9,23 +9,23 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from core.runners.base import BaseRunner
-from core.config.schema import AppConfig, ModelFormat
-from core.models.registry import load_classifier
-from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.metrics.classification import compute_metrics_from_config
-from core.eval.reporter import save_summary
+from agvision.core.runners.base import BaseRunner
+from agvision.core.config.schema import AppConfig, ModelFormat
+from agvision.core.models.registry import load_classifier
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.metrics.classification import compute_metrics_from_config
+from agvision.core.eval.reporter import save_summary
 
 # Object Storage (MinIO/S3) integration
-from core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
-from core.io.storage_service import upload_file, download_file
+from agvision.core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
+from agvision.core.io.storage_service import upload_file, download_file
 
 # Incremental engine
-from core.eval.incremental_core import run_incremental
+from agvision.core.eval.incremental_core import run_incremental
 
 # Optional ONNX conversion manager (graceful fallback if absent)
 try:
-    from core.convert.manager import ModelConverter  # type: ignore
+    from agvision.core.convert.manager import ModelConverter  # type: ignore
 except Exception:
     ModelConverter = None  # type: ignore
 

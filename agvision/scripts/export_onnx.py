@@ -34,6 +34,6 @@ def export_to_onnx(weights: str, out: str, input_size: Tuple[int,int,int,int] | 
     produced = Path(report.onnx)
     if produced.resolve() != out_p.resolve():
         data = produced.read_bytes()
-        from core.convert.utils import atomic_write_bytes
+        from agvision.core.convert.utils import atomic_write_bytes
         atomic_write_bytes(out_p, data)
     return str(out_p)

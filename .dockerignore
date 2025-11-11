@@ -1,28 +1,47 @@
+
+
+# Git / IDE
+
+.idea/
+.git
+.gitignore
+.vscode
+*.code-workspace
+
+
 # Python
-**/__pycache__/
+__pycache__/
 *.pyc
+*.pyo
+*.pyd
+*.egg-info/
 .venv/
 .env
 
-# Git / IDE
-.git/
-.vscode/
-.idea/
-
-# Data & artifacts 
+# Heavy project dirs
 agvision/data/
-**/runs/
-**/outputs/
-**/logs/
-**/images/
+agvision/runs/
+_minio_data/
+datasets/
+data/
+models/
+weights/
+checkpoints/
+notebooks/
 *.onnx
 *.pt
 *.pth
-*.ckpt
 *.zip
 *.tar
 *.tar.gz
+*.ipynb
+**/.cache/
+**/.mypy_cache/
+**/.pytest_cache/
 
-# Misc
+# Node
 node_modules/
-*.log
+
+# OS cruft
+.DS_Store
+Thumbs.db

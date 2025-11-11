@@ -16,6 +16,120 @@ from agvision.ui.state.app_state import AppState
 FilterMode = Literal["current", "all"]
 
 
+try:  # PyQt6 preferred
+    from PyQt6.QtCore import Qt, QSettings
+except Exception:  # PyQt5 fallback
+    from PyQt5.QtCore import Qt, QSettings
+
+# Put this near the top of metrics_table.py (after imports).
+
+try:
+    from PyQt6.QtWidgets import QTableWidgetItem
+    from PyQt6.QtCore import Qt
+except Exception:
+    from PyQt5.QtWidgets import QTableWidgetItem
+    from PyQt5.QtCore import Qt
+
+
+class NumberItem(QTableWidgetItem):
+    """
+    A table item that sorts numerically.
+    - Accepts any value; tries to parse float for sorting.
+    - Falls back to 0.0 if parsing fails.
+    """
+    def __init__(self, value: object, text: str = ""):
+        if text:
+            super().__init__(text)
+        else:
+            super().__init__(str(value if value is not None else ""))
+        self._num = self._to_float(value)
+
+    @staticmethod
+    def _to_float(v) -> float:
+        try:
+            return float(str(v).rstrip("s"))
+        except Exception:
+            return 0.0
+
+    def __lt__(self, other) -> bool:
+        if isinstance(other, NumberItem):
+            return self._num < other._num
+        # Fallback to text compare if other is not NumberItem
+        return super().__lt__(other)
+
+
+
+# --- Tooltips dictionary (EN only) ---
+
+HEADER_HELP: dict[str, str] = {
+    "Date": "Timestamp the run finished (or started).",
+    "Model": "Human-friendly model label (name or file stem).",
+    "Format": "Model format: ONNX / TorchScript / registry, etc.",
+    "Arch": "Model architecture or family (e.g., YOLOv8, ConvNeXt-T).",
+    "Run time": "Total run duration (seconds) or reported runtime.",
+    "Combined Score": (
+        "Single ranking score computed from normalized metrics with weights "
+        "and directions defined in configs/metrics.defaults.yaml. Higher is better."
+    ),
+}
+
+METRIC_HELP: dict[str, str] = {
+    # Classification
+    "Accuracy": "Correct predictions / total samples. Range [0,1]. Higher is better.",
+    "Precision": "TP / (TP + FP): of the predicted positives, how many are correct. Higher is better.",
+    "Recall": "TP / (TP + FN): of the true positives, how many were found. Higher is better.",
+    "F1": "Harmonic mean of Precision and Recall: 2*P*R/(P+R). Higher is better.",
+
+    # Detection (AP/mAP)
+    "AP@0.5": (
+        "Average Precision at IoU=0.5 (area under the precision-recall curve). "
+        "Per-class AP averaged if multiple classes. Higher is better."
+    ),
+    "AP@0.5:0.95": (
+        "Average Precision averaged across IoU thresholds [0.50:0.95] step 0.05. "
+        "Stricter and more informative; higher is better."
+    ),
+    "mAP@0.5": (
+        "Mean AP at IoU=0.5 across classes (mAP50). Higher is better."
+    ),
+    "mAP@0.5:0.95": (
+        "Mean AP averaged across IoU thresholds [0.50..0.95] (COCO style). Higher is better."
+    ),
+
+    # Segmentation
+    "mIoU": (
+        "Mean Intersection over Union across classes. "
+        "IoU = TP / (TP + FP + FN). Higher is better."
+    ),
+    "Dice": (
+        "Dice coefficient (a.k.a. Sørensen–Dice / F1 for masks): "
+        "2*TP / (2*TP + FP + FN). Higher is better."
+    ),
+    "Pixel Accuracy": (
+        "Fraction of correctly classified pixels. Higher is better."
+    ),
+
+    # Performance
+    "Latency": (
+        "Average inference time per image (milliseconds). Lower is better."
+    ),
+    "Run time (s)": (
+        "Overall run duration in seconds. Lower is better."
+    ),
+}
+
+def _tooltip_for_title(title: str) -> str:
+    """Return tooltip HTML for a given header title."""
+    t = (title or "").strip()
+    aliases = {
+        "Dice/F1": "Dice",
+        "Run time": "Run time (s)",
+    }
+    key = aliases.get(t, t)
+    return METRIC_HELP.get(key, f"<b>{t}</b>")
+
+
+
 # ----------------------------- helpers -----------------------------
 
 def _display_name(key: str) -> str:
@@ -154,7 +268,7 @@ class MetricsTable(QWidget):
         self._current_benchmark_id: Optional[str] = None
 
         # Column schema
-        self._meta_cols: List[str] = ["Model", "Format", "Arch", "Run time"]
+        self._meta_cols: List[str] = ["Date", "Model", "Format", "Arch", "Run time"]
         self._metric_raw_keys: List[str] = self._read_metric_keys_from_state()  # raw YAML keys
         self._metric_cols: List[str] = [_display_name(k) for k in self._metric_raw_keys]
         self.columns: List[str] = self._meta_cols + self._metric_cols
@@ -163,11 +277,31 @@ class MetricsTable(QWidget):
         self._title = QLabel("Results")
         self.table = QTableWidget(0, len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
+        
+        self._apply_header_tooltips()
+        # Extend metric columns with Combined Score (always present)
+        self._combined_label = "Combined Score"
+        if self._combined_label not in self._metric_cols:
+            self._metric_cols = self._metric_cols + [self._combined_label]
+        self.columns = self._meta_cols + self._metric_cols
+
+        self.table = QTableWidget(0, len(self.columns))
+        self.table.setHorizontalHeaderLabels(self.columns)
         header = self.table.horizontalHeader()
         try:
-            header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)  # PyQt6
-        except Exception:  # pragma: no cover
-            header.setSectionResizeMode(QHeaderView.Stretch)             # PyQt5
+            header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        except Exception:
+            header.setSectionResizeMode(QHeaderView.Stretch)
+
+        # Enable sorting + connect header click for toggle behavior
+        self.table.setSortingEnabled(True)
+        header.sectionClicked.connect(self._on_header_clicked)
+
+        # Restore previous sort state (desktop-friendly "URL state")
+        self._settings = QSettings("AgVision", "MetricsTable")
+        self._restore_sort_state_or_default()
+          
+        # PyQt5
 
         layout = QVBoxLayout(self)
         layout.addWidget(self._title)
@@ -189,17 +323,21 @@ class MetricsTable(QWidget):
         self._filter_mode = mode
         self._refresh_view()
 
+    
+
+    # ---- in set_metric_keys(...) make sure Combined Score stays at the end ----
     def set_metric_keys(self, raw_metric_keys: List[str]) -> None:
-        """Rebuild metric columns using RAW keys from YAML."""
         raw = _unique([str(k).strip() for k in (raw_metric_keys or []) if str(k).strip()])
-        if raw == self._metric_raw_keys:
-            return
         self._metric_raw_keys = raw
+        # Always append "Combined Score" display column (virtual)
         self._metric_cols = [_display_name(k) for k in self._metric_raw_keys]
+        if self._combined_label not in self._metric_cols:
+            self._metric_cols.append(self._combined_label)
         self.columns = self._meta_cols + self._metric_cols
         self.table.setColumnCount(len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
-        self._refresh_view()
+        self._apply_header_tooltips()
+
 
     def refresh_metric_keys_from_state(self) -> None:
         """Pull RAW YAML keys from AppState and rebuild columns."""
@@ -234,7 +372,7 @@ class MetricsTable(QWidget):
         yaml_keys = self._read_metric_keys_from_state()
         if yaml_keys:
             self.set_metric_keys(yaml_keys)
-
+        
         payload: Dict[str, Any] = {}
 
         # Case 1: payload dict
@@ -252,7 +390,7 @@ class MetricsTable(QWidget):
 
         # Case 3: (meta_dict, metrics_display_dict, [benchmark_id])  <-- used by screen
         elif len(args) >= 2 and isinstance(args[0], dict) and isinstance(args[1], dict):
-            meta_keys = {"model", "format", "arch", "architecture", "duration"}
+            meta_keys = {"date", "model", "format", "arch", "architecture", "duration"}
             if meta_keys.intersection({k.lower() for k in map(str, args[0].keys())}):
                 payload["meta"] = args[0]
                 payload["metrics_display"] = args[1]
@@ -264,6 +402,8 @@ class MetricsTable(QWidget):
 
         # Merge kwargs
         payload.update(kwargs or {})
+
+        
 
         # Requested metrics (force column order)
         req = _coerce_list(payload.get("requested_metrics"))
@@ -288,17 +428,19 @@ class MetricsTable(QWidget):
 
         # Meta (left columns)
         duration = meta_in.get("duration", artifacts.get("runtime_sec"))
-        
-        # Handle format: extract .value if it's an enum
-        fmt_raw = meta_in.get("format") or ""
-        fmt_str = fmt_raw.value if hasattr(fmt_raw, "value") else str(fmt_raw)
-        
+
+        date_val = meta_in.get("date") or meta_in.get("run_date") or "-"   
         meta = {
-            "model": meta_in.get("model") or "?",
-            "format": (fmt_str.lower() or "?"),
-            "arch": meta_in.get("arch") or meta_in.get("architecture") or "?",
-            "duration": f"{float(duration):.3f}s" if _is_number_like(duration) else (str(duration) if duration is not None else "-"),
-        }
+        "date": date_val,
+        "model": meta_in.get("model") or "?",
+        "format": (str(meta_in.get("format") or "").lower() or "?"),
+        "arch": meta_in.get("arch") or meta_in.get("architecture") or "?",
+        "duration": (
+            f"{float(duration):.3f}s"
+            if _is_number_like(duration)
+            else (str(duration) if duration is not None else "-")
+        ),
+    }
 
         # Build a display dict strictly in YAML/display order
         row_metrics: Dict[str, Any] = {}
@@ -309,6 +451,19 @@ class MetricsTable(QWidget):
                 row_metrics[disp] = metrics_display.get(disp)
             else:
                 row_metrics[disp] = _lookup_metric(raw_key, metrics_in, metrics_display)
+
+        if self._combined_label not in row_metrics:
+            # Try from 'metrics' (raw) under keys ['combined_score','combinedscore']
+            comb = None
+            for k in ("combined_score", "combinedscore"):
+                if k in metrics_in:
+                    comb = metrics_in[k]
+                    break
+            if comb is None and metrics_display:
+                disp_name = self._combined_label  # "Combined Score"
+                if disp_name in metrics_display:
+                    comb = metrics_display[disp_name]
+            row_metrics[self._combined_label] = comb
 
         benchmark_id = payload.get("benchmark") or payload.get("benchmark_id") or self._current_benchmark_id
 
@@ -415,20 +570,149 @@ class MetricsTable(QWidget):
             meta = row["meta"]
             mdisp = row["metrics"]
 
-            # Meta cells
-            left = [meta.get("model", "?"), meta.get("format", "?"), meta.get("arch", "?"), meta.get("duration", "-")]
-            for c, val in enumerate(left):
-                self.table.setItem(r, c, QTableWidgetItem(str(val)))
+            # Meta cells: Date, Model, Format, Arch, Run time
+            left = [
+                meta.get("date", "-"),
+                meta.get("model", "?"),
+                meta.get("format", "?"),
+                meta.get("arch", "?"),
+                meta.get("duration", "-"),
+            ]
 
-            # Metric cells (exact YAML/display order)
+            # Meta:
+            for c, val in enumerate(left):
+                if c == self._meta_cols.index("Run time"):
+                    # numeric seconds for sorting (strip trailing 's' if present)
+                    item = NumberItem(val, text=str(val))
+                else:
+                    item = QTableWidgetItem(str(val))
+                self.table.setItem(r, c, item)
+
+            # Metrics:
             for c, disp in enumerate(self._metric_cols, start=len(self._meta_cols)):
                 v = mdisp.get(disp)
-                if v is None:
-                    s = ""
-                elif isinstance(v, float):
-                    s = f"{v:.4f}"
-                elif _is_number_like(v):
-                    s = str(v)
+                if v is None or v == "":
+                    self.table.setItem(r, c, QTableWidgetItem(""))
+                    continue
+
+                # format text if float; otherwise just str
+                if isinstance(v, (int, float)) or _is_number_like(v):
+                    txt = f"{float(v):.4f}"
+                    item = NumberItem(v, text=txt)
                 else:
-                    s = str(v)
-                self.table.setItem(r, c, QTableWidgetItem(s))
+                    item = QTableWidgetItem(str(v))
+
+                self.table.setItem(r, c, item)
+
+
+
+
+    def _combined_index(self) -> int:
+        """Return the current column index of 'Combined Score'."""
+        try:
+            return self.columns.index(self._combined_label)
+        except ValueError:
+            return len(self._meta_cols)  # safe fallback
+
+    def _on_header_clicked(self, section: int) -> None:
+        """
+        Toggle sort direction on header click and persist the state.
+        """
+        current_section = self.table.horizontalHeader().sortIndicatorSection()
+        order = self.table.horizontalHeader().sortIndicatorOrder()
+        if section == current_section:
+            # toggle
+            order = Qt.SortOrder.DescendingOrder if order == Qt.SortOrder.AscendingOrder else Qt.SortOrder.AscendingOrder
+        else:
+            # first click on a different column → default to descending for Combined Score, else ascending
+            if section == self._combined_index():
+                order = Qt.SortOrder.DescendingOrder
+            else:
+                order = Qt.SortOrder.AscendingOrder
+
+        self.table.sortItems(section, order)
+        self._persist_sort_state(section, order)
+        self._paint_active_arrow(section, order)
+
+    def _paint_active_arrow(self, section: int, order: Qt.SortOrder) -> None:
+        """
+        Visual indicator on the active sort column (↑ / ↓ appended to header text).
+        """
+        labels = list(self.columns)
+        arrow = " ↓" if order == Qt.SortOrder.DescendingOrder else " ↑"
+        for i in range(len(labels)):
+            txt = labels[i]
+            if i == section:
+                if not txt.endswith((" ↑", " ↓")):
+                    txt = f"{txt}{arrow}"
+                else:
+                    txt = txt[:-2] + arrow  # replace arrow
+            else:
+                if txt.endswith((" ↑", " ↓")):
+                    txt = txt[:-2]
+            labels[i] = txt
+        self.table.setHorizontalHeaderLabels(labels)
+
+    def _persist_sort_state(self, section: int, order: Qt.SortOrder) -> None:
+        self._settings.setValue("sort/section", int(section))
+        try:
+            val = int(order.value)
+        except Exception:
+            val = int(order)
+        self._settings.setValue("sort/order", val)
+
+
+    def _restore_sort_state_or_default(self) -> None:
+        """
+        Restore previous sort from QSettings or set default:
+        - default: sort by Combined Score DESC
+        """
+        section = self._settings.value("sort/section", None)
+        order = self._settings.value("sort/order", None)
+
+        if section is None or order is None:
+            section = self._combined_index()
+            order = Qt.SortOrder.DescendingOrder
+        section = int(section)
+        order = Qt.SortOrder(int(order)) if isinstance(order, (int, str)) else order
+
+        # apply
+        try:
+            self.table.sortItems(section, order)
+            self._paint_active_arrow(section, order)
+        except Exception:
+            pass
+
+
+
+    def _apply_header_tooltips(self) -> None:
+        """
+        Apply helpful tooltips to header cells based on HEADER_HELP and METRIC_HELP.
+        """
+        header = self.table.horizontalHeader()
+        for idx, name in enumerate(self.columns):
+            item = self.table.horizontalHeaderItem(idx)
+            if item is None:
+                from PyQt6.QtWidgets import QTableWidgetItem  # or PyQt5 fallback above
+                item = QTableWidgetItem(name)
+                self.table.setHorizontalHeaderItem(idx, item)
+
+            # Try header help first (meta columns), then metric help
+            tip = HEADER_HELP.get(name)
+            if tip is None:
+                # normalize some known variants
+                aliases = {
+                    "AP@0.5:0.95": "AP@0.5:0.95",
+                    "AP@0.5": "AP@0.5",
+                    "mAP@0.5:0.95": "mAP@0.5:0.95",
+                    "mAP@0.5": "mAP@0.5",
+                    "mIoU": "mIoU",
+                    "Pixel Accuracy": "Pixel Accuracy",
+                    "Run time (s)": "Run time (s)",
+                }
+                key = aliases.get(name, name)
+                tip = METRIC_HELP.get(key)
+
+            if tip:
+                item.setToolTip(tip)
+

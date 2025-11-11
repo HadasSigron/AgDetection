@@ -23,8 +23,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.runners.classifier_runner import ClassifierRunner
-from core.config import load_config_from_dict
+from agvision.core.runners.classifier_runner import ClassifierRunner
+from agvision.core.config import load_config_from_dict
 
 
 # --------- Test doubles ---------
@@ -68,7 +68,7 @@ def cfg_tmp(tmp_path: Path):
     """
     d = {
         "task": "classification",
-        "domain": "weeds",
+        "domain": "weed",
         "benchmark_name": "demo",
         "paths": {"runs_root": tmp_path.as_posix()},
         "dataset": {

@@ -1,5 +1,4 @@
-﻿# core/runners/detector_runner.py
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import os
@@ -8,28 +7,28 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Tuple
 
-from core.runners.base import BaseRunner
-from core.config.schema import AppConfig, ModelFormat
-from core.types.runner_result import RunnerResult, ensure_runner_result
-from core.metrics.detection import compute_metrics_from_config
-from core.eval.reporter import save_summary
+from agvision.core.runners.base import BaseRunner
+from agvision.core.config.schema import AppConfig, ModelFormat
+from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
+from agvision.core.metrics.detection import compute_metrics_from_config
+from agvision.core.eval.reporter import save_summary
 
 # Object Storage (MinIO/S3)
-from core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
-from core.io.storage_service import upload_file, download_file
+from agvision.core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
+from agvision.core.io.storage_service import upload_file, download_file
 
 # Unified incremental engine (single contract)
-from core.eval.incremental_core import run_incremental
+from agvision.core.eval.incremental_core import run_incremental
 
 # Optional registry loader
 try:
-    from core.models.registry import load_detector as _registry_load_detector  # noqa: F401
+    from agvision.core.models.registry import load_detector as _registry_load_detector  # noqa: F401
 except Exception:  # pragma: no cover
     _registry_load_detector = None  # type: ignore[misc]
 
 # Optional ONNX conversion manager
 try:
-    from core.convert.manager import ModelConverter  # type: ignore
+    from agvision.core.convert.manager import ModelConverter  # type: ignore
 except Exception:
     ModelConverter = None  # type: ignore
 

@@ -6,13 +6,8 @@ from PIL import Image
 import time
 import yaml
 
-<<<<<<< HEAD
-from ui.workers.eval_worker import EvalWorker, WorkerSignals
-from agvision.core.background.cancel_token import CancelToken
-=======
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
-from core.background.cancel_token import CancelToken
->>>>>>> 258e2d9dd80d5f7580032940f87c19546f317e49
+from agvision.core.background.cancel_token import CancelToken
 
 
 def test_eval_worker_signals(qtbot, monkeypatch):

@@ -5,9 +5,9 @@ import json
 import pytest
 from pathlib import Path
 
-from core.config.schema import TaskType, Domain, ModelFormat
-from core.db.client import DBClient
-from core.registry.models import ModelRegistry
+from agvision.core.config.schema import TaskType, Domain, ModelFormat
+from agvision.core.db.client import DBClient
+from agvision.core.registry.models import ModelRegistry
 
 @pytest.fixture
 def db_client():

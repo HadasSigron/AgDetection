@@ -51,6 +51,17 @@ def main():
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
     app = App(sys.argv)
+
+    app.setStyleSheet("""
+                        QToolTip {
+                            background-color: #2b2b2b;
+                            color: #ffffff;
+                            border: 1px solid #444;
+                            padding: 6px 8px;
+                            border-radius: 6px;
+                            font-size: 12px;
+                        }
+                    """)
     sys.exit(app.exec())
 
 

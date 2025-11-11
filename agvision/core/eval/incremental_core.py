@@ -23,7 +23,7 @@
 # from .incremental_io import PredictionsWriter
 
 # try:
-#     from core.io.s3_cache import S3Cache
+#     from agvision.core.io.s3_cache import S3Cache
 # except Exception:
 #     S3Cache = None
 
@@ -523,7 +523,7 @@ from .incremental_io import PredictionsWriter
 
 try:
     # Optional S3/MinIO distributed cache
-    from core.io.s3_cache import S3Cache
+    from agvision.core.io.s3_cache import S3Cache
 except Exception:
     S3Cache = None
 
