@@ -180,21 +180,51 @@ def run_detection_task(self, config_dict: Dict[str, Any], client_id: Optional[st
     try:
         logger.info(f"Starting detection task {task_id} for client {client_id}")
         
-        progress.update(1, 4, "Building dataset...")
-        dataset = build_dataset_adapter(config_dict.get("dataset", {}))
+        progress.update(1, 5, "Reconstructing config...")
+        from agvision.core.config.schema import (
+            DatasetConfig, ModelConfig, EvalConfig, TaskType, DatasetKind, ModelFormat
+        )
         
-        progress.update(2, 4, "Loading model...")
+        config_copy = config_dict.copy()
+        if "dataset" in config_copy and isinstance(config_copy["dataset"], dict):
+            ds_dict = config_copy["dataset"].copy()
+            if "kind" in ds_dict and isinstance(ds_dict["kind"], str):
+                ds_dict["kind"] = DatasetKind(ds_dict["kind"])
+            config_copy["dataset"] = DatasetConfig(**ds_dict)
+        
+        if "model" in config_copy and isinstance(config_copy["model"], dict):
+            model_dict = config_copy["model"].copy()
+            if "format" in model_dict and isinstance(model_dict["format"], str):
+                model_dict["format"] = ModelFormat(model_dict["format"])
+            config_copy["model"] = ModelConfig(**model_dict)
+        
+        if "eval" in config_copy and isinstance(config_copy["eval"], dict):
+            config_copy["eval"] = EvalConfig(**config_copy["eval"])
+        
+        if "task" in config_copy:
+            task_val = config_copy["task"]
+            if isinstance(task_val, dict):
+                task_val = task_val.get("type", "detection")
+            if isinstance(task_val, str):
+                config_copy["task"] = TaskType(task_val)
+        
+        cfg = AppConfig(**config_copy)
+        
+        progress.update(2, 5, "Building dataset...")
+        dataset = build_dataset_adapter(cfg)
+        
+        progress.update(3, 5, "Loading model...")
         runner_class = get_runner("detection")
         runner = runner_class()
         
-        progress.update(3, 4, "Running evaluation...")
+        progress.update(4, 5, "Running evaluation...")
         result = runner.run(
             dataset=dataset,
-            cfg=config_dict,
+            cfg=cfg,
             cancel_token=None
         )
         
-        progress.update(4, 4, "Processing results...")
+        progress.update(5, 5, "Processing results...")
         
         # Extract results (same logic as classification)
         if hasattr(result, 'metrics') and hasattr(result, 'artifacts'):
@@ -257,17 +287,50 @@ def run_segmentation_task(self, config_dict: Dict[str, Any], client_id: Optional
     try:
         logger.info(f"Starting segmentation task {task_id} for client {client_id}")
         
-        progress.update(1, 4, "Building dataset...")
-        dataset = build_dataset_adapter(config_dict.get("dataset", {}))
+        progress.update(1, 4, "Reconstructing config...")
+        # Properly reconstruct AppConfig from dict
+        from agvision.core.config.schema import (
+            DatasetConfig, ModelConfig, EvalConfig, TaskType, DatasetKind, ModelFormat
+        )
         
-        progress.update(2, 4, "Loading model...")
+        config_copy = config_dict.copy()
+        
+        # Convert nested dicts to proper Pydantic objects
+        if "dataset" in config_copy and isinstance(config_copy["dataset"], dict):
+            ds_dict = config_copy["dataset"].copy()
+            if "kind" in ds_dict and isinstance(ds_dict["kind"], str):
+                ds_dict["kind"] = DatasetKind(ds_dict["kind"])
+            config_copy["dataset"] = DatasetConfig(**ds_dict)
+        
+        if "model" in config_copy and isinstance(config_copy["model"], dict):
+            model_dict = config_copy["model"].copy()
+            if "format" in model_dict and isinstance(model_dict["format"], str):
+                model_dict["format"] = ModelFormat(model_dict["format"])
+            config_copy["model"] = ModelConfig(**model_dict)
+        
+        if "eval" in config_copy and isinstance(config_copy["eval"], dict):
+            config_copy["eval"] = EvalConfig(**config_copy["eval"])
+        
+        if "task" in config_copy:
+            task_val = config_copy["task"]
+            if isinstance(task_val, dict):
+                task_val = task_val.get("type", "segmentation")
+            if isinstance(task_val, str):
+                config_copy["task"] = TaskType(task_val)
+        
+        cfg = AppConfig(**config_copy)
+        
+        progress.update(2, 4, "Building dataset...")
+        dataset = build_dataset_adapter(cfg)
+        
+        progress.update(3, 4, "Loading model...")
         runner_class = get_runner("segmentation")
         runner = runner_class()
         
-        progress.update(3, 4, "Running evaluation...")
+        progress.update(4, 4, "Running evaluation...")
         result = runner.run(
             dataset=dataset,
-            cfg=config_dict,
+            cfg=cfg,
             cancel_token=None
         )
         
