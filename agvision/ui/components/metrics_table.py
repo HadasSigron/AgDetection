@@ -21,6 +21,43 @@ try:  # PyQt6 preferred
 except Exception:  # PyQt5 fallback
     from PyQt5.QtCore import Qt, QSettings
 
+# Put this near the top of metrics_table.py (after imports).
+
+try:
+    from PyQt6.QtWidgets import QTableWidgetItem
+    from PyQt6.QtCore import Qt
+except Exception:
+    from PyQt5.QtWidgets import QTableWidgetItem
+    from PyQt5.QtCore import Qt
+
+
+class NumberItem(QTableWidgetItem):
+    """
+    A table item that sorts numerically.
+    - Accepts any value; tries to parse float for sorting.
+    - Falls back to 0.0 if parsing fails.
+    """
+    def __init__(self, value: object, text: str = ""):
+        if text:
+            super().__init__(text)
+        else:
+            super().__init__(str(value if value is not None else ""))
+        self._num = self._to_float(value)
+
+    @staticmethod
+    def _to_float(v) -> float:
+        try:
+            return float(str(v).rstrip("s"))
+        except Exception:
+            return 0.0
+
+    def __lt__(self, other) -> bool:
+        if isinstance(other, NumberItem):
+            return self._num < other._num
+        # Fallback to text compare if other is not NumberItem
+        return super().__lt__(other)
+
+
 
 # --- Tooltips dictionary (EN only) ---
 
@@ -544,31 +581,26 @@ class MetricsTable(QWidget):
 
             # Meta:
             for c, val in enumerate(left):
-                item = QTableWidgetItem(str(val))
-                # duration is numeric seconds when possible
                 if c == self._meta_cols.index("Run time"):
-                    try:
-                        item.setData(Qt.ItemDataRole.UserRole, float(str(val).rstrip("s")))
-                    except Exception:
-                        pass
+                    # numeric seconds for sorting (strip trailing 's' if present)
+                    item = NumberItem(val, text=str(val))
+                else:
+                    item = QTableWidgetItem(str(val))
                 self.table.setItem(r, c, item)
 
             # Metrics:
             for c, disp in enumerate(self._metric_cols, start=len(self._meta_cols)):
                 v = mdisp.get(disp)
-                text = ""
-                if v is None:
-                    text = ""
-                elif isinstance(v, float):
-                    text = f"{v:.4f}"
+                if v is None or v == "":
+                    self.table.setItem(r, c, QTableWidgetItem(""))
+                    continue
+
+                # format text if float; otherwise just str
+                if isinstance(v, (int, float)) or _is_number_like(v):
+                    txt = f"{float(v):.4f}"
+                    item = NumberItem(v, text=txt)
                 else:
-                    text = str(v)
-                item = QTableWidgetItem(text)
-                # set numeric data role to get correct numeric sorting
-                try:
-                    item.setData(Qt.ItemDataRole.UserRole, float(v))
-                except Exception:
-                    pass
+                    item = QTableWidgetItem(str(v))
 
                 self.table.setItem(r, c, item)
 
