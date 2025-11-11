@@ -37,6 +37,7 @@ CREATE TABLE public.models (
     task        public.task_type NOT NULL,
     domain      public.domain_type NOT NULL,
     format      public.model_format NOT NULL,
+    arch         varchar(255), 
     path        text NOT NULL,
     metadata    jsonb DEFAULT '{}'::jsonb,
     created_at  timestamptz DEFAULT CURRENT_TIMESTAMP,
