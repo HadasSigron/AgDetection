@@ -99,6 +99,7 @@ class RunnerGateway:
                         getattr(getattr(cfg, "model", None), "weights", "") or (auto_model or {}).get("path") or ""
                     ),
                     extra_metadata=getattr(getattr(cfg, "model", None), "extra", {}) or {},
+                    arch=getattr(getattr(cfg, "model", None), "arch", None),
                 )
 
             # benchmark id
@@ -168,9 +169,10 @@ class RunnerGateway:
                 "meta": {
                     "model": self._model_label(cfg),
                     "format": _enum_to_str(getattr(getattr(cfg, "model", None), "format", "?")),
-                    "arch": str(
-                        getattr(getattr(cfg, "model", None), "name", "")
-                        or getattr(getattr(cfg, "model", None), "arch", "?")
+                    "arch": (
+                        getattr(getattr(cfg, "model", None), "arch", None)
+                        or (getattr(getattr(cfg, "model", None), "extra", {}) or {}).get("arch")
+                        or getattr(getattr(cfg, "model", None), "name", "?")
                     ),
                     "duration": metrics.get("duration") or (artifacts or {}).get("runtime_sec"),
                 },
@@ -268,6 +270,7 @@ class RunnerGateway:
         domain: str,
         weights_path: str,
         extra_metadata: Optional[Dict[str, Any]] = None,
+        arch: Optional[str] = None,
     ) -> str:
         """Return existing model id or register a new one. Tries multiple DBClient APIs."""
         meta = extra_metadata or {}
@@ -308,6 +311,12 @@ class RunnerGateway:
             except Exception:
                 pass
 
+        arch_value = (
+            arch
+            or meta.get("arch")
+            or meta.get("architecture")  # support old naming if exists
+        )
+
         # 3) register via multiple possible method names & signatures
         payload = dict(
             name=name,
@@ -317,6 +326,7 @@ class RunnerGateway:
             path=pnorm or weights_path,
             weights_path=pnorm or weights_path,
             metadata=meta,
+            arch=arch_value,
         )
         creators = [
             "ensure_model_registered",

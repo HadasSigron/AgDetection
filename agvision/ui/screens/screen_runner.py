@@ -252,8 +252,9 @@ class RunnerScreen(QWidget):
             "format": (self.state.model_format or "").strip().lower() or "onnx",
             "path": self.state.model_file,
             "imgsz": 640,
-        }
+            "arch": (self.state.model_arch or None), 
 
+        }
         dom_map = {"P1": "weeds", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
         dom = dom_map.get(self.state.domain, "plant_disease")
 

@@ -116,6 +116,7 @@ class ModelConfig(BaseModel):
     """
     format: ModelFormat = ModelFormat.timm
     name: Optional[str] = Field(default=None, description="Model architecture or alias")
+    arch: Optional[str] = Field(default=None, description="Model architecture (for DB registry)")  
     weights: Optional[Path] = Field(default=None, description="Path to weights/artifact")
     num_classes: Optional[int] = None
     device: str = "auto"

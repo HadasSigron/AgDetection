@@ -21,11 +21,9 @@ def _read_yolo_txt(path: Path) -> List[Tuple[int, float, float, float, float]]:
     Values are normalized to [0,1] (standard YOLO).
     """
     items: List[Tuple[int, float, float, float, float]] = []
-    print(f"[DEBUG] _read_yolo_txt")
     if not path.exists():
         # debug: label file expected but missing
         # comment this out if it is too noisy
-        print(f"[DEBUG] label file not found: {path}")
         return items
 
     with path.open("r", encoding="utf-8") as f:
@@ -37,7 +35,6 @@ def _read_yolo_txt(path: Path) -> List[Tuple[int, float, float, float, float]]:
             parts = line.split()
             if len(parts) < 5:
                 # malformed for detection -> debug once
-                print(f"[DEBUG] bad label line in {path} (line {line_idx}): {raw!r}")
                 continue
             try:
                 cls_id = int(float(parts[0]))
@@ -46,14 +43,9 @@ def _read_yolo_txt(path: Path) -> List[Tuple[int, float, float, float, float]]:
                 w = float(parts[3])
                 h = float(parts[4])
             except ValueError:
-                print(f"[DEBUG] value error in {path} (line {line_idx}): {raw!r}")
                 continue
 
             items.append((cls_id, xc, yc, w, h))
-
-    if not items:
-        # file exists but nothing parsed -> important hint
-        print(f"[DEBUG] no valid boxes parsed from: {path}")
 
     return items
 
@@ -194,10 +186,6 @@ class YoloDetectionAdapter:
 
         for cid in sorted(seen_classes):
             categories.append({"id": cid, "name": str(cid)})
-
-        print("[DEBUG] coco_gt images:", len(images))
-        print("[DEBUG] coco_gt annotations:", len(annotations))
-        print("[DEBUG] coco_gt categories:", len(categories))
 
         coco_dict = {
             "images": images,

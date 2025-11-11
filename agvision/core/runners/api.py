@@ -1,5 +1,6 @@
 from __future__ import annotations
 from typing import Any, Dict, Optional, List, Union
+from pathlib import Path
 from agvision.core.runners.gateway import RunnerGateway
 
 
@@ -26,10 +27,11 @@ class RunnerAPI:
         return self.gw.get_benchmark(benchmark_id)
 
     def ensure_model_registered(self, *, name: str, format: str, task: str, domain: str,
-                                weights_path: str, extra_metadata: Optional[Dict[str, Any]] = None) -> str:
+                                weights_path: str, extra_metadata: Optional[Dict[str, Any]] = None,
+                                arch: Optional[str] = None) -> str:
         return self.gw.ensure_model_registered(
             name=name, format=format, task=task, domain=domain,
-            weights_path=weights_path, extra_metadata=extra_metadata or {}
+            weights_path=weights_path, extra_metadata=extra_metadata or {}, arch=arch
         )
 
     def get_model_id_by_path(self, weights_path: str) -> Optional[str]:

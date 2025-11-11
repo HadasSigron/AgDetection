@@ -192,6 +192,8 @@ class APIWorker(QRunnable):
                 "format": str(getattr(getattr(cfg, "model", None), "format", "")).lower(),
                 "dataset": getattr(getattr(cfg, "dataset", None), "kind", ""),
                 "domain": str(getattr(cfg, "domain", "")),
+                # Preserve architecture when present (API may include it or cfg.model may set it)
+                "arch": (api_result.get("meta") or {}).get("arch") or getattr(getattr(cfg, "model", None), "arch", None),
                 "evaluation_mode": "server"  # Mark as server-based
             }
         }
