@@ -1,6 +1,8 @@
 """API worker - replacement for local execution."""
 
 from __future__ import annotations
+import os
+import sys
 import time
 from typing import Any, Dict, Optional
 from pathlib import Path
@@ -17,6 +19,130 @@ from agvision.ui.workers.eval_worker_merge import build_appconfig
 from agvision.core.logging_config import get_logger
 
 logger = get_logger("api_worker")
+
+
+def convert_path_to_docker(path_str: str, workspace_root: Optional[str] = None, is_relative: bool = False) -> str:
+    """
+    Convert Windows paths to Docker container paths.
+    
+    On Windows: C:\AgDetection\agvision\data\... -> /app/agvision/data/...
+    On Unix: paths are typically already correct
+    
+    Args:
+        path_str: Path string to convert
+        workspace_root: Optional workspace root (defaults to C:\AgDetection on Windows)
+        is_relative: If True, treat as relative path and only normalize slashes
+        
+    Returns:
+        Docker-compatible path with forward slashes
+    """
+    if not path_str:
+        return path_str
+    
+    # Convert to string if it's a Path object
+    path_str = str(path_str)
+    
+    # If we're not on Windows, just ensure forward slashes
+    if sys.platform != "win32":
+        return path_str.replace("\\", "/")
+    
+    # Check if this is a relative path (doesn't start with drive letter or \\)
+    is_absolute = (
+        (len(path_str) > 2 and path_str[1:3] == ':\\') or  # C:\path
+        path_str.startswith('\\\\') or  # \\network\path
+        path_str.startswith('/')  # /unix/path
+    )
+    
+    # For relative paths, just normalize slashes without making absolute
+    if not is_absolute or is_relative:
+        normalized = path_str.replace("\\", "/")
+        logger.debug(f"Normalized relative path: {path_str} -> {normalized}")
+        return normalized
+    
+    # On Windows, convert absolute paths to Docker mount path
+    if workspace_root is None:
+        # Try to detect workspace root
+        workspace_root = os.getenv("WORKSPACE_ROOT")
+        if not workspace_root:
+            # Default assumption: C:\AgDetection
+            cwd = os.getcwd()
+            if "AgDetection" in cwd:
+                workspace_root = cwd.split("AgDetection")[0] + "AgDetection"
+            else:
+                workspace_root = "C:\\AgDetection"
+    
+    # Normalize the workspace root (ensure forward slashes for comparison)
+    workspace_root_normalized = str(Path(workspace_root).resolve()).replace("\\", "/")
+    
+    # Convert path to absolute and resolve it, then normalize slashes
+    try:
+        abs_path = str(Path(path_str).resolve()).replace("\\", "/")
+    except Exception:
+        # If path resolution fails, try string manipulation
+        abs_path = path_str.replace("\\", "/")
+    
+    # For comparison, also normalize workspace_root comparison string
+    workspace_root_compare = workspace_root_normalized.lower()
+    abs_path_compare = abs_path.lower()
+    
+    # Replace Windows workspace root with Docker mount point
+    if abs_path_compare.startswith(workspace_root_compare):
+        # Remove workspace root and replace with /app
+        relative_path = abs_path[len(workspace_root_normalized):]
+        # Ensure it starts with /app (relative_path should start with /)
+        if not relative_path.startswith("/"):
+            relative_path = "/" + relative_path
+        docker_path = "/app" + relative_path
+        logger.debug(f"Converted absolute path: {path_str} -> {docker_path}")
+        return docker_path
+    else:
+        # If path doesn't start with workspace root, just ensure forward slashes
+        logger.warning(f"Path {path_str} doesn't start with workspace root {workspace_root_normalized}")
+        return abs_path
+
+
+def convert_config_paths_to_docker(config_dict: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Recursively convert all Path-like values in config dict to Docker paths.
+    
+    This modifies the config dict in-place and returns it for convenience.
+    """
+    # Keys that are known to contain filesystem paths
+    path_keys = {
+        'root', 'img_dir', 'ann_file', 'mask_dir', 'class_map',
+        'weights', 'data_root', 'runs_root', 'registry_db',
+        'path', 'file', 'dir', 'directory', 'folder'
+    }
+    
+    for key, value in config_dict.items():
+        if isinstance(value, dict):
+            # Recursively convert nested dicts
+            convert_config_paths_to_docker(value)
+        elif isinstance(value, (str, Path)):
+            # Convert if the key suggests it's a path, or if it looks like a filesystem path
+            str_value = str(value)
+            key_lower = key.lower()
+            
+            # Check if key indicates a path field
+            is_path_key = any(pk in key_lower for pk in path_keys)
+            
+            # Check if value looks like a filesystem path
+            # Windows: starts with drive letter (C:) or UNC (\\)
+            # Unix: starts with / or contains backslashes
+            looks_like_path = (
+                (len(str_value) > 2 and str_value[1:3] == ':\\') or  # C:\path
+                str_value.startswith('\\\\') or  # \\network\path
+                (str_value.startswith('/') and not str_value.startswith('//')) or  # /unix/path (not URL)
+                '\\' in str_value or  # has backslashes
+                (is_path_key and '/' in str_value)  # path key with forward slashes
+            )
+            
+            # For path keys, ALWAYS try to convert (even bare filenames like "model.onnx")
+            # since they might be relative paths that need to be resolved
+            if is_path_key or looks_like_path:
+                config_dict[key] = convert_path_to_docker(str_value)
+    
+    return config_dict
 
 
 class APIWorkerSignals(QObject):
@@ -99,14 +225,20 @@ class APIWorker(QRunnable):
             self.signals.progress.emit(20.0)
             
             cfg = build_appconfig(
-                yaml_path=Path(self.benchmark_yaml),
-                overrides=self.overrides,
-                validate=True
+                benchmark_yaml=str(self.benchmark_yaml),
+                auto_model=self.auto_model,
+                overrides=self.overrides
             )
             
             # Convert AppConfig to dict for API
-            if hasattr(cfg, 'dict'):
+            # Use Pydantic's JSON mode which automatically converts enums to their values
+            if hasattr(cfg, 'model_dump'):
+                # Pydantic v2: use mode='json' for automatic enum/Path serialization
+                config_dict = cfg.model_dump(mode='json')
+            elif hasattr(cfg, 'dict'):
+                # Pydantic v1: get dict and then manually convert
                 config_dict = cfg.dict()
+                config_dict = self._convert_to_json_serializable(config_dict)
             else:
                 # Fallback: convert object to dict manually
                 config_dict = {
@@ -114,6 +246,22 @@ class APIWorker(QRunnable):
                     for key in dir(cfg) 
                     if not key.startswith('_') and not callable(getattr(cfg, key))
                 }
+                config_dict = self._convert_to_json_serializable(config_dict)
+            
+            # Convert Windows paths to Docker container paths
+            logger.info("Converting paths for Docker environment...")
+            config_dict = convert_config_paths_to_docker(config_dict)
+            
+            # Debug: log the format value being sent
+            model_format = config_dict.get("model", {}).get("format")
+            logger.debug(f"Model format being sent to server: {model_format!r} (type: {type(model_format).__name__})")
+            logger.debug(f"Full model config being sent: {config_dict.get('model')}")
+            
+            # Debug: log converted paths
+            if "dataset" in config_dict:
+                logger.info(f"Dataset paths after conversion: {config_dict['dataset']}")
+            if "model" in config_dict and "weights" in config_dict["model"]:
+                logger.info(f"Model weights path: {config_dict['model']['weights']}")
             
             self.signals.message.emit("Submitting evaluation to server...")
             self.signals.progress.emit(30.0)
@@ -140,8 +288,36 @@ class APIWorker(QRunnable):
                 
         except Exception as e:
             logger.warning(f"API evaluation failed: {e}")
-            self.signals.message.emit(f"API evaluation failed: {e}")
+            logger.debug(f"Server URL: {self.server_url or os.getenv('AGVISION_SERVER_URL', 'http://localhost:8000')}")
+            self.signals.message.emit(f"⚠️ Cannot connect to server: {e}")
             return False
+    
+    def _convert_to_json_serializable(self, obj: Any) -> Any:
+        """
+        Recursively convert Path objects, Enums, and Pydantic models to JSON-serializable types.
+        """
+        from enum import Enum
+        from pydantic import BaseModel
+        
+        if isinstance(obj, Path):
+            return str(obj)
+        elif isinstance(obj, Enum):
+            return obj.value
+        elif isinstance(obj, BaseModel):
+            # Convert Pydantic model to dict and recursively process
+            # Support both Pydantic v1 (dict) and v2 (model_dump)
+            if hasattr(obj, 'model_dump'):
+                return self._convert_to_json_serializable(obj.model_dump(mode='python'))
+            else:
+                return self._convert_to_json_serializable(obj.dict())
+        elif isinstance(obj, dict):
+            return {key: self._convert_to_json_serializable(value) for key, value in obj.items()}
+        elif isinstance(obj, list):
+            return [self._convert_to_json_serializable(item) for item in obj]
+        elif isinstance(obj, tuple):
+            return tuple(self._convert_to_json_serializable(item) for item in obj)
+        else:
+            return obj
     
     def _run_local_evaluation(self) -> None:
         """Fallback to local evaluation using original worker logic."""
@@ -189,7 +365,7 @@ class APIWorker(QRunnable):
             "artifacts": artifacts,
             "meta": {
                 "model": self._extract_model_label(cfg),
-                "format": str(getattr(getattr(cfg, "model", None), "format", "")).lower(),
+                "format": self._extract_enum_value(getattr(getattr(cfg, "model", None), "format", "")).lower(),
                 "dataset": getattr(getattr(cfg, "dataset", None), "kind", ""),
                 "domain": str(getattr(cfg, "domain", "")),
                 # Preserve architecture when present (API may include it or cfg.model may set it)
@@ -214,6 +390,12 @@ class APIWorker(QRunnable):
             return Path(weights).stem
         
         return "Unknown Model"
+    
+    def _extract_enum_value(self, obj) -> str:
+        """Extract value from enum or convert to string."""
+        if hasattr(obj, "value"):
+            return str(obj.value)
+        return str(obj)
 
 
 # Factory function for easy integration

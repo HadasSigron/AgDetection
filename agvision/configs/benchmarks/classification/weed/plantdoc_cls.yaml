@@ -1,31 +1,81 @@
 # configs/benchmarks/plantdoc_cls.yaml
 name: plantdoc_cls
 task: classification              # <-- REQUIRED at top-level
-domain: weed          
 
 benchmark:
   id: "plantdoc_cls"
   name: "PlantDoc-Classification"
   task: "classification"         
-  domain: "weeds"
+  domain: "weed"
+  version: "v1"
 
 dataset:
   kind: "classification_folder"
-  root: "data/benchmarks/classification/PlantDoc-Dataset"
+  remote:
+    bucket: "datasets"
+    prefix: "PlantDoc-Classification/v1/PlantDoc-Dataset"
+  cache_dir: "~/.cache/agvision/datasets/plantdoc_cls"
   train_dir: "train"
-  val_dir: "val"
+  val_dir: "test"
   extensions: [".jpg", ".jpeg", ".png"]
-
-model:
-  format: "onnx"
-  path: "models/weights/plantdoc_cls.onnx"
-  imgsz: 224
-  device: "cpu"
+  class_names_file: null
 
 eval:
   batch_size: 16
   average: "macro"
   metrics: ["accuracy", "precision", "recall", "f1"]
+  device: "auto"
+  params:
+    num_workers: 2
+    shuffle: false
 
 outputs:
   root_dir: "runs"
+
+nlp:
+  # Human-readable summary used by the router/UX
+  description:
+    Classify plant leaf images into disease categories. Suitable for tasks like
+    “identify disease on a leaf”, “classify plant pathology”, and “diagnose leaf issues”
+    using folder-based class labels.
+
+  # Short keywords that should strongly map to this benchmark
+  tags:
+    - "plant disease"
+    - "leaf disease"
+    - "pathology"
+    - "classification"
+    - "crop health"
+    - "leaf class"
+    - "diagnostics"
+
+  # Positive cues (free-text anchors) — examples of user intents that should select this benchmark
+  positives:
+    - "classify plant disease from a leaf photo"
+    - "diagnose disease from leaf image"
+    - "plant pathology classification"
+    - "is this leaf healthy or sick"
+    - "label leaf images by disease type"
+    - "disease severity grade per leaf"   # still classification-friendly phrasing
+
+  # Negative cues — steer the router away when these appear
+  negatives:
+    - "count fruits"
+    - "detect weeds in field"
+    - "segment field area"
+    - "drone flight low altitude"
+    - "instance segmentation"
+    - "object detection bounding boxes"
+
+  # Optional: a few labeled examples to help semantic routing (text → benchmark)
+  examples:
+    - text: "classify leaf diseases in photos"
+      intent: "PLANT_DISEASE"
+    - text: "diagnose plant leaf conditions"
+      intent: "PLANT_DISEASE"
+    - text: "detect weeds in images"
+      intent: "WEED_DETECTION"
+      exclude: true
+    - text: "segment crop rows from drone imagery"
+      intent: "UAV_LOW_ALT"
+      exclude: true

@@ -1,7 +1,96 @@
+
+# -------------------------------------------------------------------
+# Unified compose for:
+#   (A) MinIO + mc + Desktop App  (profile: "minio")
+#   (B) DB + Redis + API servers + Celery + Nginx + Flower (profile: "server")
+# Start either layer separately or both together.
+# -------------------------------------------------------------------
+
 services:
-  # ---------- PostgreSQL Database ----------
+  # ======================= (A) Object Storage layer =======================
+  minio:
+    image: minio/minio:latest
+    container_name: agvision-minio
+    profiles: ["minio"]
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"     # S3 API
+      - "9001:9001"     # MinIO console
+    environment:
+      MINIO_ROOT_USER: "${S3_ACCESS_KEY?missing}"
+      MINIO_ROOT_PASSWORD: "${S3_SECRET_KEY?missing}"
+      MINIO_REGION: "${S3_REGION:-us-east-1}"
+    volumes:
+      - ./_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/ready"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+    networks: [agvision-network]
+
+  mc:
+    image: minio/mc:latest
+    container_name: agvision-minio-mc
+    profiles: ["minio"]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY?missing}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY?missing}"
+      S3_ENDPOINT: "http://minio:9000"
+      DATASETS_BUCKET:  "${DATASETS_BUCKET:-datasets}"
+      MODELS_BUCKET:    "${MODELS_BUCKET:-models}"
+      ARTIFACTS_BUCKET: "${ARTIFACTS_BUCKET:-artifacts}"
+      METRICS_BUCKET:   "${METRICS_BUCKET:-metrics}"
+      CACHE_BUCKET:     "${CACHE_BUCKET:-cache}"
+    volumes:
+      - ./scripts:/init:ro           # expects /scripts/mc-init.sh in repo
+    entrypoint: ["/bin/sh", "/init/mc-init.sh"]
+    networks: [agvision-network]
+
+  app:
+    # Desktop PyQt app container; mounts source and runs `python -m agvision.ui.app`
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agvision-app
+    profiles: ["minio"]
+    depends_on:
+      minio:
+        condition: service_healthy
+      mc:
+        condition: service_completed_successfully
+    environment:
+      S3_ENDPOINT: "http://minio:9000"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY?missing}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY?missing}"
+      S3_SECURE: "${S3_SECURE:-false}"
+      S3_REGION: "${S3_REGION:-us-east-1}"
+
+      MODEL_REGISTER_ENABLED: "${MODEL_REGISTER_ENABLED:-false}"
+      MODEL_REGISTER_BUCKET: "${MODEL_REGISTER_BUCKET:-models}"
+      MODEL_REGISTER_PREFIX: "${MODEL_REGISTER_PREFIX:-registry/plantdoc}"
+
+      ARTIFACTS_UPLOAD_ENABLED: "${ARTIFACTS_UPLOAD_ENABLED:-true}"
+      ARTIFACTS_BUCKET: "${ARTIFACTS_BUCKET:-artifacts}"
+      ARTIFACTS_PREFIX: "${ARTIFACTS_PREFIX:-agvision}"
+
+      CACHE_BUCKET: "${CACHE_BUCKET:-cache}"
+      CACHE_PREFIX: "${CACHE_PREFIX:-samples}"
+    volumes:
+      - ./:/workspace
+      - app-cache:/root/.cache/agvision
+      - app-runs:/workspace/agvision/runs
+    working_dir: /workspace
+    command: python -m agvision.ui.app
+    networks: [agvision-network]
+
+  # ======================= (B) Server / Workers layer =======================
   db:
     image: postgres:15
+    profiles: ["server"]
     environment:
       POSTGRES_DB: ${AG_DB_NAME}
       POSTGRES_USER: ${AG_DB_USER}
@@ -16,12 +105,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - agvision-network
+    networks: [agvision-network]
 
-  # ---------- Migration Runner ----------
   migrator:
     image: postgres:15
+    profiles: ["server"]
     depends_on:
       db:
         condition: service_healthy
@@ -37,13 +125,12 @@ services:
       - ./agvision/docker/scripts:/scripts
     working_dir: /scripts
     command: ["bash", "migrate.sh"]
-    networks:
-      - agvision-network
+    networks: [agvision-network]
 
-  # ---------- Redis (Broker/Backend) ----------
   redis:
     image: redis:7-alpine
     container_name: agvision-redis
+    profiles: ["server"]
     ports:
       - "6379:6379"
     command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy allkeys-lru
@@ -55,32 +142,24 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-    networks:
-      - agvision-network
+    networks: [agvision-network]
 
-  # ---------- FastAPI Server Instances ----------
   agvision-server-1:
     build: .
     container_name: agvision-server-1
-    expose:
-      - "8000"
+    profiles: ["server"]
+    expose: ["8000"]
     environment:
-      # Database
       AG_DB_HOST: ${AG_DB_HOST}
       AG_DB_PORT: ${AG_DB_PORT}
       AG_DB_NAME: ${AG_DB_NAME}
       AG_DB_USER: ${AG_DB_USER}
       AG_DB_PASSWORD: ${AG_DB_PASSWORD}
-
-      # Redis (provide all common keys)
       AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
       REDIS_URL: ${AGVISION_REDIS_URL}
       CACHE_URL: ${AGVISION_REDIS_URL}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      
-
-      # App
       SERVER_INSTANCE: 1
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
       APP_ROLE: server
@@ -95,7 +174,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision/data:/app/agvision/data
+      - .:/app
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -104,37 +183,28 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-    networks:
-      - agvision-network
+    networks: [agvision-network]
     deploy:
       resources:
-        limits:
-          memory: 2G
-          cpus: "1.0"
-        reservations:
-          memory: 1G
+        limits: { memory: 2G, cpus: "1.0" }
+        reservations: { memory: 1G }
 
   agvision-server-2:
     build: .
     container_name: agvision-server-2
-    expose:
-      - "8000"
+    profiles: ["server"]
+    expose: ["8000"]
     environment:
-      # Database
       AG_DB_HOST: ${AG_DB_HOST}
       AG_DB_PORT: ${AG_DB_PORT}
       AG_DB_NAME: ${AG_DB_NAME}
       AG_DB_USER: ${AG_DB_USER}
       AG_DB_PASSWORD: ${AG_DB_PASSWORD}
-
-      # Redis (provide all common keys)
       AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
       REDIS_URL: ${AGVISION_REDIS_URL}
       CACHE_URL: ${AGVISION_REDIS_URL}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-
-      # App
       SERVER_INSTANCE: 2
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
       APP_ROLE: server
@@ -147,7 +217,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision/data:/app/agvision/data
+      - .:/app
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -156,37 +226,28 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-    networks:
-      - agvision-network
+    networks: [agvision-network]
     deploy:
       resources:
-        limits:
-          memory: 2G
-          cpus: "1.0"
-        reservations:
-          memory: 1G
+        limits: { memory: 2G, cpus: "1.0" }
+        reservations: { memory: 1G }
 
   agvision-server-3:
     build: .
     container_name: agvision-server-3
-    expose:
-      - "8000"
+    profiles: ["server"]
+    expose: ["8000"]
     environment:
-      # Database
       AG_DB_HOST: ${AG_DB_HOST}
       AG_DB_PORT: ${AG_DB_PORT}
       AG_DB_NAME: ${AG_DB_NAME}
       AG_DB_USER: ${AG_DB_USER}
       AG_DB_PASSWORD: ${AG_DB_PASSWORD}
-
-      # Redis (provide all common keys)
       AGVISION_REDIS_URL: ${AGVISION_REDIS_URL}
       REDIS_URL: ${AGVISION_REDIS_URL}
       CACHE_URL: ${AGVISION_REDIS_URL}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-
-      # App
       SERVER_INSTANCE: 3
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
       APP_ROLE: server
@@ -199,7 +260,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision/data:/app/agvision/data
+      - .:/app
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -208,22 +269,19 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-    networks:
-      - agvision-network
+    networks: [agvision-network]
     deploy:
       resources:
-        limits:
-          memory: 2G
-          cpus: "1.0"
-        reservations:
-          memory: 1G
+        limits: { memory: 2G, cpus: "1.0" }
+        reservations: { memory: 1G }
 
-  # ---------- NGINX Load Balancer ----------
   nginx:
     image: nginx:alpine
     container_name: agvision-load-balancer
+    profiles: ["server"]
     ports:
       - "80:80"
+      - "8000:80"   # pass-through to LB too
       - "8080:8080"
     volumes:
       - ./agvision/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -234,17 +292,18 @@ services:
       - agvision-server-3
     restart: unless-stopped
     healthcheck:
+      # NOTE: nginx:alpine may not include curl by default in some tags.
+      # Keep as-is to match your existing config; install curl in image if needed.
       test: ["CMD", "curl", "-f", "http://localhost/nginx-health"]
       interval: 10s
       timeout: 5s
       retries: 3
-    networks:
-      - agvision-network
+    networks: [agvision-network]
 
-  # ---------- Celery Workers ----------
   celery-worker-classification:
     build: .
     container_name: agvision-worker-classification
+    profiles: ["server"]
     command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=classification --concurrency=4 --hostname=classification@%h
     environment:
       APP_ROLE: worker
@@ -256,22 +315,19 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision/data:/app/agvision/data
+      - .:/app
       - ./logs:/app/logs
     restart: unless-stopped
-    networks:
-      - agvision-network
+    networks: [agvision-network]
     deploy:
       resources:
-        limits:
-          memory: 3G
-          cpus: "2.0"
-        reservations:
-          memory: 1.5G
+        limits: { memory: 3G, cpus: "2.0" }
+        reservations: { memory: 1.5G }
 
   celery-worker-detection:
     build: .
     container_name: agvision-worker-detection
+    profiles: ["server"]
     command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=detection --concurrency=3 --hostname=detection@%h
     environment:
       APP_ROLE: worker
@@ -283,22 +339,19 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision/data:/app/agvision/data
+      - .:/app
       - ./logs:/app/logs
     restart: unless-stopped
-    networks:
-      - agvision-network
+    networks: [agvision-network]
     deploy:
       resources:
-        limits:
-          memory: 4G
-          cpus: "2.0"
-        reservations:
-          memory: 2G
+        limits: { memory: 4G, cpus: "2.0" }
+        reservations: { memory: 2G }
 
   celery-worker-segmentation:
     build: .
     container_name: agvision-worker-segmentation
+    profiles: ["server"]
     command: celery -A agvision.core.queue.celery_app worker --loglevel=info --queues=segmentation --concurrency=2 --hostname=segmentation@%h
     environment:
       APP_ROLE: worker
@@ -310,23 +363,19 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./agvision/data:/app/agvision/data
+      - .:/app
       - ./logs:/app/logs
     restart: unless-stopped
-    networks:
-      - agvision-network
+    networks: [agvision-network]
     deploy:
       resources:
-        limits:
-          memory: 5G
-          cpus: "2.0"
-        reservations:
-          memory: 2.5G
+        limits: { memory: 5G, cpus: "2.0" }
+        reservations: { memory: 2.5G }
 
-  # ---------- Celery Flower ----------
   celery-flower:
     build: .
     container_name: agvision-flower
+    profiles: ["server"]
     command: celery -A agvision.core.queue.celery_app flower --port=5555 --broker=${AGVISION_REDIS_URL}
     ports:
       - "5555:5555"
@@ -339,23 +388,23 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
-
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -u $FLOWER_BASIC_AUTH http://localhost:5555/ >/dev/null"]
       interval: 15s
       timeout: 5s
       retries: 5
-    networks:
-      - agvision-network
+    networks: [agvision-network]
 
-# ---------- Volumes ----------
+# ----------------------- Volumes -----------------------
 volumes:
+  app-cache:
+  app-runs:
   postgres_data:
     driver: local
   redis_data:
     driver: local
 
-# ---------- Network ----------
+# ----------------------- Network -----------------------
 networks:
   agvision-network:
     driver: bridge
