@@ -7,6 +7,9 @@ import time
 from pathlib import Path
 from typing import Any, Optional, Iterable, List, Dict, Tuple
 
+from pathlib import Path
+from datetime import datetime
+
 # -------------------------
 # Per-sample predictions cache (unchanged API)
 # -------------------------
@@ -207,3 +210,19 @@ class RunsDB:
                 except Exception:
                     pass
             return out
+
+
+
+    def make_run_dir(cfg) -> Path:
+        """
+        Create the canonical run directory under cfg.paths.runs_root:
+        <runs_root>/<task>/<domain>/<benchmark>/<timestamp>
+        """
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        task   = getattr(cfg.task, "value", str(cfg.task)).lower()
+        domain = getattr(cfg.domain, "value", str(cfg.domain)).lower()
+        bench  = str(cfg.benchmark_name)
+        base = Path(cfg.paths.runs_root).expanduser().resolve()  # do NOT add "runs" again
+        run_dir = base / task / domain / bench / ts
+        run_dir.mkdir(parents=True, exist_ok=True)
+        return run_dir

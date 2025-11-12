@@ -9,7 +9,7 @@ dataset:
   split: test          
   img_dir: images
   label_dir: labels
-  class_map: {0: 47}    
+  class_map: {0: 0}    
 
 eval:
   batch_size: 8

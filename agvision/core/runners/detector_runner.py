@@ -1,50 +1,150 @@
-﻿# agvision/core/runners/detector_runner.py
-from __future__ import annotations
+﻿from __future__ import annotations
 
+import json
+import os
+import importlib.util
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple  # <-- added Tuple
+from typing import Any, Dict, Iterable, List, Tuple
 
 from agvision.core.runners.base import BaseRunner
 from agvision.core.config.schema import AppConfig, ModelFormat
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
-from agvision.core.eval.store import make_run_dir
-from agvision.core.eval.reporter import save_predictions, save_summary
 from agvision.core.metrics.detection import compute_metrics_from_config
+from agvision.core.eval.reporter import save_summary
 
+# Object Storage (MinIO/S3)
+from agvision.core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
+from agvision.core.io.storage_service import upload_file, download_file
+
+# Unified incremental engine (single contract)
+from agvision.core.eval.incremental_core import run_incremental
+
+# Optional registry loader
 try:
     from agvision.core.models.registry import load_detector as _registry_load_detector  # noqa: F401
-except Exception:
+except Exception:  # pragma: no cover
     _registry_load_detector = None  # type: ignore[misc]
 
-import json
+# Optional ONNX conversion manager
 try:
-    import yaml  # optional; used only if class_map file is YAML
+    from agvision.core.convert.manager import ModelConverter  # type: ignore
+except Exception:
+    ModelConverter = None  # type: ignore
+
+# Optional YAML (only if class_map is a YAML file/string)
+try:
+    import yaml
 except Exception:  # pragma: no cover
     yaml = None
 
 
-# ------------------------------- helpers --------------------------------------
+# ------------------------------- small utils ----------------------------------
 
-def _is_cancelled(token: Any | None) -> bool:
+def _safe_str(x: object) -> str:
+    """Return a filesystem-safe string for path segments and identifiers."""
     try:
-        return bool(token and token.is_set())
+        val = getattr(x, "value", x)
     except Exception:
-        return bool(token)
+        val = x
+    return str(val).replace(os.sep, "_").replace(":", "_").strip()
+
+
+def _task_name(_: AppConfig) -> str:
+    """Canonical task name for artifacts layout."""
+    return "Detection"
+
+
+def _resolve_domain(cfg: AppConfig) -> str:
+    """Resolve domain from cfg with safe fallback."""
+    if getattr(cfg, "domain", None) is not None:
+        return _safe_str(cfg.domain)
+    b = getattr(cfg, "benchmark", None)
+    if b and getattr(b, "domain", None) is not None:
+        return _safe_str(b.domain)
+    return "default"
+
+
+def _resolve_benchmark(cfg: AppConfig) -> str:
+    """Resolve benchmark id/name from cfg with safe fallback."""
+    for key in ("benchmark_id", "benchmark_name"):
+        v = getattr(cfg, key, None)
+        if v:
+            return _safe_str(v)
+    b = getattr(cfg, "benchmark", None)
+    if b:
+        for key in ("id", "name"):
+            v = getattr(b, key, None)
+            if v:
+                return _safe_str(v)
+    return "benchmark"
+
+
+def _runs_root(cfg: AppConfig) -> Path:
+    """Resolve runs root directory from cfg (outputs/paths) with default fallback."""
+    root = getattr(getattr(cfg, "outputs", None), "root_dir", None)
+    if root:
+        return Path(str(root))
+    root = getattr(getattr(cfg, "paths", None), "runs_root", None)
+    if root:
+        return Path(str(root))
+    return Path("runs")
+
+
+def _out_dir(cfg: AppConfig) -> Path:
+    """
+    Create the per-run output directory.
+
+    Layout:
+        runs/<Task>/<Domain>/<Benchmark>/<YYYYmmdd_%H%M%S>/
+
+    If cfg.eval.params['out_dir'] is provided, it is used verbatim.
+    """
+    params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+    user_out = params.get("out_dir")
+    if user_out:
+        p = Path(str(user_out))
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    root = _runs_root(cfg)
+    out = (
+        root
+        / _task_name(cfg)
+        / _resolve_domain(cfg)
+        / _resolve_benchmark(cfg)
+        / datetime.now().strftime("%Y%m%d_%H%M%S")
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def _resolve_run_id(out_dir: Path) -> str:
+    """Use RUN_ID from env when provided; otherwise the out_dir leaf (timestamp)."""
+    return os.getenv("RUN_ID") or out_dir.name
+
 
 def _iter_samples(dataset: Any) -> Iterable[Dict[str, Any]]:
+    """Adapter-agnostic iteration over samples/images."""
     if hasattr(dataset, "iter_samples"):
         return dataset.iter_samples()
     if hasattr(dataset, "iter_images"):
         return dataset.iter_images()
     return iter(dataset)
 
+
 def _image_ids(dataset: Any) -> List[int]:
+    """
+    Resolve image ids for metrics alignment (COCO-style if available).
+    Tries dataset.image_ids(), then dataset.coco_gt().getImgIds(), then per-sample 'id'.
+    """
     if hasattr(dataset, "image_ids"):
         xs = dataset.image_ids()
         return xs if isinstance(xs, list) else list(xs)
     if hasattr(dataset, "coco_gt"):
         try:
-            return list(dataset.coco_gt().getImgIds())
+            coco = dataset.coco_gt()
+            return list(coco.getImgIds()) if coco is not None else []
         except Exception:
             return []
     try:
@@ -52,51 +152,11 @@ def _image_ids(dataset: Any) -> List[int]:
     except Exception:
         return []
 
-def _out_dir(cfg: AppConfig) -> Path:
-    return make_run_dir(cfg)
 
-def _dynamic_detector_from_script(cfg: AppConfig):
-    from importlib.util import spec_from_file_location, module_from_spec
-    extra = dict(cfg.model.extra or {})
-    script_path = Path(str(extra.get("script_path") or (Path("models") / f"{cfg.model.name}.py")))
-    spec = spec_from_file_location(script_path.stem, script_path.resolve())
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Failed to import detector script: {script_path}")
-    module = module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[arg-type]
-    entry = getattr(module, str(extra.get("entrypoint", "build")))
-    return entry(cfg)
-
-def _build_detector(cfg: AppConfig):
-    """Build/Load a detector according to cfg.model.format and optional registry."""
-    if cfg.model.format == ModelFormat.script:
-        return _dynamic_detector_from_script(cfg)
-    if _registry_load_detector is not None:
-        params = getattr(cfg.eval, "params", {}) or {}
-        w = getattr(cfg.model, "weights", None)
-
-        # Accept both keys: iou_threshold (canonical) and nms_iou (alias)
-        iou_thr = float(params.get("iou_threshold", params.get("nms_iou", 0.45)))
-        conf_thr = float(params.get("conf_threshold", 0.25))
-
-        return _registry_load_detector({
-            "model_path": (w.as_posix() if w else ""),
-            "device": cfg.eval.device,
-            "imgsz": int(getattr(cfg.model, "imgsz", 640) or 640),
-            "conf_threshold": conf_thr,
-            "iou_threshold": iou_thr,
-        })
-    raise NotImplementedError(f"No detector loader for format={cfg.model.format.value!r}.")
-
-
-# ---------- class-map normalization (robust) ----------
+# -------------------------- class map normalization ----------------------------
 
 def _read_mapping_file(path: Path) -> Dict[int, int]:
-    """
-    Read a mapping file that can be JSON or YAML.
-    Expected content: { <dataset_category_id>: <model_class_index>, ... }
-    Keys/values will be cast to int.
-    """
+    """Read a mapping file (JSON/YAML). Expected: {dataset_cat_id: model_cls_idx}."""
     text = path.read_text(encoding="utf-8")
     data: Any
     if path.suffix.lower() == ".json":
@@ -106,7 +166,6 @@ def _read_mapping_file(path: Path) -> Dict[int, int]:
             raise RuntimeError("PyYAML is required to read a YAML class_map file. Install pyyaml.")
         data = yaml.safe_load(text)
     else:
-        # Try JSON first, then YAML
         try:
             data = json.loads(text)
         except Exception:
@@ -115,235 +174,388 @@ def _read_mapping_file(path: Path) -> Dict[int, int]:
             data = yaml.safe_load(text)
 
     if isinstance(data, list):
-        # Interpret as positional list: index -> model class index
         return {int(i): int(v) for i, v in enumerate(data)}
     if isinstance(data, dict):
         return {int(k): int(v) for k, v in data.items()}
     raise ValueError(f"Unsupported mapping content in {path}: {type(data)!r}")
 
-def _parse_inline_mapping_string(raw: str) -> Dict[int, int] | None:
-    """
-    Try to parse an inline JSON/YAML mapping given as a string, e.g. "{0: 47}" or "[47]".
-    Returns a dict if parsing succeeds, else None.
-    """
-    s = raw.strip()
-    if not s or s[0] not in "{[":
-        return None
-    try:
-        # First try JSON (requires quotes on keys). If it fails, try YAML (more lenient).
-        return {int(k): int(v) for k, v in json.loads(s).items()}  # type: ignore[union-attr]
-    except Exception:
-        if yaml is None:
-            return None
-        obj = yaml.safe_load(s)
-        if isinstance(obj, dict):
-            return {int(k): int(v) for k, v in obj.items()}
-        if isinstance(obj, list):
-            return {int(i): int(v) for i, v in enumerate(obj)}
-        return None
 
-def _normalize_class_map(cfg) -> Dict[int, int]:
+def _normalize_class_map(cfg: AppConfig) -> Tuple[Dict[int, int], Dict[int, int]]:
     """
-    Normalize cfg.dataset.class_map to a dict[int,int].
-    Accepts:
-      - dict (inline in YAML)
-      - list (positional mapping)
-      - string/Path that is an *inline* JSON/YAML map (e.g. "{0: 47}" or "[47]")
-      - string/Path that points to a JSON/YAML file on disk
-      - None / empty → identity mapping (return {})
-    Relative file paths are resolved against cfg.dataset.root.
+    Returns (dataset->model, model->dataset) maps based on cfg.dataset.class_map.
+    Accepts dict/list/inline JSON|YAML/string path.
     """
     raw = getattr(cfg.dataset, "class_map", None)
     if raw in (None, {}, []):
-        return {}
-
-    # If it's already a dict/list — normalize ints and return
-    try:
-        if isinstance(raw, dict):
-            return {int(k): int(v) for k, v in raw.items()}
-        if isinstance(raw, list):
-            return {int(i): int(v) for i, v in enumerate(raw)}
-    except (ValueError, TypeError) as e:
-        raise ValueError(f"All values must be convertible to integers: {e}")
-
-    # Convert Path/str to a string form and detect inline vs file
-    s = str(raw).strip()
-
-    # Try to parse inline JSON/YAML mapping: starts with "{" or "["
-    def try_parse(content: str, path: str | None = None) -> Dict[int, int]:
-        """Helper to parse either inline or file content as JSON/YAML."""
-        try:
-            try:
-                obj = json.loads(content)
-            except json.JSONDecodeError:
-                if yaml is None:
-                    raise ValueError("YAML support not available and content is not valid JSON")
-                obj = yaml.safe_load(content)
-
-            if obj is None:  # Handle edge case where yaml.safe_load returns None
-                raise ValueError("Empty or invalid class map")
-
-            if isinstance(obj, dict):
-                try:
-                    return {int(k): int(v) for k, v in obj.items()}
-                except (ValueError, TypeError) as e:
-                    err = f"All keys and values{' in ' + str(path) if path else ''} must be convertible to integers"
-                    raise ValueError(f"{err}: {e}")
-            elif isinstance(obj, list):
-                try:
-                    return {int(i): int(v) for i, v in enumerate(obj)}
-                except (ValueError, TypeError) as e:
-                    err = f"All values{' in ' + str(path) if path else ''} must be convertible to integers"
-                    raise ValueError(f"{err}: {e}")
-            elif isinstance(obj, str):
-                raise ValueError(f"Class map{' file ' + str(path) if path else ''} must be a dict or list, not a string")
-            else:
-                msg = f"Class map{' file ' + str(path) if path else ''} must contain a dict or list"
-                raise ValueError(msg)
-        except (json.JSONDecodeError, yaml.YAMLError) as e:
-            context = f" in {path}" if path else ""
-            raise ValueError(f"Failed to parse JSON/YAML{context}: {e}")
-
-    # First check for inline JSON/YAML
-    s = str(raw).strip()
-    if s and s[0] in "{[\"'":  # Also treat quoted strings as inline JSON
-        try:
-            return try_parse(s)
-        except ValueError as e:
-            raise ValueError(f"Failed to parse inline class_map: {e}")
-
-    # Treat as a path to a file
-    try:
-        p = Path(s)
-        if not p.is_absolute():
-            if not hasattr(cfg.dataset, "root"):
-                raise ValueError("Relative class_map paths require cfg.dataset.root to be set")
-            root = Path(str(cfg.dataset.root)).expanduser().resolve()
-            p = (root / p).resolve()
-
-        if not p.exists():
-            raise FileNotFoundError(f"Class map file not found: {p}")
-
-        with open(p, 'r') as f:
-            content = f.read().strip()
-            return try_parse(content, p)
-    except FileNotFoundError:
-        raise
-    except (IOError, OSError) as e:
-        raise FileNotFoundError(f"Error reading class map file {p}: {e}")
-    except ValueError as e:
-        raise ValueError(f"Error parsing class map file {p}: {e}")
-    except Exception as e:
-        raise ValueError(f"Unexpected error with class map file {p}: {e}")
-def _make_class_maps(cfg) -> Tuple[Dict[int, int], Dict[int, int]]:
-    """
-    Returns (dataset->model, model->dataset) maps.
-    If no mapping provided, both are empty (identity implied).
-    """
-    d2m = _normalize_class_map(cfg)
-    if not d2m:
         return {}, {}
+    if isinstance(raw, dict):
+        d2m = {int(k): int(v) for k, v in raw.items()}
+    elif isinstance(raw, list):
+        d2m = {int(i): int(v) for i, v in enumerate(raw)}
+    else:
+        s = str(raw).strip()
+        if s and s[0] in "{[":
+            try:
+                try:
+                    obj = json.loads(s)
+                except Exception:
+                    if yaml is None:  # pragma: no cover
+                        raise
+                    obj = yaml.safe_load(s)
+                if isinstance(obj, dict):
+                    d2m = {int(k): int(v) for k, v in obj.items()}
+                elif isinstance(obj, list):
+                    d2m = {int(i): int(v) for i, v in enumerate(obj)}
+                else:
+                    raise ValueError("Unsupported inline class_map.")
+            except Exception as e:
+                raise ValueError(f"Failed to parse inline class_map: {s!r}") from e
+        else:
+            p = Path(s)
+            if not p.is_absolute():
+                root = Path(str(getattr(cfg.dataset, "root", "."))).expanduser().resolve()
+                p = (root / p).resolve()
+            if not p.exists():
+                raise FileNotFoundError(f"class_map file not found: {p}")
+            d2m = _read_mapping_file(p)
+
     m2d: Dict[int, int] = {}
     for d_id, m_id in d2m.items():
         m2d[int(m_id)] = int(d_id)
     return d2m, m2d
 
 
-def _flush_batch(model: Any,
-                 batch: List[Dict[str, Any]],
-                 metas: List[Dict[str, Any]],
-                 out: List[Dict[str, Any]],
-                 model_to_dataset_cls: Dict[int, int] | None = None) -> None:
-    """
-    Run a batch through the detector (batch-only API) and append COCO-format predictions.
+# ---------------------- detector loading (ONNX-first) --------------------------
 
-    Model contract:
-      predict_batch(batch) -> List[List[(x1, y1, x2, y2, score, cls_id)]]
-        - returns a list of detections per input sample
-
-    We MUST convert model class indices to COCO dataset category_ids using the
-    inverse class map (model->dataset). If no map is provided, we assume identity.
+def _dynamic_detector_from_script(cfg: AppConfig) -> Any:
     """
-    m2d = model_to_dataset_cls or {}
-    for dets, meta in zip(model.predict_batch(batch), metas):
-        img_id = int(meta["id"])
-        for (x1, y1, x2, y2, score, cls_id) in dets:
-            cls_id = int(cls_id)
-            ds_cat = int(m2d.get(cls_id, cls_id))  # map model idx -> dataset category_id
-            out.append({
-                "image_id": img_id,
-                "category_id": ds_cat,
-                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],  # COCO: [x,y,w,h]
-                "score": float(score),
-            })
+    Build a detector via user script.
+    Lookup: cfg.model.extra['script_path'] or models/<cfg.model.name>.py
+    Entrypoint: cfg.model.extra['entrypoint'] or 'build'
+    """
+    extra = dict(getattr(cfg.model, "extra", {}) or {})
+    entry_name = str(extra.get("entrypoint", "build"))
+    script_path = Path(str(extra["script_path"])) if extra.get("script_path") else (Path("models") / f"{cfg.model.name}.py")
+
+    sp = script_path.expanduser().resolve()
+    if not sp.exists():
+        raise FileNotFoundError(f"Script plugin not found: {sp}")
+    spec = importlib.util.spec_from_file_location(sp.stem, sp)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Failed to load module spec for: {sp}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # type: ignore[assignment]
+
+    if not hasattr(module, entry_name):
+        raise AttributeError(f"Entrypoint '{entry_name}' not found in {script_path}.")
+    return getattr(module, entry_name)(cfg)
+
+
+def _load_detector_with_onnx(cfg: AppConfig) -> Any:
+    """
+    ONNX-first loader for detection:
+      1) script plugin → build dynamically
+      2) ModelConverter.ensure_onnx(...) → load ONNX via registry
+      3) fallback → load original weights via registry
+    """
+    if cfg.model.format == ModelFormat.script:
+        return _dynamic_detector_from_script(cfg)
+    if _registry_load_detector is None:
+        raise NotImplementedError("No detector registry loader is available.")
+
+    weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+    if weights_obj is None:
+        raise ValueError("Model weights/path not specified in cfg.model (weights/path).")
+    weights = Path(str(weights_obj)).expanduser().resolve()
+
+    device_raw = getattr(cfg.model, "device", None) or getattr(cfg.eval, "device", None) or "cpu"
+    try:
+        import torch  # type: ignore
+        device = "cuda:0" if str(device_raw).lower() == "auto" and torch.cuda.is_available() else str(device_raw)
+    except Exception:
+        device = str(device_raw)
+
+    imgsz = int(getattr(cfg.model, "imgsz", getattr(cfg.dataset, "input_size", 640)) or 640)
+    params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+    extra = getattr(cfg.model, "extra", {}) or {}
+    iou_thr = float(params.get("iou_threshold", params.get("nms_iou", 0.45)))
+    conf_thr = float(params.get("conf_threshold", 0.25))
+
+    if ModelConverter is not None:
+        try:
+            from inspect import signature
+
+            conv = ModelConverter()
+            candidate_kwargs = {
+                "imgsz": imgsz,
+                "opset": extra.get("opset", params.get("opset")),
+                "simplify": bool(extra.get("simplify", params.get("simplify", True))),
+                "dynamic": bool(extra.get("dynamic", params.get("dynamic", False))),
+                "trusted": bool(extra.get("trusted", params.get("trusted", False))),
+                "task": "detect",
+            }
+            allowed = {k: v for k, v in candidate_kwargs.items() if k in signature(conv.ensure_onnx).parameters}
+            report = conv.ensure_onnx(weights, **allowed)
+            if getattr(report, "success", False) and getattr(report, "onnx", None):
+                return _registry_load_detector(
+                    {
+                        "model_path": Path(report.onnx).as_posix(),
+                        "device": device,
+                        "imgsz": imgsz,
+                        "conf_threshold": conf_thr,
+                        "iou_threshold": iou_thr,
+                    }
+                )
+        except Exception:
+            pass  # fallback
+
+    return _registry_load_detector(
+        {
+            "model_path": weights.as_posix(),
+            "device": device,
+            "imgsz": imgsz,
+            "conf_threshold": conf_thr,
+            "iou_threshold": iou_thr,
+        }
+    )
+
+
+# ------------------------------ helpers (COCO) ---------------------------------
+
+def _flatten_to_coco(pred_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Convert per-sample {"id","detections":[x1,y1,x2,y2,score,cat]} into COCO-style list.
+    COCO bbox format is [x, y, w, h].
+    """
+    coco: List[Dict[str, Any]] = []
+    for rec in pred_records:
+        img_id = int(rec.get("id", -1))
+        for x1, y1, x2, y2, score, cat in rec.get("detections", []):
+            x1f, y1f, x2f, y2f = float(x1), float(y1), float(x2), float(y2)
+            coco.append(
+                {
+                    "image_id": img_id,
+                    "category_id": int(cat),
+                    "bbox": [x1f, y1f, x2f - x1f, y2f - y1f],
+                    "score": float(score),
+                }
+            )
+    return coco
 
 
 # --------------------------------- runner --------------------------------------
 
 class DetectorRunner(BaseRunner):
     """
-    Detector runner aligned with classifier runner.
-
-    Modes:
-      (A) Eval-only:
-          If cfg.eval.params['predictions_json'] is provided, skip inference and
-          compute metrics strictly as requested by cfg.eval.metrics.
-
-      (B) Inference:
-          Otherwise build a detector and run batched inference (batch-only API).
+    Detection runner aligned with incremental_core:
+      • Progress emits after each real inference batch (smooth 0→99%).
+      • ONNX-first loading (graceful fallback).
+      • Eval-only or full inference flow.
+      • Metrics computed from COCO-flat predictions.
+      • Artifacts + metrics uploads unchanged.
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
-        run_dir = _out_dir(cfg)
+        out_dir = _out_dir(cfg)
+        rid = _resolve_run_id(out_dir)
+        metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
+        artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
+        model_bucket = os.getenv("MODEL_BUCKET", "models")
+
+        # -------- progress wiring (same idea as ClassifierRunner) ------------
+        _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        _signals = _eval_params.get("signals", None)
+        _total_samples = int(_eval_params.get("total_samples", 0) or 0)
+        _batch_size_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        if _total_samples <= 0:
+            _total_samples = 1
+        if _batch_size_cfg <= 0:
+            _batch_size_cfg = 1
+        _processed_samples = {"n": 0}
+        # ---------------------------------------------------------------------
+
+        # ----------------------- pre-run: model pull + register ----------------
+        try:
+            model_name = getattr(cfg.model, "name", None)
+            model_ver = getattr(cfg.model, "version", None)
+            local_w = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
+            if model_name and model_ver and local_w:
+                key = f"models/{model_name}/{model_ver}/model.onnx"
+                download_file(model_bucket, key, Path(str(local_w)), skip_if_exists=True)
+            if local_w:
+                lw = Path(str(local_w)).expanduser().resolve()
+                name_hint = getattr(cfg, "benchmark_name", None) or _resolve_benchmark(cfg)
+                ensure_model_registered_once(lw, name_hint=name_hint)
+        except Exception as e:
+            print(f"[WARN] pre-run model ops skipped: {e}")
+
+        # --------------------------- eval-only path ---------------------------
+        eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
+        strict = bool(eval_params.get("metrics_strict", True))
+        preds_cfg = eval_params.get("predictions_json")
+
         img_ids = _image_ids(dataset)
 
-        params = getattr(cfg.eval, "params", {}) or {}
-        requested = list(cfg.eval.metrics)
-        strict = bool(params.get("metrics_strict", True))
-
-        # Build class maps (dataset<->model)
-        dataset_to_model, model_to_dataset = _make_class_maps(cfg)
-
-        preds_cfg = params.get("predictions_json")
         if preds_cfg:
             preds_path = str(preds_cfg)
+            run_dir = out_dir
+
+            # normalize to COCO if user passed per-sample structure
+            try:
+                raw_preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
+                if isinstance(raw_preds, list) and raw_preds and isinstance(raw_preds[0], dict) and "detections" in raw_preds[0]:
+                    coco_preds = _flatten_to_coco(raw_preds)
+                    tmp_coco = run_dir / "predictions.coco.json"
+                    tmp_coco.write_text(json.dumps(coco_preds, ensure_ascii=False), encoding="utf-8")
+                    preds_path = str(tmp_coco)
+            except Exception:
+                pass
         else:
-            model = _build_detector(cfg)
-
+            # --------------------------- inference path -----------------------
+            model = _load_detector_with_onnx(cfg)
             if not hasattr(model, "predict_batch"):
-                raise TypeError("Detector model must implement predict_batch(batch) -> list-of-detections per sample.")
+                raise TypeError("Detector model must implement predict_batch(paths).")
 
-            bs = int(getattr(cfg.eval, "batch_size", 1) or 1)
-            preds_coco: List[Dict[str, Any]] = []
-            batch: List[Dict[str, Any]] = []
-            metas: List[Dict[str, Any]] = []
+            # Optional class-id mapping (dataset<->model)
+            _, model_to_dataset = _normalize_class_map(cfg)
 
-            for sample in _iter_samples(dataset):
-                if _is_cancelled(cancel_token):
-                    break
-                metas.append({"id": int(sample["id"])})
-                batch.append(sample)
-                if len(batch) >= bs:
-                    _flush_batch(model, batch, metas, preds_coco, model_to_dataset_cls=model_to_dataset)
-                    batch.clear()
-                    metas.clear()
+            batch_size = _batch_size_cfg
 
-            if batch and not _is_cancelled(cancel_token):
-                _flush_batch(model, batch, metas, preds_coco, model_to_dataset_cls=model_to_dataset)
+            def infer_batch(samples: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                """
+                Must return exactly one record per input sample.
+                For detection we return {"id","path","detections": [...]}, where detections is a list of
+                [x1,y1,x2,y2,score,cat] in absolute pixel coords (model space).
+                """
+                paths = [str(s["path"]) for s in samples]
+                det_batches = model.predict_batch(paths)
 
-            preds_path = save_predictions(run_dir, preds_coco)
+                results: List[Dict[str, Any]] = []
+                for dets, meta in zip(det_batches, samples):
+                    img_id = int(meta.get("id", -1))
+                    mapped: List[List[float]] = []
+                    for (x1, y1, x2, y2, score, cls_id) in dets:
+                        cls_id = int(cls_id)
+                        ds_cat = int(model_to_dataset.get(cls_id, cls_id))
+                        mapped.append([float(x1), float(y1), float(x2), float(y2), float(score), float(ds_cat)])
+                    results.append(
+                        {
+                            "id": img_id,
+                            "path": str(meta["path"]),
+                            "detections": mapped,
+                        }
+                    )
 
+                # --- Emit smooth progress AFTER finishing the heavy batch ---
+                try:
+                    _processed_samples["n"] += len(samples)
+                    if _signals is not None and hasattr(_signals, "progress"):
+                        pct = int((_processed_samples["n"] * 100) / max(1, _total_samples))
+                        _signals.progress.emit(min(pct, 99))  # keep 100 for worker finalize
+                except Exception:
+                    pass
+                # -------------------------------------------------------------
+
+                return results
+
+            result = run_incremental(
+                cfg,
+                _DatasetView(dataset, batch_size),
+                infer_batch=infer_batch,
+                sample_id_key="path",       # unique id key for resume/hashing
+                resolve_sample_from_id=None,
+                cancel=cancel_token,
+                run_id=None,                # None => start fresh
+            )
+
+            preds_path = str(result.get("predictions_json"))
+            run_dir = Path(str(result.get("run_dir") or out_dir))
+
+            # Normalize to COCO-flat file for metrics (predictions.coco.json)
+            try:
+                raw_preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
+                if isinstance(raw_preds, list) and raw_preds and isinstance(raw_preds[0], dict) and "detections" in raw_preds[0]:
+                    coco_preds = _flatten_to_coco(raw_preds)
+                    tmp_coco = run_dir / "predictions.coco.json"
+                    tmp_coco.write_text(json.dumps(coco_preds, ensure_ascii=False), encoding="utf-8")
+                    preds_path = str(tmp_coco)
+            except Exception:
+                pass
+
+        # ------------------------------ metrics ------------------------------
         metrics = compute_metrics_from_config(
-            dataset, preds_path, img_ids, requested=requested, strict=strict
+            dataset,
+            preds_path,
+            img_ids,
+            requested=requested,
+            strict=strict,
         )
 
-        save_summary(run_dir, metrics, {
-            "task": cfg.task.value,
-            "domain": cfg.domain.value,
-            "benchmark": cfg.benchmark_name,
-        })
+        # Save + upload metrics artifacts
+        (run_dir / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+        save_summary(
+            run_dir,
+            metrics,
+            {"task": "detection", "domain": getattr(cfg, "domain", "unknown"), "benchmark": getattr(cfg, "benchmark_name", "")},
+        )
+        try:
+            upload_file(metrics_bucket, f"metrics/{rid}/metrics.json", run_dir / "metrics.json")
+            upload_file(metrics_bucket, f"metrics/{rid}/report.csv", run_dir / "report.csv")
+        except Exception as e:
+            print(f"[WARN] metrics/report upload failed: {e}")
 
-        return ensure_runner_result({
-            "metrics": metrics,
-            "artifacts": {"predictions_json": preds_path, "run_dir": str(run_dir)},
-        })
+        # Core artifacts (handy for UI links)
+        try:
+            prefix = f"artifacts/{rid}/"
+            for fname in ("predictions.json", "predictions.coco.json", "progress.json", "run_config.json", "config.used.json"):
+                fpath = run_dir / fname
+                if fpath.exists():
+                    upload_file(artifacts_bucket, prefix + fname, fpath)
+        except Exception as e:
+            print(f"[WARN] core artifacts upload failed: {e}")
+
+        # Full run snapshot
+        try:
+            ctx = {
+                "task": _task_name(cfg),
+                "domain": _resolve_domain(cfg),
+                "benchmark": _resolve_benchmark(cfg),
+                "timestamp": run_dir.name,
+            }
+            upload_run_artifacts(run_dir, ctx)
+        except Exception as e:
+            print(f"[WARN] artifacts upload skipped: {e}")
+
+        return ensure_runner_result(
+            {
+                "metrics": metrics,
+                "artifacts": {
+                    "predictions_json": str(preds_path),
+                    "run_dir": str(run_dir),
+                    "run_id": rid,
+                },
+            }
+        )
+
+
+# ---------------------------- dataset shim -------------------------------------
+
+class _DatasetView:
+    """
+    Lightweight adapter exposing iter_samples(split='val') when available,
+    otherwise falling back to simple iteration. Batching is managed inside
+    the incremental engine.
+    """
+
+    def __init__(self, dataset: Any, _bs: int):
+        self._ds = dataset
+
+    def iter_samples(self, split: str = "val") -> Iterable[Dict[str, Any]]:
+        if hasattr(self._ds, "iter_samples"):
+            try:
+                return self._ds.iter_samples(split)
+            except TypeError:
+                return self._ds.iter_samples()  # type: ignore[misc]
+        return iter(self._ds)
+

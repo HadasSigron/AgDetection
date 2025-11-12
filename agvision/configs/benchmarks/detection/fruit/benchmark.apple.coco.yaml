@@ -19,7 +19,7 @@ dataset:
   img_dir: images
   label_dir: labels
   # ann_file: annotations.json         
-  class_map: {0: 0}   
+  class_map: {0: 47}   
 
 
 eval:
