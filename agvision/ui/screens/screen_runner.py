@@ -101,6 +101,21 @@ def _seconds_between(started_at: Any, completed_at: Any) -> Optional[float]:
         return None
 
 
+def _format_job_time(val: Any) -> str:
+    """Format job timestamp value into a human-readable string."""
+    if not val:
+        return "-"
+    try:
+        if isinstance(val, str):
+            return datetime.fromisoformat(val).strftime("%Y-%m-%d %H:%M:%S")
+        if hasattr(val, "strftime"):
+            return val.strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        pass
+    return str(val)
+
+
+
 class RunnerScreen(QWidget):
     """
     Main runner screen.
@@ -171,10 +186,8 @@ class RunnerScreen(QWidget):
         self.cmb_view.currentIndexChanged.connect(self._on_view_changed)
         hb.addWidget(self.cmb_view)
         hb.addStretch(1)
-        self.chk_show_current_only = QCheckBox("Show only current benchmark")
-        self.chk_show_current_only.setChecked(True)
-        self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
-        hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
+
+        hb.addStretch(1)
         self.download_link = RunDownloadLink(self)
         self.download_link.setVisible(False)
         right_l.addWidget(self.download_link)
@@ -218,20 +231,6 @@ class RunnerScreen(QWidget):
             self.progress_panel.on_log(f"Image processing: {self.state.image_processing_algorithm or 'None'}")
         except Exception:
             pass
-
-    @pyqtSlot(int)
-    def _on_filter_toggle(self, _state: int) -> None:
-        """
-        Toggle the metrics table scope based on the checkbox state.
-        When checked: show rows only for the current benchmark.
-        When unchecked: show rows from all benchmarks.
-        """
-        mode = "current" if self.chk_show_current_only.isChecked() else "all"
-        # Defensive guard in case MetricsTable API changes:
-        if hasattr(self.metrics_table, "set_filter_mode"):
-            self.metrics_table.set_filter_mode(mode)
-        if hasattr(self.metrics_table, "set_current_benchmark"):
-            self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
 
     # ---------------- run lifecycle ----------------
 
@@ -493,7 +492,25 @@ class RunnerScreen(QWidget):
             normalized = []
             for r in rows:
                 dur = _seconds_between(r.get("started_at"), r.get("completed_at"))
-                meta = {"model": r.get("model_id", "?"), "format": "-", "arch": "-", "duration": dur if dur is not None else "-"}
+                meta = {
+                    "date": _format_job_time(
+                        r.get("completed_at")
+                        or r.get("started_at")
+                        or r.get("created_at")
+                    ),
+                    "model": (
+                        r.get("model_name")
+                        or r.get("model_label")
+                        or r.get("model")
+                        or r.get("model_path")
+                        or r.get("model_id", "?")
+                    ),
+                    "format": r.get("model_format")
+                    or r.get("format")
+                    or "?",
+                    "arch": r.get("model_arch") or r.get("arch") or "?",
+                    "duration": dur if dur is not None else "-",
+                }
                 metrics = r.get("metrics", {}) or {}
                 normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
 
