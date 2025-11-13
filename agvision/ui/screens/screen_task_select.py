@@ -26,7 +26,7 @@ from pathlib import Path
 from datetime import datetime
 import json
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import pyqtSignal, QTimer, Qt
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QHBoxLayout, QRadioButton, QPushButton,
     QButtonGroup, QMessageBox, QCheckBox
@@ -49,13 +49,25 @@ class TaskSelectScreen(QWidget):
 
     # ---------------------------------------------------------------------
     # UI building
-
     def _build(self) -> None:
-        layout = QVBoxLayout(self)
+        """
+        Build the first screen: task selection + intent bar.
 
+        Visual appearance is controlled by the global QSS:
+        - root widget: objectName='rootScreen'
+        - main title: objectName='h1'
+        - route preview: uses subtitle-like styling via QSS or inline color.
+        """
+        # Let the global stylesheet know this is a root screen
+        self.setObjectName("rootScreen")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setSpacing(12)
+
+        # --- Title ---
         title = QLabel("Choose a task")
-        title.setObjectName("h1")
-        title.setStyleSheet("#h1{font-size:28px;font-weight:600;margin:16px 0}")
+        title.setObjectName("h1")        # styled in main.qss
         layout.addWidget(title)
 
         # Load NLP config (made available by ui/app.py from YAML)
@@ -64,9 +76,8 @@ class TaskSelectScreen(QWidget):
         except Exception:
             nlp_cfg = None
 
-        # Single-load intent service (Tag head required; Task head optional)
         svc = IntentService.load(
-            embed_model_name_or_path=getattr(nlp_cfg, "intent_embed_model", None) if nlp_cfg else None,
+            embed_model_name_or_path=getattr(nlp_cfg, "intent_embed_model", "all-MiniLM-L6-v2") if nlp_cfg else "all-MiniLM-L6-v2",
             embed_clf_path=str(getattr(nlp_cfg, "intent_embed_clf_path", "")) if nlp_cfg else "",
             tfidf_clf_path=str(getattr(nlp_cfg, "intent_tfidf_clf_path", "")) if nlp_cfg else "",
             confidence_threshold=float(getattr(nlp_cfg, "intent_threshold", 0.55)) if nlp_cfg else 0.55,
@@ -74,31 +85,33 @@ class TaskSelectScreen(QWidget):
             task_clf_path=str(getattr(nlp_cfg, "task_clf_path", "")) if nlp_cfg else None,
         )
 
-        # Intent input bar
+        # --- Intent input bar ---
         self.intent_bar = IntentBar(intent_service=svc, parent=self)
         self.intent_bar.intentResolved.connect(self._on_intent_resolved)
         layout.addWidget(self.intent_bar)
 
-        # Preview label (what we plan to route to)
+        # --- Route preview label ---
         self._lbl_route = QLabel("Route → Task=— | Tab=— | Benchmark=—", self)
+        # self._lbl_route.setObjectName("subtitle")
         self._lbl_route.setStyleSheet("color:#9aa0a6; margin:6px 0 10px 2px;")
         layout.addWidget(self._lbl_route)
 
-        # Confirmation toggle (ON by default)
+        # --- Confirmation toggle ---
         self._chk_confirm = QCheckBox("Confirm route before navigating", self)
         self._chk_confirm.setChecked(True)
         self._chk_confirm.setToolTip("When enabled, a Yes/No dialog appears before navigation.")
         layout.addWidget(self._chk_confirm)
 
-        # Benchmark router (semantic chooser among candidates for (Task×Tab))
+        # --- Benchmark router (semantic chooser among candidates for (Task×Tab)) ---
         self._bench_router = BenchmarkRouter(
             encoder_name_or_path=getattr(nlp_cfg, "intent_embed_model", None) if nlp_cfg else None,
             benchmarks_cfg=list(getattr(nlp_cfg, "benchmarks", []) or []) if nlp_cfg else [],
         )
 
-        # Manual Task radios (fallback if user wants to override)
+        # --- Manual Task radios (fallback if user wants to override) ---
         self.group = QButtonGroup(self)
         row = QHBoxLayout()
+        row.setSpacing(16)
         for name in ("Detection", "Classification", "Segmentation"):
             rb = QRadioButton(name)
             rb.setProperty("task", name)
@@ -106,12 +119,13 @@ class TaskSelectScreen(QWidget):
             row.addWidget(rb)
         layout.addLayout(row)
 
-        # Continue button (manual path)
+        # --- Continue button (manual path) ---
         btn = QPushButton("Continue")
         btn.clicked.connect(self._on_continue)
         layout.addWidget(btn)
 
         layout.addStretch(1)
+
 
     # ---------------------------------------------------------------------
     # Helpers

@@ -1,0 +1,270 @@
+/* =========================
+ * Global look & feel
+ * ========================= */
+
+QWidget {
+    background-color: #020617;           /* dark navy */
+    color: #e5e7eb;                      /* light gray text */
+    font-family: "Segoe UI", "Noto Sans", "Arial", sans-serif;
+    font-size: 13px;
+}
+
+/* Root windows (screens) */
+QWidget#rootScreen {
+    background-color: #020617;
+}
+
+/* =========================
+ * Panels (cards)
+ * ========================= */
+
+QWidget#panel {
+    background-color: #020617;
+    border: 1px solid #1f2937;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+
+/* Panel title (used in Model, Benchmark, Run, Resources, Results...) */
+QLabel#panelTitle {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+/* Big title for TaskSelectScreen */
+QLabel#h1 {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 12px 0 4px 0;
+}
+
+/* Subtitles */
+QLabel#subtitle {
+    font-size: 12px;
+    color: #9ca3af;
+}
+
+/* Debug text (intent bar etc.) */
+QLabel#debugText {
+    font-size: 11px;
+    color: #6b7280;
+}
+
+/* =========================
+ * Inputs
+ * ========================= */
+
+QLineEdit,
+QComboBox,
+QSpinBox,
+QDoubleSpinBox,
+QTextEdit,
+QPlainTextEdit {
+    background-color: #020617;
+    border: 1px solid #1f2937;
+    border-radius: 6px;
+    padding: 4px 6px;
+    selection-background-color: #1d4ed8;
+    selection-color: #f9fafb;
+}
+
+/* ComboBox dropdown */
+QComboBox QAbstractItemView {
+    background-color: #020617;
+    border: 1px solid #1f2937;
+    selection-background-color: #1d4ed8;
+    selection-color: #f9fafb;
+}
+
+/* Radio buttons / checkboxes text color */
+QRadioButton,
+QCheckBox {
+    color: #e5e7eb;
+}
+
+/* =========================
+ * Buttons
+ * ========================= */
+
+QPushButton {
+    background-color: #1d4ed8;         /* primary blue */
+    color: #f9fafb;
+    border-radius: 6px;
+    padding: 6px 12px;
+    border: 1px solid #1d4ed8;
+}
+
+QPushButton:hover {
+    background-color: #2563eb;
+}
+
+QPushButton:pressed {
+    background-color: #1e40af;
+}
+
+QPushButton:disabled {
+    background-color: #111827;
+    border-color: #111827;
+    color: #6b7280;
+}
+
+/* Secondary / flat buttons (if you use setFlat(True)) */
+QPushButton[flat="true"] {
+    background-color: transparent;
+    border: none;
+    color: #9ca3af;
+}
+
+/* =========================
+ * Tabs
+ * ========================= */
+
+QTabWidget::pane {
+    border: none;
+}
+
+QTabBar::tab {
+    background: #020617;
+    color: #9ca3af;
+    padding: 6px 14px;
+    margin-right: 4px;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}
+
+QTabBar::tab:selected {
+    background: #111827;
+    color: #f9fafb;
+}
+
+QTabBar::tab:hover {
+    background: #0b1120;
+}
+
+/* =========================
+ * Splitter
+ * ========================= */
+
+QSplitter::handle {
+    background-color: #020617;
+}
+
+QSplitter::handle:horizontal {
+    width: 6px;
+}
+
+QSplitter::handle:vertical {
+    height: 6px;
+}
+
+/* =========================
+ * Progress bar
+ * ========================= */
+
+QProgressBar {
+    background-color: #020617;
+    border: 1px solid #1f2937;
+    border-radius: 6px;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background-color: #22c55e;         /* green progress */
+    border-radius: 6px;
+}
+
+/* =========================
+ * Table (metrics)
+ * ========================= */
+
+QTableWidget {
+    background-color: #020617;
+    alternate-background-color: #020617;
+    gridline-color: #1f2937;
+    border: 1px solid #1f2937;
+    border-radius: 8px;
+}
+
+QHeaderView::section {
+    background-color: #0b1120;
+    color: #e5e7eb;
+    padding: 4px 6px;
+    border: none;
+    border-right: 1px solid #1f2937;
+    font-weight: 500;
+}
+
+QTableWidget::item {
+    padding: 2px 4px;
+}
+
+QTableWidget::item:selected {
+    background-color: #1d4ed8;
+    color: #f9fafb;
+}
+
+/* =========================
+ * Scrollbars
+ * ========================= */
+
+QScrollBar:vertical {
+    background: #020617;
+    width: 8px;
+    margin: 0px;
+}
+
+QScrollBar::handle:vertical {
+    background: #4b5563;
+    border-radius: 4px;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    background: #020617;
+    height: 8px;
+    margin: 0px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #4b5563;
+    border-radius: 4px;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
+/* =========================
+ * Intent bar
+ * ========================= */
+
+QWidget#intentBar {
+    border: 1px solid #1f2937;
+    border-radius: 999px;
+    padding: 6px 8px;
+    background-color: #020617;
+}
+
+QWidget#intentBar QLineEdit {
+    border: none;
+    background: transparent;
+}
+
+QWidget#intentBar QPushButton {
+    padding: 4px 12px;
+}
+
+/* =========================
+ * Dialogs
+ * ========================= */
+
+QDialog {
+    background-color: #020617;
+    border-radius: 8px;
+}

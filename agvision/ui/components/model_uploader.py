@@ -20,14 +20,20 @@ class ModelUploader(QWidget):
         if not hasattr(self.state, "runner") or self.state.runner is None:
             self.state.runner = RunnerAPI()
         self._build()
-
-    def _build(self):
+        
+    def _build(self) -> None:
+        """
+        Build the model uploader panel UI.
+        Uses global QSS for visuals (objectName='panel', 'panelTitle').
+        """
         self.setObjectName("panel")
-        self.setStyleSheet("#panel{border:1px solid #ccc;border-radius:8px;padding:10px}")
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
 
         title = QLabel("Model")
-        title.setStyleSheet("font-weight:600")
+        title.setObjectName("panelTitle")
         layout.addWidget(title)
 
         btn = QPushButton("Upload model…")
@@ -41,20 +47,19 @@ class ModelUploader(QWidget):
 
         form = QFormLayout()
         self.ed_format = QLineEdit()
-        self.ed_format.setPlaceholderText("Format, e.g., ONNX/YOLO/timm…")
         self.ed_arch = QLineEdit()
-        self.ed_arch.setPlaceholderText("Architecture, e.g., resnet50/unet/yolov8n…")
-        self.ed_format.setEnabled(False)
-        self.ed_arch.setEnabled(False)
         form.addRow("Format:", self.ed_format)
         form.addRow("Arch:", self.ed_arch)
         layout.addLayout(form)
 
-        self.lbl_info = QLabel("")
-        self.lbl_info.setTextFormat(Qt.TextFormat.PlainText)
+        self.lbl_info = QLabel("No model selected.")
         layout.addWidget(self.lbl_info)
 
-    def _on_auto_changed(self, _):
+        # Initial state
+        self._on_auto_changed()
+
+
+    def _on_auto_changed(self, _: int | None = None) -> None:
     # Enable/disable manual fields based on the "Auto" checkbox
         auto = self.chk_auto.isChecked()
         self.state.model_auto = auto

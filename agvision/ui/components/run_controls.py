@@ -18,19 +18,38 @@ class RunControls(QWidget):
         self.state = state
         self._build()
 
-    def _build(self):
+    def _build(self) -> None:
+        """
+        Build the run controls panel (device, batch, Run/Stop buttons).
+        Styled as a card via global QSS.
+        """
+        self.setObjectName("panel")
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
         title = QLabel("Run")
-        title.setStyleSheet("font-weight:600")
+        title.setObjectName("panelTitle")
         layout.addWidget(title)
 
         # Advanced controls (device, batch)
         row = QHBoxLayout()
-        self.cmb_device = QComboBox(); self.cmb_device.addItems(["Auto", "CPU", "GPU"])
-        self.spn_batch = QSpinBox(); self.spn_batch.setRange(1, 1024); self.spn_batch.setValue(8)
-        row.addWidget(QLabel("Device:")); row.addWidget(self.cmb_device)
-        row.addWidget(QLabel("Batch:")); row.addWidget(self.spn_batch)
+        self.cmb_device = QComboBox(self)
+        self.cmb_device.addItems(["Auto", "CPU", "GPU"])
+
+        self.spn_batch = QSpinBox(self)
+        self.spn_batch.setRange(1, 1024)
+        self.spn_batch.setValue(8)
+
+        row.addWidget(QLabel("Device:"))
+        row.addWidget(self.cmb_device)
+        row.addWidget(QLabel("Batch:"))
+        row.addWidget(self.spn_batch)
+        row.addStretch(1)
         layout.addLayout(row)
+
+
 
         # Action buttons
         row2 = QHBoxLayout()

@@ -1,5 +1,7 @@
 task: detection
 domain: fruit
+benchmark_name: "Apple-MinneApple-COCO-detection"
+
 
 benchmark:
   id: "apple_coco"
@@ -16,13 +18,7 @@ dataset:
   cache_dir: "~/.cache/agvision/datasets/apple_coco"
   img_dir: "images"
   ann_file: "annotations.json"
-  # Optional class remapping (example):
-  # map original category ids to consolidated ids (string keys are OK)
-  class_map: { "0": 47 }
-  # Optional: explicit category names if you want the UI to display them
-  categories:
-    - id: 47
-      name: "apple"
+  class_map: {0: 47}   # Map COCO class ID 47 (apple) to internal class ID 0
 
 eval:
   batch_size: 8

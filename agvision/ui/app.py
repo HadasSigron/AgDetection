@@ -12,6 +12,15 @@ from agvision.ui.screens.screen_task_select import TaskSelectScreen
 from agvision.ui.screens.screen_runner import RunnerScreen
 
 
+def _load_styles(app: QApplication) -> None:
+    """
+    Load the global Qt stylesheet (QSS) from ui/styles/main.qss if it exists.
+    """
+    style_path = Path(__file__).resolve().parent / "styles" / "main.qss"
+    if style_path.exists():
+        with style_path.open("r", encoding="utf-8") as f:
+            app.setStyleSheet(f.read())
+            
 class App(QApplication):
     def __init__(self, argv: list[str]):
         super().__init__(argv)
@@ -50,18 +59,14 @@ def main():
     repo_root = Path(__file__).resolve().parents[1]
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
+
+    # Create the application
     app = App(sys.argv)
 
-    app.setStyleSheet("""
-                        QToolTip {
-                            background-color: #2b2b2b;
-                            color: #ffffff;
-                            border: 1px solid #444;
-                            padding: 6px 8px;
-                            border-radius: 6px;
-                            font-size: 12px;
-                        }
-                    """)
+    # Load global stylesheet ONCE
+    _load_styles(app)
+
+    # Start event loop
     sys.exit(app.exec())
 
 

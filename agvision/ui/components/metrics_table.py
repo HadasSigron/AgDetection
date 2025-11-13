@@ -275,6 +275,8 @@ class MetricsTable(QWidget):
 
         # UI
         self._title = QLabel("Results")
+        self._title.setObjectName("panelTitle")
+
         self.table = QTableWidget(0, len(self.columns))
         self.table.setHorizontalHeaderLabels(self.columns)
         
@@ -302,8 +304,9 @@ class MetricsTable(QWidget):
         self._restore_sort_state_or_default()
           
         # PyQt5
-
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
         layout.addWidget(self._title)
         layout.addWidget(self.table)
 

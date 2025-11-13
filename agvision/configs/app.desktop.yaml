@@ -8,9 +8,9 @@ ui:
 
 nlp:
   intent_embed_model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-  intent_embed_clf_path: "data/nlp/intent_embed_lr.joblib"
+  intent_embed_clf_path: "agvision/data/nlp/intent_embed_lr.joblib"
   
-  task_clf_path: "data/nlp/intent_task_lr.joblib"
+  task_clf_path: "agvision/data/nlp/intent_task_lr.joblib"
    # leave empty until you train it
 
   intent_threshold: 0.45

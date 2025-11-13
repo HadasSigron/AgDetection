@@ -10,20 +10,28 @@ class ProgressPanel(QWidget):
         super().__init__(parent)
         self._build()
 
-    def _build(self):
+    def _build(self) -> None:
+        """
+        Build the progress/logs panel.
+        Card look comes from global QSS.
+        """
         self.setObjectName("panel")
-        self.setStyleSheet("#panel{border:1px solid #ccc;border-radius:8px;padding:10px}")
-        layout = QVBoxLayout(self)
 
-        title = QLabel("Progress")
-        title.setStyleSheet("font-weight:600")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        title = QLabel("Run progress")
+        title.setObjectName("panelTitle")
         layout.addWidget(title)
 
-        self.bar = QProgressBar(); self.bar.setRange(0, 100); self.bar.setValue(0)
+        self.bar = QProgressBar(self)
         layout.addWidget(self.bar)
 
-        self.logs = QTextEdit(); self.logs.setReadOnly(True)
+        self.logs = QTextEdit(self)
+        self.logs.setReadOnly(True)
         layout.addWidget(self.logs)
+
 
     def reset(self):
         self.bar.setValue(0)
