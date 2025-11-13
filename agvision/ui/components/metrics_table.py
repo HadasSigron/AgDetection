@@ -15,7 +15,6 @@ from agvision.ui.state.app_state import AppState
 
 FilterMode = Literal["current", "all"]
 
-# Qt core (Qt + QSettings) לשמירת מצב מיון
 try:
     from PyQt6.QtCore import Qt, QSettings
 except Exception:
@@ -201,13 +200,10 @@ def _coerce_list(x: Any) -> List[str]:
 class MetricsTable(QWidget):
     """
     Results table that NEVER hard-codes metric columns.
-    Keeps ההתנהגות שלך:
-    - סינון לפי benchmark נוכחי דרך set_filter_mode/set_current_benchmark
-    - append_result גמיש
-    ומוסיפה:
-    - Combined Score כעמודה וירטואלית
-    - מיון מספרי
-    - Tooltips + זכירת מיון
+    • Metric columns are always taken from the selected YAML's `eval.metrics`.
+    • If YAML keys are not available, columns are derived from the first incoming metrics dict.
+    • Public API is unchanged (set_filter_mode, set_current_benchmark, append_result, etc.).
+    • Added replace_with_history(rows) to replace the whole table with DB history.
     """
 
     def __init__(self, state: AppState, parent: Optional[QWidget] = None) -> None:
@@ -307,7 +303,7 @@ class MetricsTable(QWidget):
     # ---------------------- Flexible result intake -----------------------
 
     def append_result(self, *args: Any, **kwargs: Any) -> None:
-        # לשמור תאימות עם הלוגיקה שלך
+        # Always prefer YAML at the moment of appending (in case user switched YAML)
         yaml_keys = self._read_metric_keys_from_state()
         if yaml_keys:
             self.set_metric_keys(yaml_keys)
