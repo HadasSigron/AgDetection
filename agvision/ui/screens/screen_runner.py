@@ -23,12 +23,10 @@ from agvision.ui.components.run_controls import RunControls
 from agvision.ui.components.progress_panel import ProgressPanel
 from agvision.ui.components.metrics_table import MetricsTable
 from agvision.ui.workers.api_worker import create_worker
-from agvision.ui.components.settings_panel import SettingsPanel
 from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
-from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.core.background.cancel_token import CancelToken
 
 # UI talks only with RunnerAPI (no DB client in UI)
@@ -130,17 +128,18 @@ class RunnerScreen(QWidget):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
 
-        # Tabs per domain
+        # Tabs per domain (labels only, domain codes stay internal: P1..P4)
         self.tabs = QTabWidget()
-        domain_names = {
-            "P1": "Weed",
-            "P2": "Plant Disease",
-            "P3": "Fruit",
-            "P4": "Low-altitude Drone Imagery"
-        }
-        for code, name in domain_names.items():
+        domain_names = [
+            "Weed",
+            "Plant Disease",
+            "Fruit",
+            "Low-altitude Drone Imagery",
+        ]
+        for name in domain_names:
             tab = QWidget()
-            self.tabs.addTab(tab, f"{code} — {name}")
+            self.tabs.addTab(tab, name)
+
         self.tabs.currentChanged.connect(self._on_domain_change)
         layout.addWidget(self.tabs)
 
@@ -151,10 +150,6 @@ class RunnerScreen(QWidget):
 
         # Left controls
         self.model_uploader = ModelUploader(self.state)
-        self.image_proc_btn = QPushButton("Image Processing", self)
-        self.image_proc_btn.clicked.connect(self._on_open_image_processing)
-        self.settings_btn = QPushButton("⚙️ Evaluation Settings", self)
-        self.settings_btn.clicked.connect(self._on_open_settings)
         self.benchmark_picker = BenchmarkPicker(self.state)
         self.run_controls = RunControls(self.state)
         self.run_controls.run_requested.connect(self._on_run)
@@ -162,8 +157,6 @@ class RunnerScreen(QWidget):
         self.resources_panel = ResourcesPanel()
 
         left_l.addWidget(self.model_uploader)
-        left_l.addWidget(self.image_proc_btn)
-        left_l.addWidget(self.settings_btn)
         left_l.addWidget(self.benchmark_picker)
         left_l.addWidget(self.run_controls)
         left_l.addWidget(self.resources_panel)
@@ -202,7 +195,14 @@ class RunnerScreen(QWidget):
 
     @pyqtSlot(int)
     def _on_domain_change(self, idx: int) -> None:
-        self.state.domain = ["P1", "P2", "P3", "P4"][idx]
+        domain_names = [
+            "Weed",
+            "Plant Disease",
+            "Fruit",
+            "Low-altitude Drone Imagery",
+        ]
+        if 0 <= idx < len(domain_names):
+                self.state.set_domain(domain_names[idx])
         self.benchmark_picker.on_domain_changed()
         self.metrics_table.set_current_benchmark(None)
         self._refresh_metrics_view()
@@ -210,29 +210,6 @@ class RunnerScreen(QWidget):
     def _on_view_changed(self, _idx: int) -> None:
         self._refresh_metrics_view()
 
-    def _on_open_image_processing(self) -> None:
-        dlg = ImageProcessingDialog(parent=self)
-        if dlg.exec() == dlg.DialogCode.Accepted:
-            algo = dlg.selected_algorithm()
-            self.image_process_requested.emit(algo)
-
-    def _on_open_settings(self) -> None:
-        try:
-            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
-        except Exception:
-            from PyQt5.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Evaluation Settings")
-        dialog.setModal(True)
-        dialog.resize(600, 400)
-        layout = QVBoxLayout(dialog)
-        settings_panel = SettingsPanel()
-        layout.addWidget(settings_panel)
-        button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        button_box.rejected.connect(dialog.reject)
-        layout.addWidget(button_box)
-        dialog.exec()
 
     def _process_image_hook(self, algorithm: object) -> None:
         self.state.image_processing_algorithm = algorithm if algorithm is not None else None
@@ -302,8 +279,14 @@ class RunnerScreen(QWidget):
             except Exception:
                 task_val = TaskType.detection
             try:
-                dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-                domain_val = Domain(dom_map.get(self.state.domain, "plant_disease"))
+                dom_map = {
+                    "Weed": "weed",
+                    "Plant Disease": "plant_disease",
+                    "Fruit": "fruit",
+                    "Low-altitude Drone Imagery": "uav",
+
+                }
+                domain_val = dom_map.get(self.state.domain, "plant_disease")
             except Exception:
                 domain_val = Domain.plant_disease
             fmt_enum = fmt_str if hasattr(fmt_str, "value") else ModelFormat(fmt_str)
@@ -837,25 +820,21 @@ class RunnerScreen(QWidget):
         except Exception:
             pass
 
-    
+        
     def _domain_to_index(self, domain: str) -> int:
-        """
-        Resolve the tab index by domain string ("P1".."P4").
-        We try by objectName first, then by visible text, otherwise default to 0.
-        """
-        try:
-            from PyQt6.QtWidgets import QTabWidget
-            tabs = getattr(self, "tabs", None)
-            if not isinstance(tabs, QTabWidget):
-                return 0
-            d = (domain or "").strip()
-            for i in range(tabs.count()):
-                w = tabs.widget(i)
-                if w and (w.objectName() == d or tabs.tabText(i) == d):
-                    return i
-        except Exception:
-            pass
-        return 0  # fallback
+        domain_map = {
+            "Weed": 0,
+            "Plant Disease": 1,
+            "Fruit": 2,
+            "Low-altitude Drone Imagery": 3,
+            "P1": 0,
+            "P2": 1,
+            "P3": 2,
+            "P4": 3,
+        }
+        d = (domain or "").strip()
+        return domain_map.get(d, 0)
+
 
 
     def _select_domain_tab(self, domain: str) -> None:
@@ -887,5 +866,5 @@ class RunnerScreen(QWidget):
                 pass
 
         # 2) Select the right domain tab (P1..P4)
-        domain = getattr(self.state, "domain", "P1")
+        domain = getattr(self.state, "domain", "Weed")
         self._select_domain_tab(domain)

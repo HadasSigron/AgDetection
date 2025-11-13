@@ -16,15 +16,24 @@ class ResourcesPanel(QWidget):
         self._build()
         self._start_timer()
 
-    def _build(self):
+    def _build(self) -> None:
+        """
+        Build the resources (CPU/RAM) panel.
+        Uses global QSS for card styling.
+        """
         self.setObjectName("panel")
-        self.setStyleSheet("#panel{border:1px solid #ccc;border-radius:8px;padding:10px}")
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
         title = QLabel("Resources (CPU/RAM)")
-        title.setStyleSheet("font-weight:600")
+        title.setObjectName("panelTitle")
         layout.addWidget(title)
+
         self.lbl = QLabel("CPU: N/A | RAM: N/A")
         layout.addWidget(self.lbl)
+
 
     def _start_timer(self):
         self.timer = QTimer(self)

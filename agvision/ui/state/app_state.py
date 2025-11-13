@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 # Canonical UI types as used across the app:
 TaskType = Literal["Detection", "Classification", "Segmentation"]
-DomainType = Literal["P1", "P2", "P3", "P4"]
+DomainType = Literal["Weed", "Plant Disease", "Fruit", "Low-altitude Drone Imagery"]
+
 
 # ---------------------------- normalization helpers ----------------------------
 
@@ -25,11 +26,17 @@ _TASK_ALIASES: Dict[str, TaskType] = {
 }
 
 _DOMAIN_ALIASES: Dict[str, DomainType] = {
-    "p1": "P1", "P1": "P1",
-    "p2": "P2", "P2": "P2",
-    "p3": "P3", "P3": "P3",
-    "p4": "P4", "P4": "P4",
+    "p1": "Weed",
+    "p2": "Plant Disease",
+    "p3": "Fruit",
+    "p4": "Low-altitude Drone Imagery",
+
+    "weed": "Weed",
+    "plant disease": "Plant Disease",
+    "fruit": "Fruit",
+    "low-altitude drone imagery": "Low-altitude Drone Imagery",
 }
+
 
 def _dict_to_ns(d: Dict[str, Any]) -> SimpleNamespace:
     """Recursively convert nested dicts to SimpleNamespace for dot-access (state.config.*)."""
@@ -49,11 +56,11 @@ def _normalize_task(value: Optional[str]) -> Optional[TaskType]:
     return _TASK_ALIASES.get(key, _TASK_ALIASES.get(key.lower()))
 
 def _normalize_domain(value: Optional[str]) -> Optional[DomainType]:
-    """Map arbitrary string (lower/upper) into a valid DomainType or None."""
     if value is None:
         return None
     key = str(value).strip()
     return _DOMAIN_ALIASES.get(key, _DOMAIN_ALIASES.get(key.lower()))
+
 
 # ------------------------------------ state ------------------------------------
 
@@ -82,7 +89,7 @@ class AppState:
 
     # High-level selection
     taskType: Optional[TaskType] = None
-    domain: DomainType = "P1"
+    domain: DomainType = "Weed"
 
     # Model info (populated by ModelUploader)
     model_file: Optional[str] = None

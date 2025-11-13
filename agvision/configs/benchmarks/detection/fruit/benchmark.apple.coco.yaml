@@ -9,6 +9,13 @@ benchmark:
   domain: "fruit"
   version: "v1"
 
+benchmark:
+  id: "apple_coco"
+  name: "Apple-MinneApple-COCO"
+  task: "detection"
+  domain: "fruit"
+  version: "v1"
+
 dataset:
   kind: "coco_detection"
   remote:

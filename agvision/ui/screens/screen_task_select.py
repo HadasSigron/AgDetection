@@ -26,7 +26,7 @@ from pathlib import Path
 from datetime import datetime
 import json
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import pyqtSignal, QTimer, Qt
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QHBoxLayout, QRadioButton, QPushButton,
     QButtonGroup, QMessageBox, QCheckBox
@@ -49,13 +49,25 @@ class TaskSelectScreen(QWidget):
 
     # ---------------------------------------------------------------------
     # UI building
-
     def _build(self) -> None:
-        layout = QVBoxLayout(self)
+        """
+        Build the first screen: task selection + intent bar.
 
+        Visual appearance is controlled by the global QSS:
+        - root widget: objectName='rootScreen'
+        - main title: objectName='h1'
+        - route preview: uses subtitle-like styling via QSS or inline color.
+        """
+        # Let the global stylesheet know this is a root screen
+        self.setObjectName("rootScreen")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setSpacing(12)
+
+        # --- Title ---
         title = QLabel("Choose a task")
-        title.setObjectName("h1")
-        title.setStyleSheet("#h1{font-size:28px;font-weight:600;margin:16px 0}")
+        title.setObjectName("h1")        # styled in main.qss
         layout.addWidget(title)
 
         # Load NLP config (made available by ui/app.py from YAML)
@@ -64,9 +76,8 @@ class TaskSelectScreen(QWidget):
         except Exception:
             nlp_cfg = None
 
-        # Single-load intent service (Tag head required; Task head optional)
         svc = IntentService.load(
-            embed_model_name_or_path=getattr(nlp_cfg, "intent_embed_model", None) if nlp_cfg else None,
+            embed_model_name_or_path=getattr(nlp_cfg, "intent_embed_model", "all-MiniLM-L6-v2") if nlp_cfg else "all-MiniLM-L6-v2",
             embed_clf_path=str(getattr(nlp_cfg, "intent_embed_clf_path", "")) if nlp_cfg else "",
             tfidf_clf_path=str(getattr(nlp_cfg, "intent_tfidf_clf_path", "")) if nlp_cfg else "",
             confidence_threshold=float(getattr(nlp_cfg, "intent_threshold", 0.55)) if nlp_cfg else 0.55,
@@ -74,31 +85,33 @@ class TaskSelectScreen(QWidget):
             task_clf_path=str(getattr(nlp_cfg, "task_clf_path", "")) if nlp_cfg else None,
         )
 
-        # Intent input bar
+        # --- Intent input bar ---
         self.intent_bar = IntentBar(intent_service=svc, parent=self)
         self.intent_bar.intentResolved.connect(self._on_intent_resolved)
         layout.addWidget(self.intent_bar)
 
-        # Preview label (what we plan to route to)
+        # --- Route preview label ---
         self._lbl_route = QLabel("Route → Task=— | Tab=— | Benchmark=—", self)
+        # self._lbl_route.setObjectName("subtitle")
         self._lbl_route.setStyleSheet("color:#9aa0a6; margin:6px 0 10px 2px;")
         layout.addWidget(self._lbl_route)
 
-        # Confirmation toggle (ON by default)
+        # --- Confirmation toggle ---
         self._chk_confirm = QCheckBox("Confirm route before navigating", self)
         self._chk_confirm.setChecked(True)
         self._chk_confirm.setToolTip("When enabled, a Yes/No dialog appears before navigation.")
         layout.addWidget(self._chk_confirm)
 
-        # Benchmark router (semantic chooser among candidates for (Task×Tab))
+        # --- Benchmark router (semantic chooser among candidates for (Task×Tab)) ---
         self._bench_router = BenchmarkRouter(
             encoder_name_or_path=getattr(nlp_cfg, "intent_embed_model", None) if nlp_cfg else None,
             benchmarks_cfg=list(getattr(nlp_cfg, "benchmarks", []) or []) if nlp_cfg else [],
         )
 
-        # Manual Task radios (fallback if user wants to override)
+        # --- Manual Task radios (fallback if user wants to override) ---
         self.group = QButtonGroup(self)
         row = QHBoxLayout()
+        row.setSpacing(16)
         for name in ("Detection", "Classification", "Segmentation"):
             rb = QRadioButton(name)
             rb.setProperty("task", name)
@@ -106,27 +119,52 @@ class TaskSelectScreen(QWidget):
             row.addWidget(rb)
         layout.addLayout(row)
 
-        # Continue button (manual path)
+        # --- Continue button (manual path) ---
         btn = QPushButton("Continue")
         btn.clicked.connect(self._on_continue)
         layout.addWidget(btn)
 
         layout.addStretch(1)
 
+
     # ---------------------------------------------------------------------
     # Helpers
 
     def _resolve_tab_from_tag(self, tag: str) -> Optional[str]:
-        """Map Tag → Tab using config.nlp.intent_tab_map (supports dict or SimpleNamespace)."""
+        """Map Tag → Tab using config.nlp.intent_tab_map (dict or SimpleNamespace)."""
         try:
             nlp_cfg = getattr(self.state.config, "nlp", None)
             tab_map = getattr(nlp_cfg, "intent_tab_map", {}) if nlp_cfg else {}
-            if isinstance(tab_map, dict):
-                return tab_map.get(tag)
-            # SimpleNamespace or object-like
-            return getattr(tab_map, tag, None)
+
+            if not isinstance(tab_map, dict):
+                tab_map = {
+                    k: getattr(tab_map, k)
+                    for k in dir(tab_map)
+                    if not k.startswith("_")
+                }
+
+            key = str(tag).strip()
+            key_up = key.upper()
+
+            tab = (
+                tab_map.get(key)
+                or tab_map.get(key_up)
+                or tab_map.get(key.lower())
+            )
+            if tab:
+                return tab
+
+            fallback = {
+                "WEED": "Weed",
+                "WEED_DETECTION": "Weed",
+                "PLANT_DISEASE": "Plant Disease",
+                "FRUIT": "Fruit",
+                "UAV_LOW_ALT": "Low-altitude Drone Imagery",
+            }
+            return fallback.get(key_up)
         except Exception:
             return None
+
 
     def _choose_benchmark(self, user_text: str, task: str, tab: str) -> Optional[str]:
         """Ask the semantic router to choose the best benchmark for (Task, Tab)."""

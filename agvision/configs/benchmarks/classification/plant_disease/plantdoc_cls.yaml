@@ -6,8 +6,9 @@ benchmark:
   id: "plantdoc_cls"
   name: "PlantDoc-Classification"
   task: "classification"         
-  domain: "weed"
+  domain: "plant_disease"
   version: "v1"
+
 
 dataset:
   kind: "classification_folder"

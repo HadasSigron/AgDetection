@@ -84,26 +84,31 @@ class BenchmarkPicker(QWidget):
         self._update_benchmark_list()
 
     def _build(self) -> None:
+        """
+        Build the benchmark selection panel.
+        Visual look is controlled by global QSS (objectName='panel', 'panelTitle').
+        """
         self.setObjectName("panel")
-        self.setStyleSheet("#panel{border:1px solid #ccc;border-radius:8px;padding:10px}")
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
 
         title = QLabel("Benchmark")
-        title.setStyleSheet("font-weight:600")
+        title.setObjectName("panelTitle")
         layout.addWidget(title)
 
-        self.cmb_benchmarks = QComboBox()
+        self.cmb_benchmarks = QComboBox(self)
         self.cmb_benchmarks.setPlaceholderText("Select a benchmark...")
         self.cmb_benchmarks.currentIndexChanged.connect(self._on_selection_changed)
         layout.addWidget(self.cmb_benchmarks)
 
-        self.btn_import = QPushButton("Import from YAML...")
+        self.btn_import = QPushButton("Import from YAML…", self)
         self.btn_import.clicked.connect(self._import_yaml)
         layout.addWidget(self.btn_import)
 
-        self.txt_summary = QTextEdit()
+        self.txt_summary = QTextEdit(self)
         self.txt_summary.setReadOnly(True)
-        self.txt_summary.setPlaceholderText("Select a benchmark to view details...")
         layout.addWidget(self.txt_summary)
 
     def on_domain_changed(self) -> None:

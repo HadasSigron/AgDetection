@@ -36,6 +36,8 @@ class IntentBar(QWidget):
         self._svc = intent_service
         self._allowed_tags = set(allowed_tags or [])
         self._pred: Optional[IntentPrediction] = None
+        self.setObjectName("intentBar")
+
 
         # --- Widgets ---
         self._input = QLineEdit(self)
@@ -46,7 +48,8 @@ class IntentBar(QWidget):
         self._lbl_tag = QLabel("Tag: —", self)
         self._lbl_conf = QLabel("Confidence: —", self)
         self._lbl_debug = QLabel("Debug: —", self)
-        self._lbl_debug.setStyleSheet("color:#80868b; font-size:12px;")
+        self._lbl_debug.setObjectName("debugText")
+
 
         # --- Layout ---
         top = QHBoxLayout()
@@ -68,6 +71,7 @@ class IntentBar(QWidget):
         self._btn_analyze.clicked.connect(self._on_analyze)
 
         # --- Availability guard ---
+        print(self._svc.available)
         if not getattr(self._svc, "available", False):
             self._input.setEnabled(False)
             self._btn_analyze.setEnabled(False)
