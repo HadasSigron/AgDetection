@@ -12,28 +12,66 @@ try:
 except Exception:
     COCO = None
 
+def _read_yolo_txt(path: Path) -> List[Tuple[int, float, float, float, float]]:
+    """
+    Read YOLO-format labels.
 
-def _read_yolo_txt(path: Path):
+    Each line:
+        <class_id> <x_center> <y_center> <width> <height>
+    Values are normalized to [0,1] (standard YOLO).
+    """
+    items: List[Tuple[int, float, float, float, float]] = []
     if not path.exists():
-        return []
-    items = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        parts = line.strip().split()
-        if len(parts) < 5:
-            continue
-        cls_id = int(float(parts[0]))
-        x, y, w, h = map(float, parts[1:5])
-        items.append((cls_id, x, y, w, h))
+        # debug: label file expected but missing
+        # comment this out if it is too noisy
+        return items
+
+    with path.open("r", encoding="utf-8") as f:
+        for line_idx, line in enumerate(f, start=1):
+            raw = line
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) < 5:
+                # malformed for detection -> debug once
+                continue
+            try:
+                cls_id = int(float(parts[0]))
+                xc = float(parts[1])
+                yc = float(parts[2])
+                w = float(parts[3])
+                h = float(parts[4])
+            except ValueError:
+                continue
+
+            items.append((cls_id, xc, yc, w, h))
+
     return items
 
 
-def _to_xywh_abs(xc, yc, w, h, W, H):
-    x1 = (xc - w / 2) * W
-    y1 = (yc - h / 2) * H
-    return float(x1), float(y1), float(w * W), float(h * H)
+def _to_xywh_abs(xc: float, yc: float, w: float, h: float, W: int, H: int):
+    """
+    Convert normalized YOLO (xc,yc,w,h) to COCO (x,y,w,h) in pixels.
+    """
+    x1 = (xc - w / 2.0) * W
+    y1 = (yc - h / 2.0) * H
+    bw = w * W
+    bh = h * H
+    return float(x1), float(y1), float(bw), float(bh)
 
 
 class YoloDetectionAdapter:
+    """
+    Dataset adapter for YOLO-format detection datasets.
+
+    - Reads images from: root / split / img_dir
+    - Reads labels from: root / split / label_dir
+    - Exposes:
+        iter_samples() -> used by the runner for inference
+        coco_gt()      -> used by metrics (COCOeval)
+    """
+
     def __init__(self, root: Path, split: str, img_dir: str, lbl_dir: str):
         self.root = root
         self.split = split
@@ -51,13 +89,27 @@ class YoloDetectionAdapter:
     @classmethod
     def from_config(cls, cfg) -> "YoloDetectionAdapter":
         ds = cfg.dataset
+
         root = Path(str(ds.root)).expanduser().resolve()
         split = str(getattr(ds, "split", "train"))
         img_dir = str(getattr(ds, "img_dir", "images"))
-        lbl_dir = str(getattr(ds, "ann_file", "labels"))
+
+        # Robust label_dir resolution
+        raw_label_dir = getattr(ds, "label_dir", None)
+        raw_ann_file = getattr(ds, "ann_file", None)
+
+        if raw_label_dir not in (None, "", "None"):
+            lbl_dir = str(raw_label_dir)
+        elif raw_ann_file not in (None, "", "None"):
+            # (optional) if you support a single COCO json file path
+            lbl_dir = str(raw_ann_file)
+        else:
+            lbl_dir = "labels"
+
         return cls(root, split, img_dir, lbl_dir)
 
-    # ----- API שה-UI שלך מצפה לו -----
+
+    # ---- API used by the runner/UI ----
 
     def __len__(self) -> int:
         return len(self._images)
@@ -70,61 +122,77 @@ class YoloDetectionAdapter:
         }
 
     def split_exists(self, name: str) -> bool:
-        return True
+        # simple: only one split is loaded
+        return name == self.split
 
     def image_count(self, split: str = "val") -> int:
         return len(self._images)
 
     def iter_samples(self, split: str = "val") -> Iterable[Dict[str, Any]]:
+        # the runner only needs paths
         for img_id in self._ids:
             yield {"id": img_id, "path": str(self._id2path[img_id])}
 
     def image_ids(self) -> List[int]:
         return list(self._ids)
 
-    # ----- אופציונלי: לבניית coco_gt למטריקות -----
+    # ---- Build COCO GT for metrics ----
+
     def coco_gt(self):
         if COCO is None:
             raise RuntimeError("pycocotools not installed")
         if self._coco is not None:
             return self._coco
 
-        images, annotations, categories = [], [], []
-        seen = set()
+        images: List[Dict[str, Any]] = []
+        annotations: List[Dict[str, Any]] = []
+        categories: List[Dict[str, Any]] = []
+        seen_classes = set()
         ann_id = 1
+
         for img_id in self._ids:
             img_path = self._id2path[img_id]
+
             if Image is not None:
                 with Image.open(img_path) as im:
                     W, H = im.size
             else:
                 W, H = 640, 640
 
-            images.append({
-                "id": img_id,
-                "file_name": img_path.name,
-                "width": W,
-                "height": H,
-            })
+            images.append(
+                {
+                    "id": img_id,
+                    "file_name": img_path.name,
+                    "width": W,
+                    "height": H,
+                }
+            )
 
             lbl_path = self.labels_dir / (img_path.stem + ".txt")
-            for (cls_id, xc, yc, w, h) in _read_yolo_txt(lbl_path):
+            for cls_id, xc, yc, w, h in _read_yolo_txt(lbl_path):
                 x, y, bw, bh = _to_xywh_abs(xc, yc, w, h, W, H)
-                annotations.append({
-                    "id": ann_id,
-                    "image_id": img_id,
-                    "category_id": int(cls_id),
-                    "bbox": [x, y, bw, bh],
-                    "area": bw * bh,
-                    "iscrowd": 0,
-                })
-                seen.add(int(cls_id))
+                annotations.append(
+                    {
+                        "id": ann_id,
+                        "image_id": img_id,
+                        "category_id": int(cls_id),
+                        "bbox": [x, y, bw, bh],
+                        "area": float(bw * bh),
+                        "iscrowd": 0,
+                    }
+                )
+                seen_classes.add(int(cls_id))
                 ann_id += 1
 
-        for cid in sorted(seen):
+        for cid in sorted(seen_classes):
             categories.append({"id": cid, "name": str(cid)})
 
-        coco_dict = {"images": images, "annotations": annotations, "categories": categories}
+        coco_dict = {
+            "images": images,
+            "annotations": annotations,
+            "categories": categories,
+        }
+
         c = COCO()
         c.dataset = coco_dict
         c.createIndex()

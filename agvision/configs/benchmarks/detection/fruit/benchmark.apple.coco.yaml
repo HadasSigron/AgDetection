@@ -2,6 +2,12 @@ task: detection
 domain: fruit
 benchmark_name: "Apple-MinneApple-COCO-detection"
 
+benchmark:
+  id: "apple_coco"
+  name: "Apple-MinneApple-COCO"
+  task: "detection"
+  domain: "fruit"
+  version: "v1"
 
 benchmark:
   id: "apple_coco"
@@ -14,11 +20,11 @@ dataset:
   kind: "coco_detection"
   remote:
     bucket: "datasets"
-    prefix: "apple_coco/v1/apple_coco"
+    prefix: "detection/v1/apple-coco-detection/test"
   cache_dir: "~/.cache/agvision/datasets/apple_coco"
   img_dir: "images"
   ann_file: "annotations.json"
-  class_map: {0: 47}   # Map COCO class ID 47 (apple) to internal class ID 0
+  class_map: {0: 47}
 
 eval:
   batch_size: 8
@@ -27,9 +33,6 @@ eval:
   params:
     num_workers: 2
     shuffle: false
-    # confidence / NMS thresholds can be added if your loader reads them:
-    # conf_threshold: 0.25
-    # iou_threshold: 0.50
 
 outputs:
   root_dir: "runs"

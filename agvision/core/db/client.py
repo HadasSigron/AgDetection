@@ -136,7 +136,7 @@ class DBClient:
     # ------------------------------
     def get_model_by_name(self, name: str) -> Optional[Dict[str, Any]]:
         query = """
-        SELECT id, name, format, task, domain, path, metadata
+        SELECT id, name, format, task, domain, path, arch, metadata
         FROM models WHERE name = %s LIMIT 1;
         """
         with self.transaction() as cur:
@@ -148,7 +148,7 @@ class DBClient:
 
     def get_model_by_path(self, path: str) -> Optional[Dict[str, Any]]:
         query = """
-        SELECT id, name, format, task, domain, path, metadata
+        SELECT id, name, format, task, domain, path, arch, metadata
         FROM models WHERE path = %s LIMIT 1;
         """
         with self.transaction() as cur:
@@ -570,18 +570,27 @@ class DBClient:
         domain: str,
         path: str,
         metadata: Optional[Dict[str, Any]] = None,
+        arch: Optional[str] = None,
     ) -> uuid.UUID:
         query = """
         INSERT INTO models (
-            name, format, task, domain, path, metadata, created_at, updated_at
+            name, format, task, domain, path, arch, metadata, created_at, updated_at
         ) VALUES (
-            %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         ) RETURNING id;
         """
         with self.transaction() as cur:
             cur.execute(
                 query,
-                (name, format, task, domain, path, json.dumps(to_jsonable(metadata or {})))
+                (
+                    name,
+                    format,
+                    task,
+                    domain,
+                    path,
+                    arch,
+                    json.dumps(to_jsonable(metadata or {})),
+                ),
             )
             row = cur.fetchone()
             return row["id"]
@@ -589,7 +598,7 @@ class DBClient:
     def get_model(self, model_id: Union[uuid.UUID, str]) -> Optional[Dict[str, Any]]:
         model_id = _coerce_uuid(model_id)
         query = """
-        SELECT id, name, format, task, domain, path, metadata, created_at, updated_at
+        SELECT id, name, format, task, domain, path, arch, metadata, created_at, updated_at
         FROM models WHERE id = %s;
         """
         with self.transaction() as cur:
@@ -621,7 +630,7 @@ class DBClient:
         where_clause = " AND ".join(conditions) if conditions else "TRUE"
 
         query = f"""
-        SELECT id, name, format, task, domain, path, metadata, created_at, updated_at
+        SELECT id, name, format, task, domain, path, arch, metadata, created_at, updated_at
         FROM models
         WHERE {where_clause}
         ORDER BY name;
@@ -682,7 +691,7 @@ class DBClient:
         with self.transaction() as cur:
             cur.execute(
                 """
-                SELECT id, name, task, domain, format, path, metadata
+                SELECT id, name, task, domain, format, path, arch, metadata
                 FROM public.models
                 WHERE metadata->>'weights_sha256' = %s
                 LIMIT 1;
