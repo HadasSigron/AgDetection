@@ -48,6 +48,7 @@ class ModelRegistry:
         num_classes: Optional[int] = None,
         config: Optional[Dict[str, Any]] = None,
         extra_metadata: Optional[Dict[str, Any]] = None,
+        arch: Optional[str] = None,
     ) -> str:
         """
         Register a new model in the registry.
@@ -69,6 +70,13 @@ class ModelRegistry:
             meta.update(extra_metadata)
 
         # Insert (DB expects lowercase enum strings)
+        # prefer explicit arch argument, fall back to extra_metadata['arch'] if present
+        arch_val = arch or (extra_metadata or {}).get("arch")
+        if arch_val is not None:
+            try:
+                arch_val = str(arch_val).lower()
+            except Exception:
+                arch_val = str(arch_val)
         model_id = self.db.register_model(
             name=name,
             format=str(format.value if hasattr(format, "value") else format).lower(),
@@ -76,6 +84,7 @@ class ModelRegistry:
             domain=str(domain.value if hasattr(domain, "value") else domain).lower(),
             path=str(weights_path),
             metadata=meta,
+            arch=arch_val,
         )
 
         logger.info(
@@ -163,6 +172,12 @@ class ModelRegistry:
             if new_path is not None:
                 sets.append("path = %s")
                 args.append(new_path)
+
+            # If arch present in metadata, persist it into the dedicated column
+            arch_val = (metadata or {}).get("arch")
+            if arch_val is not None:
+                sets.append("arch = %s")
+                args.append(arch_val)
 
             sets.append("metadata = %s")
             args.append(Json(metadata))

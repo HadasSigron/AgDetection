@@ -125,7 +125,8 @@ class ModelUploader(QWidget):
             task=task_val,
             domain=domain_val,
             weights_path=weights_path,
-            extra_metadata={"source": "uploader", "arch": arch}
+            extra_metadata={"source": "uploader", "arch": arch},
+            arch=arch
         )
 
         try:

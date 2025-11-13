@@ -368,7 +368,9 @@ class APIWorker(QRunnable):
                 "format": self._extract_enum_value(getattr(getattr(cfg, "model", None), "format", "")).lower(),
                 "dataset": getattr(getattr(cfg, "dataset", None), "kind", ""),
                 "domain": str(getattr(cfg, "domain", "")),
-                "evaluation_mode": "server"  # Mark as server-based
+                "evaluation_mode": "server",  # Mark as server-based
+                "arch": (api_result.get("meta") or {}).get("arch") or getattr(getattr(cfg, "model", None), "arch", None),
+
             }
         }
         

@@ -1,38 +1,74 @@
-# benchmark.apple.coco.yaml
 task: detection
 domain: fruit
 benchmark_name: "Apple-MinneApple-COCO-detection"
 
+benchmark:
+  id: "apple_coco"
+  name: "Apple-MinneApple-COCO"
+  task: "detection"
+  domain: "fruit"
+  version: "v1"
 
 dataset:
-  kind: coco_detection
-  root: "C:/data/detection/apple-coco-detection/"
-  split: "test"
+  kind: "coco_detection"
+  remote:
+    bucket: "datasets"
+    prefix: "detection/v1/apple-coco-detection/test"
+  cache_dir: "~/.cache/agvision/datasets/apple_coco"
   img_dir: "images"
   ann_file: "annotations.json"
-  class_map: {0: 47}   
+  class_map: {0: 47}
 
 eval:
   batch_size: 8
-  num_workers: 4
   device: "auto"
-  mixed_precision: false
-  seed: 42
-  metrics: []      
-  params: {}
-    # conf_threshold: 0.001
-    # nms_iou: 0.6 
+  metrics: ["mAP@0.5:0.95", "AP@0.5", "AP@0.75", "AR_all"]
+  params:
+    num_workers: 2
+    shuffle: false
 
-paths:
-  data_root: "data"
-  runs_root: "runs"
-  registry_db: "data/registry.sqlite"
+outputs:
+  root_dir: "runs"
 
-logging:
-  level: "INFO"
-  progress_interval_s: 0.5
-  save_predictions: true
+nlp:
+  description: >
+    Detect apples in orchard images with bounding boxes (COCO format). Suitable for
+    “detect fruits on trees”, “count apples on branches”, occlusions, variable lighting,
+    and orchard scenes.
 
+  tags:
+    - "fruit detection"
+    - "apple detection"
+    - "orchard"
+    - "count fruit"
+    - "COCO"
+    - "object detection"
+    - "bounding boxes"
 
+  positives:
+    - "detect apples on branches"
+    - "count apples per image"
+    - "find fruit on the tree"
+    - "apple object detection"
+    - "detect fruits in orchard photos"
+    - "measure apple yield with detections"
 
+  negatives:
+    - "classify leaf diseases"
+    - "segment crop rows"
+    - "weed detection in field"
+    - "drone low-altitude segmentation"
+    - "semantic/instance segmentation"
+    - "leaf pathology classification"
 
+  examples:
+    - text: "count apples on each tree"
+      intent: "FRUIT"
+    - text: "detect fruit on branches and handle occlusion"
+      intent: "FRUIT"
+    - text: "classify plant disease on leaves"
+      intent: "PLANT_DISEASE"
+      exclude: true
+    - text: "segment fields from UAV flight"
+      intent: "UAV_LOW_ALT"
+      exclude: true
