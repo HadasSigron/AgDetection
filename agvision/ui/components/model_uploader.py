@@ -109,7 +109,7 @@ class ModelUploader(QWidget):
             fmt_str = str(fmt_raw).strip().lower() or None if fmt_raw else None
         arch = self.state.model_arch or None
         name = arch or weights_path.stem
-        if not name or not fmt_str :
+        if not name or not fmt_str:
             raise RuntimeError("Missing model metadata for DB registration (name/format).")
 
         dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
