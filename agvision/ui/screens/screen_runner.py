@@ -284,7 +284,7 @@ class RunnerScreen(QWidget):
                     "Plant Disease": "plant_disease",
                     "Fruit": "fruit",
                     "Low-altitude Drone Imagery": "uav",
-                    
+
                 }
                 domain_val = dom_map.get(self.state.domain, "plant_disease")
             except Exception:
@@ -827,7 +827,6 @@ class RunnerScreen(QWidget):
             "Plant Disease": 1,
             "Fruit": 2,
             "Low-altitude Drone Imagery": 3,
-            # אפשר להשאיר תאימות לאחור:
             "P1": 0,
             "P2": 1,
             "P3": 2,
