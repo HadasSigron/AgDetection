@@ -23,12 +23,10 @@ from agvision.ui.components.run_controls import RunControls
 from agvision.ui.components.progress_panel import ProgressPanel
 from agvision.ui.components.metrics_table import MetricsTable
 from agvision.ui.workers.api_worker import create_worker
-from agvision.ui.components.settings_panel import SettingsPanel
 from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
-from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.core.background.cancel_token import CancelToken
 
 # UI talks only with RunnerAPI (no DB client in UI)
@@ -151,10 +149,6 @@ class RunnerScreen(QWidget):
 
         # Left controls
         self.model_uploader = ModelUploader(self.state)
-        self.image_proc_btn = QPushButton("Image Processing", self)
-        self.image_proc_btn.clicked.connect(self._on_open_image_processing)
-        self.settings_btn = QPushButton("⚙️ Evaluation Settings", self)
-        self.settings_btn.clicked.connect(self._on_open_settings)
         self.benchmark_picker = BenchmarkPicker(self.state)
         self.run_controls = RunControls(self.state)
         self.run_controls.run_requested.connect(self._on_run)
@@ -162,8 +156,6 @@ class RunnerScreen(QWidget):
         self.resources_panel = ResourcesPanel()
 
         left_l.addWidget(self.model_uploader)
-        left_l.addWidget(self.image_proc_btn)
-        left_l.addWidget(self.settings_btn)
         left_l.addWidget(self.benchmark_picker)
         left_l.addWidget(self.run_controls)
         left_l.addWidget(self.resources_panel)
@@ -210,29 +202,6 @@ class RunnerScreen(QWidget):
     def _on_view_changed(self, _idx: int) -> None:
         self._refresh_metrics_view()
 
-    def _on_open_image_processing(self) -> None:
-        dlg = ImageProcessingDialog(parent=self)
-        if dlg.exec() == dlg.DialogCode.Accepted:
-            algo = dlg.selected_algorithm()
-            self.image_process_requested.emit(algo)
-
-    def _on_open_settings(self) -> None:
-        try:
-            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
-        except Exception:
-            from PyQt5.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Evaluation Settings")
-        dialog.setModal(True)
-        dialog.resize(600, 400)
-        layout = QVBoxLayout(dialog)
-        settings_panel = SettingsPanel()
-        layout.addWidget(settings_panel)
-        button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        button_box.rejected.connect(dialog.reject)
-        layout.addWidget(button_box)
-        dialog.exec()
 
     def _process_image_hook(self, algorithm: object) -> None:
         self.state.image_processing_algorithm = algorithm if algorithm is not None else None
