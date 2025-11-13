@@ -26,8 +26,8 @@ class RunResultsStore:
     def store_model(self, model_cfg: Dict[str, Any]) -> Dict[str, Any]:
         with self.db.transaction() as cur:
             cur.execute("""
-                INSERT INTO models (name, format, task, domain, weights_path, num_classes, config, created_at, updated_at)
-                VALUES (%(name)s, %(format)s, %(task)s, %(domain)s, %(weights_path)s, %(num_classes)s, %(config)s, NOW(), NOW())
+                INSERT INTO models (name, format, task, domain, weights_path, arch, num_classes, config, created_at, updated_at)
+                VALUES (%(name)s, %(format)s, %(task)s, %(domain)s, %(weights_path)s, %(arch)s, %(num_classes)s, %(config)s, NOW(), NOW())
                 RETURNING *
             """, model_cfg)
             return cur.fetchone()

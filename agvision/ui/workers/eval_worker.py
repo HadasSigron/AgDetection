@@ -1,9 +1,24 @@
 from __future__ import annotations
 from typing import Any, Dict, Optional
-import traceback
+# Qt (prefer PyQt6; allow PyQt5)
+try:  # pragma: no cover
+    from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
+except Exception:  # pragma: no cover
+    from PyQt5.QtCore import QObject, QRunnable, pyqtSignal
 
-from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
+# Facade / business-layer orchestration
+# We try RunnerGateway first; if not available, fall back to RunnerAPI.evaluate_yaml
+try:
+    from agvision.core.runners.api import RunnerGateway  # business-layer (DB, jobs, etc.)
+    _HAS_GATEWAY = True
+except Exception:
+    RunnerGateway = None  # type: ignore
+    _HAS_GATEWAY = False
 
+try:
+    from agvision.core.runners.api import RunnerAPI  # thin facade (no direct DB in UI)
+except Exception:
+    RunnerAPI = None  # type: ignore
 # Business-layer orchestration (DB, config, dataset, runner, persistence)
 from agvision.core.runners.api import RunnerGateway  # ensure this points to the class shown below
 
@@ -40,6 +55,9 @@ class EvalWorker(QRunnable):
         model_name: Optional[str] = None,
         overrides: Optional[Dict[str, Any]] = None,
         cancel_token: Any | None = None,
+        task: Optional[str] = None,
+        dataset: Any | None = None,
+        config: Dict[str, Any] | Any | None = None,
     ) -> None:
         """
         Construct EvalWorker for YAML-driven evaluation.
@@ -67,19 +85,29 @@ class EvalWorker(QRunnable):
                 self.signals.message.emit(
                     f"[EvalWorker] Model: path={self.auto_model.get('path','?')}, format={self.auto_model.get('format','?')}"
                 )
-            if self.overrides:
-                self.signals.message.emit(f"[EvalWorker] Overrides: {self.overrides}")
-
-            # Delegate to the business layer; stream logs into the UI panel
-            gw = RunnerGateway()
-            payload = gw.evaluate_yaml(
-                benchmark_yaml=str(self.benchmark_yaml),
-                auto_model=self.auto_model,
-                model_name=self.model_name,
-                overrides=self.overrides,
-                cancel_token=self.cancel_token,
-                log_callback=self.signals.message.emit,
-            )
+            if _HAS_GATEWAY and RunnerGateway is not None:
+                # Delegate to the business layer; stream logs into the UI panel
+                gw = RunnerGateway()
+                payload = gw.evaluate_yaml(
+                    benchmark_yaml=str(self.benchmark_yaml),
+                    auto_model=self.auto_model,
+                    model_name=self.model_name,
+                    overrides=self.overrides,
+                    cancel_token=self.cancel_token,
+                    log_callback=self.signals.message.emit,
+                )
+            elif RunnerAPI is not None:
+                # Fallback: old behavior using RunnerAPI facade
+                api = RunnerAPI()
+                payload = api.evaluate_yaml(
+                    benchmark_yaml=str(self.benchmark_yaml),
+                    auto_model=self.auto_model or {},
+                    model_name=self.model_name,
+                    overrides=self.overrides or {},
+                    cancel_token=self.cancel_token,
+                )
+            else:
+                raise ImportError("No RunnerGateway or RunnerAPI available for EvalWorker.")
 
             # Report gateway error (if any) without crashing the worker
             if isinstance(payload, dict) and payload.get("error"):
