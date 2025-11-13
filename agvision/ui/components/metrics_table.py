@@ -62,18 +62,26 @@ HEADER_HELP: dict[str, str] = {
 }
 
 METRIC_HELP: dict[str, str] = {
+    # Classification
     "Accuracy": "Correct predictions / total samples. Higher is better.",
     "Precision": "TP / (TP + FP). Higher is better.",
     "Recall": "TP / (TP + FN). Higher is better.",
     "F1": "Harmonic mean of Precision and Recall. Higher is better.",
+
+    # Detection
     "AP@0.5": "Average Precision at IoU=0.5. Higher is better.",
     "AP@0.5:0.95": "AP averaged over IoU 0.50–0.95. Higher is better.",
     "mAP@0.5": "Mean AP at IoU=0.5 across classes. Higher is better.",
     "mAP@0.5:0.95": "Mean AP over IoUs 0.50–0.95. Higher is better.",
+
+    # Segmentation
     "mIoU": "Mean Intersection over Union across classes. Higher is better.",
     "Dice": "Dice coefficient / F1 for masks. Higher is better.",
     "Pixel Accuracy": "Fraction of correctly classified pixels. Higher is better.",
+
+    # Performance
     "Run time (s)": "Overall run duration in seconds. Lower is better.",
+    "Latency": "Average inference time per image (milliseconds). Lower is better.",
 }
 
 def _tooltip_for_title(title: str) -> str:
@@ -163,6 +171,11 @@ def _lookup_metric(
     metrics: Dict[str, Any],
     metrics_display: Optional[Dict[str, Any]] = None,
 ) -> Any:
+    """
+    Resolve a value for a YAML *raw* key from:
+      1) metrics (exact / case-insensitive / aliases)
+      2) metrics_display (matched by display title, case-insensitive)
+    """
     metrics = metrics or {}
     ml = {str(k).lower(): v for k, v in metrics.items()}
 
@@ -310,9 +323,11 @@ class MetricsTable(QWidget):
 
         payload: Dict[str, Any] = {}
 
+        # Case 1: payload dict
         if len(args) == 1 and isinstance(args[0], dict):
             payload.update(args[0])
 
+        # Case 2: (task, benchmark, metrics[, meta])
         elif len(args) >= 2 and all(isinstance(a, (str, type(None))) for a in args[:2]):
             payload["task"] = args[0] or None
             payload["benchmark"] = args[1] or None
@@ -321,6 +336,7 @@ class MetricsTable(QWidget):
             if len(args) >= 4 and isinstance(args[3], dict):
                 payload["meta"] = args[3]
 
+        # Case 3: (meta_dict, metrics_display_dict, [benchmark_id])
         elif len(args) >= 2 and isinstance(args[0], dict) and isinstance(args[1], dict):
             meta_keys = {"date", "model", "format", "arch", "architecture", "duration"}
             if meta_keys.intersection({k.lower() for k in map(str, args[0].keys())}):
@@ -332,8 +348,10 @@ class MetricsTable(QWidget):
                 payload["metrics"] = args[0]
                 payload["meta"] = args[1]
 
+        # Merge kwargs
         payload.update(kwargs or {})
 
+        # Requested metrics (force column order)
         req = _coerce_list(payload.get("requested_metrics"))
         if req:
             self.set_metric_keys(req)
@@ -405,6 +423,15 @@ class MetricsTable(QWidget):
     # ----------------------------- internals -----------------------------
 
     def _read_metric_keys_from_state(self) -> List[str]:
+        """
+        Extract RAW YAML metric keys from AppState at runtime.
+
+        Priority order:
+        1) state.current_config.eval.metrics / state.config.eval.metrics
+        2) state.eval.metrics
+        3) state.benchmark_summary['eval']['metrics'] or ['metadata']['eval']['metrics']
+        4) legacy: state.selected_benchmark['eval']['metrics']
+        """
         s = self.state
 
         try:
@@ -412,7 +439,9 @@ class MetricsTable(QWidget):
             if cfg is not None:
                 eval_obj = getattr(cfg, "eval", None) or (cfg.get("eval") if isinstance(cfg, dict) else None)
                 if eval_obj is not None:
-                    metrics = getattr(eval_obj, "metrics", None) or (eval_obj.get("metrics") if isinstance(eval_obj, dict) else None)
+                    metrics = getattr(eval_obj, "metrics", None) or (
+                        eval_obj.get("metrics") if isinstance(eval_obj, dict) else None
+                    )
                     m = _coerce_list(metrics)
                     if m:
                         return _unique(m)
@@ -422,7 +451,9 @@ class MetricsTable(QWidget):
         try:
             eval_obj = getattr(s, "eval", None)
             if eval_obj is not None:
-                metrics = getattr(eval_obj, "metrics", None) or (eval_obj.get("metrics") if isinstance(eval_obj, dict) else None)
+                metrics = getattr(eval_obj, "metrics", None) or (
+                    eval_obj.get("metrics") if isinstance(eval_obj, dict) else None
+                )
                 m = _coerce_list(metrics)
                 if m:
                     return _unique(m)
@@ -501,7 +532,7 @@ class MetricsTable(QWidget):
 
                 self.table.setItem(r, c, item)
 
-    # ------ sort & header helpers (from Michal, מותאם אלייך) ------
+    # ------ sort & header helpers ------
 
     def _combined_index(self) -> int:
         try:

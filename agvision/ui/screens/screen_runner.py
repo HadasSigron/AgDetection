@@ -1,25 +1,19 @@
 from __future__ import annotations
 
 import hashlib
-import threading
-import os
-import cv2
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+import threading
+import os
+import cv2
+from ui.components.run_download_link import RunDownloadLink
 
-# Qt
+# Qt (PyQt6 preferred)
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
-    QTabWidget,
-    QSplitter,
-    QMessageBox,
-    QHBoxLayout,
-    QPushButton,
-    QComboBox,
-    QLabel,
+    QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
+    QHBoxLayout, QPushButton, QComboBox, QCheckBox
 )
 
 from agvision.ui.state.app_state import AppState
@@ -28,23 +22,20 @@ from agvision.ui.components.benchmark_picker import BenchmarkPicker
 from agvision.ui.components.run_controls import RunControls
 from agvision.ui.components.progress_panel import ProgressPanel
 from agvision.ui.components.metrics_table import MetricsTable
+from agvision.ui.workers.api_worker import create_worker
 from agvision.ui.components.settings_panel import SettingsPanel
 from agvision.ui.components.resources_panel import ResourcesPanel
-from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
-from agvision.ui.components.run_download_link import RunDownloadLink
-
-from agvision.ui.workers.eval_worker import WorkerSignals
+from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
 from agvision.ui.workers.preproc_worker import PreprocWorker
-from agvision.ui.workers.api_worker import create_worker
-
 from agvision.core.preprocessing.registry import get_algorithm
+from agvision.ui.components.image_processing_dialog import ImageProcessingDialog
 from agvision.core.background.cancel_token import CancelToken
 
-# UI talks only with RunnerAPI / gateway-style facade
+# UI talks only with RunnerAPI (no DB client in UI)
 from agvision.core.runners.api import RunnerAPI
+from PyQt6.QtCore import pyqtSlot
 
-
-# ------------------------- helpers -------------------------
+# -------------- helpers -------------------------
 
 
 def _segmentation_aliases() -> dict[str, str]:
@@ -62,10 +53,8 @@ def _segmentation_aliases() -> dict[str, str]:
 
 
 def _normalize_metrics_for_table(task: str, metrics: dict, artifacts: dict) -> dict[str, Any]:
-    """
-    Map runner metric keys -> the exact headers used by MetricsTable.
-    Keeps original behavior + aliases for segmentation metrics.
-    """
+    """Map runner metric keys -> the exact headers used by MetricsTable."""
+
     task = (task or "").lower()
     src = dict(metrics or {})
     out: dict[str, Any] = {}
@@ -80,11 +69,8 @@ def _normalize_metrics_for_table(task: str, metrics: dict, artifacts: dict) -> d
                 continue
             dk = alias.get(str(k).lower())
             if dk is None:
-                dk = (
-                    k
-                    if any(c.isupper() for c in str(k))
-                    else str(k).replace("_", " ").title()
-                )
+                dk = k if any(c.isupper() for c in str(k)) else str(k).replace("_", " ").title()
+
             out[dk] = v
     else:
         out.update(src)
@@ -143,11 +129,8 @@ def _format_job_time(val: Any) -> str:
 class RunnerScreen(QWidget):
     """
     Main runner screen.
+    UI remains thin: all DB flows via RunnerAPI / business layer.
 
-    • Thin UI, heavy lifting done by runners / backend.
-    • Supports optional preprocessing pipeline.
-    • Uses API worker with local fallback (via create_worker).
-    • History is always scoped to the current benchmark.
     """
 
     image_process_requested = pyqtSignal(object)
@@ -176,13 +159,13 @@ class RunnerScreen(QWidget):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
 
-        # Tabs by domain (P1..P4)
+        # Tabs per domain
         self.tabs = QTabWidget()
         domain_names = {
             "P1": "Weed",
             "P2": "Plant Disease",
             "P3": "Fruit",
-            "P4": "Low-altitude Drone Imagery",
+            "P4": "Low-altitude Drone Imagery"
         }
         for code, name in domain_names.items():
             tab = QWidget()
@@ -378,12 +361,8 @@ class RunnerScreen(QWidget):
 
             # Domain
             try:
-                dom_map = {
-                    "P1": "weed",
-                    "P2": "plant_disease",
-                    "P3": "fruit",
-                    "P4": "uav",
-                }
+                dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
+
                 domain_val = Domain(dom_map.get(self.state.domain, "plant_disease"))
             except Exception:
                 domain_val = Domain.plant_disease
@@ -409,8 +388,11 @@ class RunnerScreen(QWidget):
         self, image_outputs: Optional[list[str]] = None
     ) -> tuple[dict, dict]:
         """
-        Build (auto_model, overrides) for worker based on AppState and optional preproc outputs.
-        """
+        Start the EvalWorker with a standard pattern:
+          - create CancelToken for eval,
+          - instantiate EvalWorker,
+          - connect signals,
+          - start the worker and flip UI-run state.        """
         # Format normalize
         fmt_raw = self.state.model_format or ""
         if hasattr(fmt_raw, "value"):
