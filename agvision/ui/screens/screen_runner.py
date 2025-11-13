@@ -128,17 +128,18 @@ class RunnerScreen(QWidget):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
 
-        # Tabs per domain
+        # Tabs per domain (labels only, domain codes stay internal: P1..P4)
         self.tabs = QTabWidget()
-        domain_names = {
-            "P1": "Weed",
-            "P2": "Plant Disease",
-            "P3": "Fruit",
-            "P4": "Low-altitude Drone Imagery"
-        }
-        for code, name in domain_names.items():
+        domain_names = [
+            "Weed",
+            "Plant Disease",
+            "Fruit",
+            "Low-altitude Drone Imagery",
+        ]
+        for name in domain_names:
             tab = QWidget()
-            self.tabs.addTab(tab, f"{code} — {name}")
+            self.tabs.addTab(tab, name)
+
         self.tabs.currentChanged.connect(self._on_domain_change)
         layout.addWidget(self.tabs)
 
@@ -194,7 +195,14 @@ class RunnerScreen(QWidget):
 
     @pyqtSlot(int)
     def _on_domain_change(self, idx: int) -> None:
-        self.state.domain = ["P1", "P2", "P3", "P4"][idx]
+        domain_names = [
+            "Weed",
+            "Plant Disease",
+            "Fruit",
+            "Low-altitude Drone Imagery",
+        ]
+        if 0 <= idx < len(domain_names):
+                self.state.set_domain(domain_names[idx])
         self.benchmark_picker.on_domain_changed()
         self.metrics_table.set_current_benchmark(None)
         self._refresh_metrics_view()
@@ -271,8 +279,14 @@ class RunnerScreen(QWidget):
             except Exception:
                 task_val = TaskType.detection
             try:
-                dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-                domain_val = Domain(dom_map.get(self.state.domain, "plant_disease"))
+                dom_map = {
+                    "Weed": "weed",
+                    "Plant Disease": "plant_disease",
+                    "Fruit": "fruit",
+                    "Low-altitude Drone Imagery": "uav",
+                    
+                }
+                domain_val = dom_map.get(self.state.domain, "plant_disease")
             except Exception:
                 domain_val = Domain.plant_disease
             fmt_enum = fmt_str if hasattr(fmt_str, "value") else ModelFormat(fmt_str)
@@ -806,25 +820,22 @@ class RunnerScreen(QWidget):
         except Exception:
             pass
 
-    
+        
     def _domain_to_index(self, domain: str) -> int:
-        """
-        Resolve the tab index by domain string ("P1".."P4").
-        We try by objectName first, then by visible text, otherwise default to 0.
-        """
-        try:
-            from PyQt6.QtWidgets import QTabWidget
-            tabs = getattr(self, "tabs", None)
-            if not isinstance(tabs, QTabWidget):
-                return 0
-            d = (domain or "").strip()
-            for i in range(tabs.count()):
-                w = tabs.widget(i)
-                if w and (w.objectName() == d or tabs.tabText(i) == d):
-                    return i
-        except Exception:
-            pass
-        return 0  # fallback
+        domain_map = {
+            "Weed": 0,
+            "Plant Disease": 1,
+            "Fruit": 2,
+            "Low-altitude Drone Imagery": 3,
+            # אפשר להשאיר תאימות לאחור:
+            "P1": 0,
+            "P2": 1,
+            "P3": 2,
+            "P4": 3,
+        }
+        d = (domain or "").strip()
+        return domain_map.get(d, 0)
+
 
 
     def _select_domain_tab(self, domain: str) -> None:
@@ -856,5 +867,5 @@ class RunnerScreen(QWidget):
                 pass
 
         # 2) Select the right domain tab (P1..P4)
-        domain = getattr(self.state, "domain", "P1")
+        domain = getattr(self.state, "domain", "Weed")
         self._select_domain_tab(domain)

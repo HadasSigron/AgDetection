@@ -131,16 +131,40 @@ class TaskSelectScreen(QWidget):
     # Helpers
 
     def _resolve_tab_from_tag(self, tag: str) -> Optional[str]:
-        """Map Tag → Tab using config.nlp.intent_tab_map (supports dict or SimpleNamespace)."""
+        """Map Tag → Tab using config.nlp.intent_tab_map (dict or SimpleNamespace)."""
         try:
             nlp_cfg = getattr(self.state.config, "nlp", None)
             tab_map = getattr(nlp_cfg, "intent_tab_map", {}) if nlp_cfg else {}
-            if isinstance(tab_map, dict):
-                return tab_map.get(tag)
-            # SimpleNamespace or object-like
-            return getattr(tab_map, tag, None)
+
+            if not isinstance(tab_map, dict):
+                tab_map = {
+                    k: getattr(tab_map, k)
+                    for k in dir(tab_map)
+                    if not k.startswith("_")
+                }
+
+            key = str(tag).strip()
+            key_up = key.upper()
+
+            tab = (
+                tab_map.get(key)
+                or tab_map.get(key_up)
+                or tab_map.get(key.lower())
+            )
+            if tab:
+                return tab
+
+            fallback = {
+                "WEED": "Weed",
+                "WEED_DETECTION": "Weed",
+                "PLANT_DISEASE": "Plant Disease",
+                "FRUIT": "Fruit",
+                "UAV_LOW_ALT": "Low-altitude Drone Imagery",
+            }
+            return fallback.get(key_up)
         except Exception:
             return None
+
 
     def _choose_benchmark(self, user_text: str, task: str, tab: str) -> Optional[str]:
         """Ask the semantic router to choose the best benchmark for (Task, Tab)."""

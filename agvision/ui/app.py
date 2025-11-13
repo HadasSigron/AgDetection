@@ -43,15 +43,22 @@ class App(QApplication):
         # Screen 2 — domains + run workflow
         self.screen_runner = RunnerScreen(self.state)
         self.stack.addWidget(self.screen_runner)
-
         self.stack.setCurrentWidget(self.screen_task)
         self.stack.show()
 
 
-    def _go_to_runner(self):
-        # Make sure the runner reflects the just-selected task
-        if hasattr(self.screen_runner, "on_task_changed"):
+    def _go_to_runner(self) -> None:
+        """
+        Navigate from TaskSelectScreen to RunnerScreen and make sure
+        the runner reflects the current AppState (task, domain, benchmark).
+        """
+        # Sync RunnerScreen from the updated AppState (domain → correct tab)
+        if hasattr(self.screen_runner, "sync_from_state"):
+            self.screen_runner.sync_from_state()
+        elif hasattr(self.screen_runner, "on_task_changed"):
+            # Fallback for older implementations
             self.screen_runner.on_task_changed()
+
         self.stack.setCurrentWidget(self.screen_runner)
 
 def main():
