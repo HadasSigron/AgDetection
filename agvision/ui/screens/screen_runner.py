@@ -25,6 +25,7 @@ from agvision.ui.components.metrics_table import MetricsTable
 from agvision.ui.workers.api_worker import create_worker
 from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
+from agvision.ui.workers.api_worker import create_worker
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
 from agvision.core.background.cancel_token import CancelToken
@@ -32,6 +33,7 @@ from agvision.core.background.cancel_token import CancelToken
 # UI talks only with RunnerAPI (no DB client in UI)
 from agvision.core.runners.api import RunnerAPI
 from PyQt6.QtCore import pyqtSlot
+
 
 
 def _segmentation_aliases() -> dict[str, str]:
@@ -153,9 +155,10 @@ class RunnerScreen(QWidget):
         self.benchmark_picker = BenchmarkPicker(self.state)
         self.run_controls = RunControls(self.state)
         self.run_controls.run_requested.connect(self._on_run)
+        self.run_controls.continue_requested.connect(self._on_continue)
         self.run_controls.stop_requested.connect(self._on_stop)
         self.resources_panel = ResourcesPanel()
-
+      
         left_l.addWidget(self.model_uploader)
         left_l.addWidget(self.benchmark_picker)
         left_l.addWidget(self.run_controls)
@@ -712,6 +715,53 @@ class RunnerScreen(QWidget):
 
         self._preproc_cancel_event = None
         self._preproc_worker = None
+        
+
+    def _on_continue(self) -> None:
+        """
+        Continue a previous run using self.state.run_id.
+        We just re-use the same EvalWorker, but add eval.resume_run_id in overrides.
+        """
+        if not self._require_ready():
+            return
+        if self.worker is not None:
+            QMessageBox.information(self, "Run in progress", "A run is already active.")
+            return
+
+        resume_id = getattr(self.state, "run_id", None)
+        if not resume_id:
+            QMessageBox.warning(self, "No paused run", "No previous run_id found to continue.")
+            return
+
+        try:
+            resume_id = int(resume_id)
+        except Exception:
+            QMessageBox.warning(self, "Invalid run_id", f"Invalid run_id: {resume_id}")
+            return
+
+        # Build params as usual, then inject resume_run_id
+        auto_model, overrides = self._build_eval_params()
+        overrides.setdefault("eval", {})
+        overrides["eval"]["resume_run_id"] = resume_id
+        self.progress_panel.on_log(f"[UI] Continuing previous run (id={resume_id})")
+
+        self.cancel = CancelToken()
+        self.worker = create_worker(
+            benchmark_yaml=str(self.state.benchmark_yaml),
+            auto_model=auto_model,
+            overrides=overrides,
+            cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
+        )
+        self.signals = self.worker.signals
+        self.signals.progress.connect(self.progress_panel.on_progress)
+        self.signals.message.connect(self.progress_panel.on_log)
+        self.signals.error.connect(self.progress_panel.on_log)
+        self.signals.result.connect(self._on_worker_result)
+        self.signals.finished.connect(self._on_finished)
+        QThreadPool.globalInstance().start(self.worker)
+
+        self.run_controls.set_running(True)
 
     def _on_stop(self) -> None:
         if getattr(self, "_preproc_cancel_event", None):
@@ -771,6 +821,7 @@ class RunnerScreen(QWidget):
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
+    
     def _on_finished(self, result: Dict[str, Any]) -> None:
         """
         End-of-run cleanup and one-click artifacts download link activation.
@@ -782,21 +833,54 @@ class RunnerScreen(QWidget):
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
 
+        result = result or {}
+        artifacts = result.get("artifacts") or {}
+
+        rid = result.get("run_id") or artifacts.get("run_id")
+
+        processed_raw = artifacts.get("processed", "0")
+        total_raw = artifacts.get("total", "0")
+        try:
+            processed = int(processed_raw or 0)
+        except Exception:
+            processed = 0
+        try:
+            total = int(total_raw or 0)
+        except Exception:
+            total = 0
+
+        can_resume = bool(rid) and total > 0 and processed < total
+
+        try:
+            if can_resume:
+                self.state.run_id = rid
+                if hasattr(self.run_controls, "set_can_continue"):
+                    self.run_controls.set_can_continue(True)
+                self.progress_panel.on_log(
+                    f"[UI] Saved run_id={rid} for resume (processed={processed}/{total})."
+                )
+            else:
+                self.state.run_id = None
+                if hasattr(self.run_controls, "set_can_continue"):
+                    self.run_controls.set_can_continue(False)
+                self.progress_panel.on_log(
+                    f"[UI] No resume available (processed={processed}/{total})."
+                )
+        except Exception as e:
+            self.progress_panel.on_log(f"[UI] Could not store run_id: {e}")
 
         # ---- Activate the one-click download link (current run only) ----
         try:
-            run_id = (result or {}).get("run_id") or getattr(self.state, "run_id", None)
-            run_dir = (result or {}).get("run_dir") or getattr(self.state, "run_dir", None)
+            run_id = result.get("run_id") or artifacts.get("run_id") or getattr(self.state, "run_id", None)
+            run_dir = result.get("run_dir") or artifacts.get("run_dir") or getattr(self.state, "run_dir", None)
             if run_id and run_dir:
                 from pathlib import Path
                 self.download_link.show_for_run(str(run_id), Path(str(run_dir)))
                 self.download_link.setVisible(True)
             else:
-                # Optional: log why the link is not shown
                 self.progress_panel.on_log("[UI] Download link not armed: missing run_id/run_dir")
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Failed to arm download link: {e}")
-
 
     # ---------------- external API ----------------
 

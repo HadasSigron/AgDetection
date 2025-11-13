@@ -6,6 +6,7 @@ import importlib.util
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Tuple
+import time
 
 from agvision.core.runners.base import BaseRunner
 from agvision.core.config.schema import AppConfig, ModelFormat
@@ -356,22 +357,35 @@ class DetectorRunner(BaseRunner):
     """
 
     def run(self, dataset: Any, cfg: AppConfig, cancel_token: Any | None = None) -> RunnerResult:
+        t0_total = time.time()
         out_dir = _out_dir(cfg)
-        rid = _resolve_run_id(out_dir)
+        rid_fallback = _resolve_run_id(out_dir)  # only if incremental doesn't return run_id
         metrics_bucket = os.getenv("METRICS_BUCKET", "metrics")
         artifacts_bucket = os.getenv("ARTIFACTS_BUCKET", "artifacts")
         model_bucket = os.getenv("MODEL_BUCKET", "models")
 
         # -------- progress wiring (same idea as ClassifierRunner) ------------
-        _eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
-        _signals = _eval_params.get("signals", None)
-        _total_samples = int(_eval_params.get("total_samples", 0) or 0)
-        _batch_size_cfg = int(getattr(getattr(cfg, "eval", None), "batch_size", 1) or 1)
+        eval_obj = getattr(cfg, "eval", None)
+        eval_params = getattr(eval_obj, "params", {}) or {}
+        _signals = eval_params.get("signals", None)
+        _total_samples = int(eval_params.get("total_samples", 0) or 0)
+        _batch_size_cfg = int(getattr(eval_obj, "batch_size", 1) or 1)
         if _total_samples <= 0:
             _total_samples = 1
         if _batch_size_cfg <= 0:
             _batch_size_cfg = 1
         _processed_samples = {"n": 0}
+
+
+
+        # support resume_run_id from UI overrides
+        resume_run_id = None
+        raw_rid = eval_params.get("resume_run_id")
+        if isinstance(raw_rid, (int, str)) and str(raw_rid).strip():
+            try:
+                resume_run_id = int(str(raw_rid))
+            except Exception:
+                resume_run_id = None
         # ---------------------------------------------------------------------
 
         # ----------------------- pre-run: model pull + register ----------------
@@ -390,29 +404,49 @@ class DetectorRunner(BaseRunner):
             print(f"[WARN] pre-run model ops skipped: {e}")
 
         # --------------------------- eval-only path ---------------------------
-        eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
-        requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
+        # eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        # requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
+        requested = list(getattr(eval_obj, "metrics", []) or [])
         strict = bool(eval_params.get("metrics_strict", True))
         preds_cfg = eval_params.get("predictions_json")
 
         img_ids = _image_ids(dataset)
 
+        # values to fill depending on branch (eval-only vs incremental)
+        preds_path: str
+        run_dir: Path
+        rid_for_artifacts: str
+        processed_count: int = 0
+        total_count: int = 0
+
+        # --------------------------- eval-only path ---------------------------
         if preds_cfg:
             preds_path = str(preds_cfg)
             run_dir = out_dir
+            total_images = len(img_ids) if img_ids else 0
 
             # normalize to COCO if user passed per-sample structure
             try:
                 raw_preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
-                if isinstance(raw_preds, list) and raw_preds and isinstance(raw_preds[0], dict) and "detections" in raw_preds[0]:
+                if (
+                    isinstance(raw_preds, list)
+                    and raw_preds
+                    and isinstance(raw_preds[0], dict)
+                    and "detections" in raw_preds[0]
+                ):
                     coco_preds = _flatten_to_coco(raw_preds)
                     tmp_coco = run_dir / "predictions.coco.json"
                     tmp_coco.write_text(json.dumps(coco_preds, ensure_ascii=False), encoding="utf-8")
                     preds_path = str(tmp_coco)
             except Exception:
                 pass
+
+            rid_for_artifacts = rid_fallback
+            processed_count = total_images
+            total_count = total_images
+
+        # --------------------------- inference + incremental path -------------
         else:
-            # --------------------------- inference path -----------------------
             model = _load_detector_with_onnx(cfg)
             if not hasattr(model, "predict_batch"):
                 raise TypeError("Detector model must implement predict_batch(paths).")
@@ -459,6 +493,7 @@ class DetectorRunner(BaseRunner):
 
                 return results
 
+            # Incremental engine: start / resume according to resume_run_id
             result = run_incremental(
                 cfg,
                 _DatasetView(dataset, batch_size),
@@ -466,7 +501,7 @@ class DetectorRunner(BaseRunner):
                 sample_id_key="path",       # unique id key for resume/hashing
                 resolve_sample_from_id=None,
                 cancel=cancel_token,
-                run_id=None,                # None => start fresh
+                run_id=resume_run_id,       # None => start; int => resume
             )
 
             preds_path = str(result.get("predictions_json"))
@@ -475,13 +510,23 @@ class DetectorRunner(BaseRunner):
             # Normalize to COCO-flat file for metrics (predictions.coco.json)
             try:
                 raw_preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
-                if isinstance(raw_preds, list) and raw_preds and isinstance(raw_preds[0], dict) and "detections" in raw_preds[0]:
+                if (
+                    isinstance(raw_preds, list)
+                    and raw_preds
+                    and isinstance(raw_preds[0], dict)
+                    and "detections" in raw_preds[0]
+                ):
                     coco_preds = _flatten_to_coco(raw_preds)
                     tmp_coco = run_dir / "predictions.coco.json"
                     tmp_coco.write_text(json.dumps(coco_preds, ensure_ascii=False), encoding="utf-8")
                     preds_path = str(tmp_coco)
             except Exception:
                 pass
+
+            inc_run_id = result.get("run_id")
+            rid_for_artifacts = str(inc_run_id if inc_run_id is not None else rid_fallback)
+            processed_count = int(result.get("processed", 0) or 0)
+            total_count = int(result.get("total", 0) or 0)
 
         # ------------------------------ metrics ------------------------------
         metrics = compute_metrics_from_config(
@@ -492,6 +537,13 @@ class DetectorRunner(BaseRunner):
             strict=strict,
         )
 
+
+        dt_total = time.time() - t0_total
+        try:
+            metrics["duration"] = round(dt_total, 3)
+        except Exception:
+            pass
+
         # Save + upload metrics artifacts
         (run_dir / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
         save_summary(
@@ -500,15 +552,21 @@ class DetectorRunner(BaseRunner):
             {"task": "detection", "domain": getattr(cfg, "domain", "unknown"), "benchmark": getattr(cfg, "benchmark_name", "")},
         )
         try:
-            upload_file(metrics_bucket, f"metrics/{rid}/metrics.json", run_dir / "metrics.json")
-            upload_file(metrics_bucket, f"metrics/{rid}/report.csv", run_dir / "report.csv")
+            upload_file(metrics_bucket, f"metrics/{rid_for_artifacts}/metrics.json", run_dir / "metrics.json")
+            upload_file(metrics_bucket, f"metrics/{rid_for_artifacts}/report.csv", run_dir / "report.csv")
         except Exception as e:
             print(f"[WARN] metrics/report upload failed: {e}")
 
         # Core artifacts (handy for UI links)
         try:
-            prefix = f"artifacts/{rid}/"
-            for fname in ("predictions.json", "predictions.coco.json", "progress.json", "run_config.json", "config.used.json"):
+            prefix = f"artifacts/{rid_for_artifacts}/"
+            for fname in (
+                "predictions.json",
+                "predictions.coco.json",
+                "progress.json",
+                "run_config.json",
+                "config.used.json",
+            ):
                 fpath = run_dir / fname
                 if fpath.exists():
                     upload_file(artifacts_bucket, prefix + fname, fpath)
@@ -527,17 +585,20 @@ class DetectorRunner(BaseRunner):
         except Exception as e:
             print(f"[WARN] artifacts upload skipped: {e}")
 
+        # return payload in the same shape as ClassifierRunner (for UI resume)
         return ensure_runner_result(
             {
                 "metrics": metrics,
                 "artifacts": {
                     "predictions_json": str(preds_path),
+                    "runtime_sec": f"{dt_total:.3f}",
                     "run_dir": str(run_dir),
-                    "run_id": rid,
+                    "run_id": str(rid_for_artifacts),
+                    "processed": str(processed_count),
+                    "total": str(total_count),
                 },
             }
         )
-
 
 # ---------------------------- dataset shim -------------------------------------
 

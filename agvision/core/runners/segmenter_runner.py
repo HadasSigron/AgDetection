@@ -277,7 +277,16 @@ class SegmenterRunner(BaseRunner):
 
         # (A) Eval-only path: compute metrics from provided predictions.json
         eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        resume_run_id: Optional[int] = None
+        _rr = eval_params.get("resume_run_id")
+        if _rr not in (None, "", 0, "0"):
+            try:
+                resume_run_id = int(_rr)
+            except Exception:
+                resume_run_id = None
+
         pred_json_path = eval_params.get("predictions_json")
+
         if pred_json_path:
             preds = json.loads(Path(str(pred_json_path)).read_text(encoding="utf-8"))
 
@@ -318,15 +327,20 @@ class SegmenterRunner(BaseRunner):
 
             self._maybe_upload_artifacts(cfg, out_dir)
 
+            runtime_sec = time.time() - t0
             return ensure_runner_result({
                 "metrics": metrics,
                 "artifacts": {
-                    "predictions_json": str(pred_json_path),
-                    "runtime_sec": f"{time.time() - t0:.3f}",
+                    "predictions_json": str(preds_path),
+                    "runtime_sec": f"{runtime_sec:.3f}",
                     "run_dir": str(out_dir),
-                    "run_id": run_id,
+                    "run_id": run_id_for_ui,
+                    "processed": processed_for_ui,
+                    "total": total_for_ui,
                 },
             })
+
+
 
         # (B) Inference path via incremental_core
         model = _load_segmenter_with_onnx(cfg)
@@ -383,10 +397,19 @@ class SegmenterRunner(BaseRunner):
             sample_id_key="path",       # stable id key for resume/hashing
             resolve_sample_from_id=None,
             cancel=cancel_token,
-            run_id=None,                # None => start fresh
+            run_id=resume_run_id,                # None => start fresh
         )
 
         preds_path = str(result.get("predictions_json") or (out_dir / "predictions.json"))
+
+        run_id_for_ui = result.get("run_id")
+        try:
+            processed_for_ui = int(result.get("processed", 0))
+            total_for_ui = int(result.get("total", 0))
+        except Exception:
+            processed_for_ui = 0
+            total_for_ui = 0
+
 
         # ------------------------- metrics computation -------------------------
         # Build id -> GT path map from dataset
@@ -440,6 +463,7 @@ class SegmenterRunner(BaseRunner):
 
         self._maybe_upload_artifacts(cfg, out_dir)
 
+        runtime_sec = time.time() - t0
         return ensure_runner_result({
             "metrics": metrics,
             "artifacts": {

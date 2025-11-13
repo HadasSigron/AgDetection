@@ -192,6 +192,32 @@ def build_appconfig(
     _shallow_merge(data, {"model": dict(auto_model or {})})
     _shallow_merge(data, overrides)
 
+
+    if isinstance(overrides, dict):
+        eval_over = overrides.get("eval") or {}
+        if isinstance(eval_over, dict):
+            special_keys = ("resume_run_id", "total_samples")
+            to_params: Dict[str, Any] = {}
+            for key in special_keys:
+                if key in eval_over:
+                    to_params[key] = eval_over[key]
+
+            if to_params:
+                data.setdefault("eval", {})
+                eval_cfg = data["eval"] or {}
+
+                params = eval_cfg.get("params") or {}
+                if not isinstance(params, dict):
+                    params = {}                    
+
+                params.update(to_params)
+                eval_cfg["params"] = params
+
+                for key in to_params.keys():
+                    eval_cfg.pop(key, None)
+
+                data["eval"] = eval_cfg
+
     # normalize model section
     model = data["model"] or {}
     if "path" in model and "weights" not in model:

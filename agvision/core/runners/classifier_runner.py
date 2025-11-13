@@ -417,7 +417,7 @@ class ClassifierRunner(BaseRunner):
                 {
                     "id": int(s.get("id", 0)) if isinstance(s.get("id", 0), (int, float, str)) else 0,
                     "path": str(s["path"]),
-                    "label": int(s["label"]),
+                    "label": int(s.get("label", 0)),
                     "pred": int(pr),
                     "probs": (pb if pb is not None and (not isinstance(pb, list) or len(pb) > 0) else None),
                 }
@@ -425,7 +425,16 @@ class ClassifierRunner(BaseRunner):
             ]
 
         # Resume if a run_id provided
-        resume_run_id = eval_params.get("resume_run_id")
+        resume_run_id: Optional[int] = None
+        eval_cfg = getattr(cfg, "eval", None)
+
+        if eval_cfg is not None:
+            resume_run_id = getattr(eval_cfg, "resume_run_id", None)
+
+            if resume_run_id is None:
+                eval_params_local = getattr(eval_cfg, "params", {}) or {}
+                resume_run_id = eval_params_local.get("resume_run_id")
+
         if resume_run_id is not None:
             try:
                 resume_run_id = int(resume_run_id)
@@ -438,7 +447,7 @@ class ClassifierRunner(BaseRunner):
             _DatasetView(dataset, batch_size),
             infer_batch=infer_batch,
             sample_id_key="path",
-            resolve_sample_from_id=None,
+            resolve_sample_from_id=lambda sid: {"path": sid},
             cancel=cancel_token,
             run_id=resume_run_id,  # None => start fresh; int => resume
         )

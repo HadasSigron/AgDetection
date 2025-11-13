@@ -70,6 +70,15 @@ class PostgresRunsDB:
                             (status, run_id, batch_index))
             db.commit()
 
+    def get_max_batch_index(self, run_id:int) -> int:
+        with self._connect() as db, db.cursor() as cur:
+            cur.execute(
+                "SELECT MAX(batch_index) FROM run_batches WHERE run_id=%s",
+                (run_id,),
+            )
+            row = cur.fetchone()
+            return int(row[0]) if row and row[0] is not None else -1
+
     # ----- Samples -----
     def upsert_sample_pending(self, run_id:int, dataset_sample_id:str, sample_hash:str, batch_index:int):
         with self._connect() as db, db.cursor() as cur:
