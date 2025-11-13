@@ -9,13 +9,15 @@ from agvision.ui.state.app_state import AppState
 
 
 class RunControls(QWidget):
-    """Run/Stop controls + basic run configuration (device, batch size)."""
+    """Run/Stop/Continue controls + basic run configuration (device, batch size)."""
     run_requested = pyqtSignal()
     stop_requested = pyqtSignal()
+    continue_requested = pyqtSignal()
 
     def __init__(self, state: AppState, parent: QWidget | None = None):
         super().__init__(parent)
         self.state = state
+        self._can_continue: bool = False 
         self._build()
 
     def _build(self):
@@ -36,10 +38,14 @@ class RunControls(QWidget):
         row2 = QHBoxLayout()
         self.btn_run = QPushButton("Run")
         self.btn_stop = QPushButton("Stop")
+        self.btn_continue = QPushButton("Continue")
         self.btn_stop.setEnabled(False)
+        self.btn_continue.setEnabled(False)
         self.btn_run.clicked.connect(self._emit_run)
+        self.btn_continue.clicked.connect(self._emit_continue)
         self.btn_stop.clicked.connect(self._emit_stop)
         row2.addWidget(self.btn_run)
+        row2.addWidget(self.btn_continue)
         row2.addWidget(self.btn_stop)
         layout.addLayout(row2)
 
@@ -49,6 +55,12 @@ class RunControls(QWidget):
         self.state.batch_size = int(self.spn_batch.value())
         self.run_requested.emit()
 
+    def _emit_continue(self):
+        # Persist selected config to AppState and request a continue
+        self.state.device = self.cmb_device.currentText()
+        self.state.batch_size = int(self.spn_batch.value())
+        self.continue_requested.emit()
+
     def _emit_stop(self):
         # Request a soft stop
         self.stop_requested.emit()
@@ -57,3 +69,9 @@ class RunControls(QWidget):
         # Toggle buttons based on run state
         self.btn_run.setEnabled(not running)
         self.btn_stop.setEnabled(running)
+        self.btn_continue.setEnabled((not running) and self._can_continue)
+
+    def set_can_continue(self, can: bool):
+        self._can_continue = bool(can)
+        if not self.btn_stop.isEnabled():
+            self.btn_continue.setEnabled(self._can_continue)
