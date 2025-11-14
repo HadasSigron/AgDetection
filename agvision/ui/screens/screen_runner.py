@@ -25,7 +25,6 @@ from agvision.ui.components.metrics_table import MetricsTable
 from agvision.ui.workers.api_worker import create_worker
 from agvision.ui.components.resources_panel import ResourcesPanel
 from agvision.ui.workers.eval_worker import EvalWorker, WorkerSignals
-from agvision.ui.workers.api_worker import create_worker
 from agvision.ui.workers.preproc_worker import PreprocWorker
 from agvision.core.preprocessing.registry import get_algorithm
 from agvision.core.background.cancel_token import CancelToken
@@ -457,11 +456,11 @@ class RunnerScreen(QWidget):
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
-    def _on_finished(self, _result: Dict[str, Any]) -> None:
-        self.run_controls.set_running(False)
-        self.worker = None
-        self.signals = None
-        self.progress_panel.on_log("\u2705 Completed.")
+    # def _on_finished(self, _result: Dict[str, Any]) -> None:
+    #     self.run_controls.set_running(False)
+    #     self.worker = None
+    #     self.signals = None
+    #     self.progress_panel.on_log("\u2705 Completed.")
 
     def _is_local_mode_forced(self) -> bool:
         """Check if local mode is explicitly forced."""
@@ -804,20 +803,6 @@ class RunnerScreen(QWidget):
 
             self._refresh_metrics_view()
 
-
-            # Meta columns
-            meta = {
-                "model": self.state.model_file,
-                "format": self.state.model_format or "?",
-                "arch": self.state.model_arch or "?",
-            }
-
-            # Append a single row for this run
-            self.metrics_table.append_result(
-                meta,
-                metrics_for_table,
-                getattr(self.state, "benchmark_id", None),
-            )
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 

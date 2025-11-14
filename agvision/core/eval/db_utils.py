@@ -1,15 +1,22 @@
-# core/eval/db_utils.py
-from pathlib import Path
-from .store_postgres import PostgresRunsDB
+import os
 from .store import RunsDB as SQLiteRunsDB
+from .store_postgres import PostgresRunsDB
+from pathlib import Path
+
+# def open_runsdb(cfg, runs_root):
+#     # If AG_DB_HOST is defined → we assume PostgreSQL is available
+#     if os.getenv("AG_DB_HOST"):
+#         return PostgresRunsDB(), "postgres"
+
+#     # else fallback to local SQLite
+#     return SQLiteRunsDB(runs_root / ".runs.sqlite"), "sqlite"
+
 
 def open_runsdb(cfg, runs_root: Path):
     """
-    Open the RunsDB according to cfg.
-    If cfg.storage.runs_postgres_dsn is set, use PostgresRunsDB; else SQLiteRunsDB.
+    Open the RunsDB.
+    Currently: always use PostgresRunsDB (PostgreSQL).
     Return (runsdb_instance, "postgres" or "sqlite")
     """
-    dsn = getattr(getattr(cfg, "storage", object()), "runs_postgres_dsn", None)
-    if dsn:
-        return PostgresRunsDB(dsn=dsn), "postgres"
-    return SQLiteRunsDB(runs_root / ".runs.sqlite"), "sqlite"
+    # Force PostgreSQL runs DB
+    return PostgresRunsDB(), "postgres"
