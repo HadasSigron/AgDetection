@@ -48,6 +48,7 @@ class ModelFormat(str, Enum):
     tensorrt = "tensorrt"
     script = "script"         # user-provided Python plugin (file + entrypoint)
     pytorch = "pytorch"       # plain *.pt/*.pth via Python
+    grabcut = "grabcut"       # classical GrabCut algorithm
 
 # ----------------------------- Models ------------------------------------------
 

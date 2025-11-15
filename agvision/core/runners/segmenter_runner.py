@@ -196,7 +196,8 @@ def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
         device = (getattr(cfg.eval, "device", None) or "cpu").lower()
         
         return load_segmenter({
-            "model_path": "grabcut",  # Dummy path for registry lookup
+            "kind": "grabcut",  # Tell registry to use grabcut loader
+            "model_path": "grabcut",  # Dummy path for compatibility
             "device": device,
             "grabcut_iters": grabcut_iters,
             "rect_multiplier": rect_multiplier,
