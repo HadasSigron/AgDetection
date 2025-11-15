@@ -87,16 +87,6 @@ class EvalWorker(QRunnable):
                 )
 
 
-            # --- Inject UI signals into overrides.eval.params so runners can emit progress ---
-            overrides = dict(self.overrides or {})
-            eval_cfg = dict(overrides.get("eval") or {})
-            params = dict(eval_cfg.get("params") or {})
-            # Pass the WorkerSignals instance down to the runners
-            params["signals"] = self.signals
-            eval_cfg["params"] = params
-            overrides["eval"] = eval_cfg
-            self.overrides = overrides
-            
             if _HAS_GATEWAY and RunnerGateway is not None:
                 # Delegate to the business layer; stream logs into the UI panel
                 gw = RunnerGateway()
@@ -107,6 +97,7 @@ class EvalWorker(QRunnable):
                     overrides=self.overrides,
                     cancel_token=self.cancel_token,
                     log_callback=self.signals.message.emit,
+                    signals=self.signals
                 )
             elif RunnerAPI is not None:
                 # Fallback: old behavior using RunnerAPI facade
