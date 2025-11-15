@@ -110,7 +110,16 @@ def _extract_path_and_gt(sample: Any) -> Tuple[Optional[str], Optional[str], int
     if not isinstance(meta, dict):
         return None, None, -1
 
-    sid = int(meta.get("id", -1))
+    # Handle both int and string IDs
+    raw_id = meta.get("id", -1)
+    if isinstance(raw_id, int):
+        sid = raw_id
+    elif isinstance(raw_id, str):
+        # Keep string IDs as-is, or convert to hash if needed for storage
+        sid = raw_id
+    else:
+        sid = -1
+    
     img = meta.get("path") or meta.get("image_path") or meta.get("img_path")
     gt = meta.get("mask_path") or meta.get("gt_mask_path") or meta.get("mask") or meta.get("gt") or meta.get("seg_mask_path")
     return (str(img) if img else None, str(gt) if gt else None, sid)
@@ -281,17 +290,17 @@ class SegmenterRunner(BaseRunner):
         if pred_json_path:
             preds = json.loads(Path(str(pred_json_path)).read_text(encoding="utf-8"))
 
-            # Build id -> GT path map from dataset
-            id_to_gt: Dict[int, Optional[Path]] = {}
+            # Build id -> GT path map from dataset (support both int and str IDs)
+            id_to_gt: Dict[Any, Optional[Path]] = {}
             for s in _iter_samples(dataset):
                 img_path, gt_path, sid = _extract_path_and_gt(s)
-                if sid >= 0:
+                if sid != -1 and sid is not None:
                     id_to_gt[sid] = Path(gt_path) if gt_path else None
 
             y_true_paths: List[Path] = []
             y_pred_paths: List[Path] = []
             for p in preds:
-                sid = int(p.get("id", -1))
+                sid = p.get("id", -1)  # Keep original type (int or str)
                 gt = id_to_gt.get(sid)
                 pr = Path(str(p.get("mask"))) if p.get("mask") else None
                 if gt and pr and gt.exists() and pr.exists():
@@ -339,11 +348,11 @@ class SegmenterRunner(BaseRunner):
             Return one record per input sample:
             {"id": int, "path": str, "mask": str(Path-to-predicted-mask)}
             """
-            # Resolve paths and ids
-            inputs: List[Tuple[str, Optional[str], int]] = []
+            # Resolve paths and ids (support both int and str IDs)
+            inputs: List[Tuple[str, Optional[str], Any]] = []
             for s in samples:
                 img_path, gt_path, sid = _extract_path_and_gt(s)
-                if img_path is None or sid < 0:
+                if img_path is None or sid == -1 or sid is None:
                     continue
                 inputs.append((img_path, gt_path, sid))
             if not inputs:
@@ -362,8 +371,10 @@ class SegmenterRunner(BaseRunner):
             # Persist masks and build per-sample records
             out: List[Dict[str, Any]] = []
             for (img_path, _gt, sid), m in zip(inputs, masks):
-                pred_path = _save_mask(m, masks_dir, f"{sid:08d}")
-                out.append({"id": int(sid), "path": str(img_path), "mask": str(pred_path)})
+                # Use string ID if available, otherwise format as int
+                mask_filename = str(sid) if isinstance(sid, str) else f"{sid:08d}"
+                pred_path = _save_mask(m, masks_dir, mask_filename)
+                out.append({"id": sid, "path": str(img_path), "mask": str(pred_path)})
 
             # Emit smooth progress AFTER finishing the heavy batch
             try:
@@ -389,11 +400,11 @@ class SegmenterRunner(BaseRunner):
         preds_path = str(result.get("predictions_json") or (out_dir / "predictions.json"))
 
         # ------------------------- metrics computation -------------------------
-        # Build id -> GT path map from dataset
-        id_to_gt: Dict[int, Optional[Path]] = {}
+        # Build id -> GT path map from dataset (support both int and str IDs)
+        id_to_gt: Dict[Any, Optional[Path]] = {}
         for s in _iter_samples(dataset):
             img_path, gt_path, sid = _extract_path_and_gt(s)
-            if sid >= 0:
+            if sid != -1 and sid is not None:
                 id_to_gt[sid] = Path(gt_path) if gt_path else None
 
         # Read predictions.json returned by incremental_core (our per-sample schema)
@@ -402,7 +413,7 @@ class SegmenterRunner(BaseRunner):
         try:
             preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
             for p in preds:
-                sid = int(p.get("id", -1))
+                sid = p.get("id", -1)  # Keep original type (int or str)
                 gt = id_to_gt.get(sid)
                 pr = Path(str(p.get("mask"))) if p.get("mask") else None
                 if gt and pr and gt.exists() and pr.exists():
