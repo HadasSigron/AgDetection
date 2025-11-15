@@ -46,3 +46,98 @@ class RunnerAPI:
 
     def list_latest_job_per_model_for_benchmark(self, benchmark_id: str) -> List[Dict[str, Any]]:
         return self.gw.list_latest_job_per_model_for_benchmark(benchmark_id)
+
+    # ==================== Export helpers ====================
+
+    def export_current_benchmark_to_excel(
+        self,
+        output_path: Union[str, Path],
+        benchmark_id: str,
+    ) -> None:
+        """
+        Export latest-per-model results for a single benchmark to Excel.
+
+        Args:
+            output_path: Path where to save the .xlsx file
+            benchmark_id: Benchmark ID to export
+
+        Raises:
+            ValueError: If benchmark not found or has no data
+            RuntimeError: If no Excel library is available
+        """
+        from agvision.core.exporters.benchmark_exporter import export_current_benchmark_to_excel
+
+        # Fetch benchmark info and job rows
+        benchmark = self.get_benchmark(benchmark_id)
+        if not benchmark:
+            raise ValueError(f"Benchmark not found: {benchmark_id}")
+
+        rows = self.list_latest_job_per_model_for_benchmark(benchmark_id)
+        if not rows:
+            raise ValueError(f"No job data for benchmark {benchmark_id}")
+
+        # Call exporter
+        export_current_benchmark_to_excel(
+            Path(output_path),
+            benchmark,
+            rows,
+        )
+
+    def export_all_benchmarks_in_domain_to_excel(
+        self,
+        output_path: Union[str, Path],
+        domain: Any = None,
+        task: Any = None,
+    ) -> None:
+        """
+        Export latest-per-model results for all benchmarks in a domain+task to a single Excel file.
+
+        Args:
+            output_path: Path where to save the .xlsx file
+            domain: Domain (e.g., "fruit", "plant_disease", Domain enum, or None for current)
+            task: Task (e.g., "detection", TaskType enum, or None for current)
+
+        Raises:
+            ValueError: If no benchmarks found or all are empty
+            RuntimeError: If no Excel library is available
+        """
+        from agvision.core.exporters.benchmark_exporter import export_all_benchmarks_in_domain_to_excel
+
+        # Normalize task and domain to lowercase strings for DB query
+        task_str = self._normalize_enum_value(task)
+        domain_str = self._normalize_enum_value(domain)
+
+        # Fetch all benchmarks in the domain+task
+        benchmarks = self.list_benchmarks(domain=domain_str, task=task_str)
+        if not benchmarks:
+            raise ValueError(f"No benchmarks found for domain={domain_str}, task={task_str}")
+
+        # Collect (benchmark, rows) pairs
+        benchmarks_with_jobs: List[tuple[Dict[str, Any], List[Dict[str, Any]]]] = []
+        for bench in benchmarks:
+            bench_id = bench.get("id")
+            if not bench_id:
+                continue
+            rows = self.list_latest_job_per_model_for_benchmark(bench_id)
+            if rows:
+                benchmarks_with_jobs.append((bench, rows))
+
+        if not benchmarks_with_jobs:
+            raise ValueError(f"No job data for any benchmark in domain={domain_str}, task={task_str}")
+
+        # Call exporter
+        export_all_benchmarks_in_domain_to_excel(
+            Path(output_path),
+            benchmarks_with_jobs,
+        )
+
+    @staticmethod
+    def _normalize_enum_value(value: Any) -> str:
+        """Convert enum or string value to lowercase database format."""
+        if value is None:
+            return None
+        # If it has a .value attribute (enum), use that
+        if hasattr(value, "value"):
+            return str(value.value).lower()
+        # Otherwise convert to string and lowercase
+        return str(value).lower()
