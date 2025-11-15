@@ -25,6 +25,7 @@ model:
   weights: "u2net_rembg.onnx"  # Example - change to your model path
   imgsz: 640
   extra:
+    normalize: true  # ImageNet normalization for U2-Net
     conf_threshold: 0.5
     mask_threshold: 0.5
 

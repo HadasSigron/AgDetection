@@ -15,7 +15,8 @@ from .registry import register_segmenter
 
 
 class OnnxSegModel:
-    def __init__(self, weights: str, imgsz: Optional[int] = None, device: str = "cpu") -> None:
+    def __init__(self, weights: str, imgsz: Optional[int] = None, device: str = "cpu",
+                 normalize: bool = False, threshold: float = 0.5) -> None:
         # Lazy import (fail with a clear message if missing)
         try:
             import onnxruntime as ort
@@ -29,6 +30,8 @@ class OnnxSegModel:
 
         self._ort = ort
         self.device = (device or "cpu").lower()
+        self.normalize = normalize  # ImageNet normalization for U2-Net
+        self.threshold = threshold  # Configurable threshold
 
         providers = ["CPUExecutionProvider"] if self.device != "gpu" else ["CUDAExecutionProvider", "CPUExecutionProvider"]
         self.sess = ort.InferenceSession(weights, providers=providers)
@@ -71,6 +74,13 @@ class OnnxSegModel:
         th, tw = self.target_hw
         img = cv2.resize(img, (tw, th), interpolation=cv2.INTER_LINEAR)
         x = img.astype(np.float32) / 255.0
+        
+        # Apply ImageNet normalization if enabled (for U2-Net, etc.)
+        if self.normalize:
+            mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+            std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+            x = (x - mean) / std
+        
         x = np.transpose(x, (2, 0, 1))[None, ...]  # NCHW
         return x, (h0, w0)
 
@@ -82,13 +92,57 @@ class OnnxSegModel:
         m = cv2.resize(mask.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
         return (m > 0).astype(np.uint8)
 
+    def _decode_simple_mask(self, outputs: List["np.ndarray"], orig_hw: Tuple[int, int]) -> "np.ndarray":
+        """
+        Simple mask decoding for single-output segmentation models (U2-Net, DeepLabV3, etc.).
+        Takes the first output, normalizes it, applies threshold, and resizes.
+        """
+        # Take first output (most models output a single mask tensor)
+        out = outputs[0]
+        
+        # Handle different output shapes
+        if out.ndim == 4:  # (N, C, H, W)
+            out = out[0]  # Remove batch dimension
+            if out.shape[0] > 1:
+                # Multi-channel: take first channel or average
+                out = out[0]
+            else:
+                out = out[0]
+        elif out.ndim == 3:  # (C, H, W) or (N, H, W)
+            if out.shape[0] > 1:
+                out = out[0]
+            else:
+                out = out[0]
+        elif out.ndim == 2:  # (H, W)
+            pass
+        else:
+            raise ValueError(f"Unexpected output shape: {out.shape}")
+        
+        # Normalize to [0, 1]
+        prob_map = out.astype(np.float32)
+        if prob_map.min() < 0:
+            prob_map = prob_map - prob_map.min()
+        if prob_map.max() > 1.0:
+            prob_map = prob_map / prob_map.max()
+        
+        # Threshold to get binary mask (use configurable threshold)
+        mask = (prob_map > self.threshold).astype(np.uint8)
+        
+        # Resize to original size
+        return self._resize_mask(mask, orig_hw)
+
     def _decode_yolov8_seg(self, outputs: List["np.ndarray"], orig_hw: Tuple[int, int]) -> "np.ndarray":
         """
         TODO: Implement real YOLOv8-seg postprocess (protos + coeffs -> masks).
-        For now return zeros to validate the end-to-end pipeline.
+        For now, try simple mask decoding first.
         """
-        h, w = orig_hw
-        return np.zeros((h, w), dtype=np.uint8)
+        # Try simple mask decoding (works for most segmentation models)
+        try:
+            return self._decode_simple_mask(outputs, orig_hw)
+        except Exception:
+            # Fallback: return zeros if decoding fails
+            h, w = orig_hw
+            return np.zeros((h, w), dtype=np.uint8)
 
     # ------------- inference API -------------
 
@@ -111,6 +165,8 @@ def load_onnx_segmenter(cfg: Dict[str, Any]) -> OnnxSegModel:
       - model_path: str
       - device: 'cpu'|'gpu' (optional; default 'cpu')
       - imgsz: int (optional; ignored if the model has static H/W)
+      - normalize: bool (optional; enable ImageNet normalization for U2-Net)
+      - threshold: float (optional; binary threshold, default 0.5)
     """
     weights = str(cfg.get("model_path", "")).strip()
     if not weights:
@@ -120,4 +176,13 @@ def load_onnx_segmenter(cfg: Dict[str, Any]) -> OnnxSegModel:
     # and override imgsz; otherwise we use this imgsz (or 640 by default).
     imgsz = cfg.get("imgsz", None)
     device = str(cfg.get("device", "cpu") or "cpu").lower()
-    return OnnxSegModel(weights=weights, imgsz=imgsz, device=device)
+    
+    # Auto-enable normalization for U2-Net models
+    weights_lower = weights.lower()
+    normalize = cfg.get("normalize", "u2net" in weights_lower or "rembg" in weights_lower)
+    
+    # Configurable threshold
+    threshold = float(cfg.get("threshold", cfg.get("mask_threshold", 0.5)))
+    
+    return OnnxSegModel(weights=weights, imgsz=imgsz, device=device, 
+                       normalize=normalize, threshold=threshold)
