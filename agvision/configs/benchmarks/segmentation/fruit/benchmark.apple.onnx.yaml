@@ -1,0 +1,42 @@
+# Benchmark Configuration: Apple Binary Segmentation with ONNX model
+# Small test dataset for ONNX segmentation models (U2-Net, DeepLabV3, etc.)
+# Task: Binary segmentation (apple vs background)
+
+task: segmentation
+domain: fruit
+benchmark_name: "Apple-5-Samples-ONNX"
+
+dataset:
+  kind: masks_segmentation
+  root: agvision/data/benchmarks/segmentation/apple-binary-segmentation
+  img_dir: images
+  mask_dir: masks
+  classes: [background]  # Binary: apple (foreground) vs background
+  transforms:
+    resize: [640, 640]
+
+# This benchmark is configured for ONNX models
+# Upload your ONNX file (e.g., u2net_rembg.onnx, deeplabv3_binary.onnx)
+
+model:
+  format: onnx
+  name: "BinarySegmenter-ONNX"
+  # Path will be set when you upload the model via UI
+  weights: "u2net_rembg.onnx"  # Example - change to your model path
+  imgsz: 640
+  extra:
+    conf_threshold: 0.5
+    mask_threshold: 0.5
+
+eval:
+  batch_size: 1
+  num_workers: 1
+  device: cpu
+  metrics: [miou, dice, pixel_accuracy, precision, recall, f1]
+  params:
+    conf_threshold: 0.5
+    mask_threshold: 0.5
+
+paths:
+  runs_root: runs
+
