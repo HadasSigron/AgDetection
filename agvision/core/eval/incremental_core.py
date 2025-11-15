@@ -576,22 +576,30 @@ def _cfg_to_dict(cfg):
 
 def _normalized_cfg_for_hash(cfg_dict: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Returns a “clean” version of the config for hash calculation:
-    ignores temporary parameters that do not change the meaning of the run,
-    such as resume_run_id / total_samples / signals.
+    Returns a clean version of the config for hash calculation.
+    Removes transient/runtime fields before deepcopy so that
+    non-picklable objects (e.g., WorkerSignals, cancel tokens)
+    do not break hashing.
     """
+    # Start from a shallow copy
+    cleaned = dict(cfg_dict)
 
-    d = copy.deepcopy(cfg_dict)
-
-    eval_cfg = d.get("eval")
+    eval_cfg = cleaned.get("eval")
     if isinstance(eval_cfg, dict):
-        params = eval_cfg.get("params")
-        if isinstance(params, dict):
-            # שדות שלא רוצים שיכנסו ל-hash
-            for key in ("resume_run_id", "total_samples", "signals"):
-                params.pop(key, None)
+        params = dict(eval_cfg.get("params", {}))
 
-    return d
+        # Remove transient fields that should not affect hashing
+        for key in ("resume_run_id", "total_samples", "signals", "cancel_token"):
+            params.pop(key, None)
+
+        # Reassign cleaned params
+        new_eval = dict(eval_cfg)
+        new_eval["params"] = params
+        cleaned["eval"] = new_eval
+
+    # Perform deepcopy only after removing problematic objects
+    return copy.deepcopy(cleaned)
+
 
 
 
