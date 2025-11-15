@@ -9,3 +9,9 @@ psutil
 requests>=2.25.0
 onnxruntime>=1.16
 
+
+# Excel export (benchmark results)
+openpyxl>=3.1.0
+  # Primary Excel writer (recommended)
+xlsxwriter>=3.1.0  # Fallback Excel writer
+pandas>=2.0.0  # For advanced Excel formatting (optional, works with openpyxl)
