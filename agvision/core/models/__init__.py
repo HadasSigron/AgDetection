@@ -94,6 +94,13 @@ except Exception:
     _load_onnx_segmenter_impl = None
     log.debug("onnx_segmenter unavailable; skipping registration.")
 
+try:
+    from .grabcut_segmenter import load_grabcut_segmenter as _load_grabcut_segmenter_impl  # type: ignore
+    log.debug("grabcut_segmenter loader imported successfully.")
+except Exception:
+    _load_grabcut_segmenter_impl = None
+    log.debug("grabcut_segmenter unavailable; skipping registration.")
+
 # -----------------------------------------------------------------------------
 # Register detector loaders
 # -----------------------------------------------------------------------------
@@ -173,6 +180,11 @@ if _load_onnx_segmenter_impl is not None:
     register_segmenter(".onnx")(_load_onnx_segmenter_impl)
 else:
     log.debug("onnx segmenter loader not registered (not available).")
+
+if _load_grabcut_segmenter_impl is not None:
+    register_segmenter("grabcut")(_load_grabcut_segmenter_impl)
+else:
+    log.debug("grabcut segmenter loader not registered (not available).")
 
 # -----------------------------------------------------------------------------
 # Finalization

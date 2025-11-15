@@ -182,6 +182,25 @@ def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
     """ONNX-first loader; falls back to original weights via registry."""
     if cfg.model.format == ModelFormat.script:
         return _build_segmenter_from_script(cfg)
+    
+    # Check if format is "grabcut" (special case, doesn't need weights file)
+    fmt_str = str(cfg.model.format.value if hasattr(cfg.model.format, "value") else cfg.model.format).lower()
+    if fmt_str == "grabcut":
+        # Load GrabCut segmenter (classical algorithm as a model)
+        params = dict(getattr(cfg.eval, "params", {}) or {})
+        model_params = dict(getattr(cfg.model, "extra", {}) or {})
+        
+        # Get parameters from model.extra or eval.params
+        grabcut_iters = int(model_params.get("grabcut_iters", params.get("grabcut_iters", 5)))
+        rect_multiplier = float(model_params.get("rect_multiplier", params.get("rect_multiplier", 0.6)))
+        device = (getattr(cfg.eval, "device", None) or "cpu").lower()
+        
+        return load_segmenter({
+            "model_path": "grabcut",  # Dummy path for registry lookup
+            "device": device,
+            "grabcut_iters": grabcut_iters,
+            "rect_multiplier": rect_multiplier,
+        })
 
     weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
     if not weights_obj:
