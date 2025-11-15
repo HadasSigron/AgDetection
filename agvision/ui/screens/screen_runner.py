@@ -566,9 +566,19 @@ class RunnerScreen(QWidget):
             "imgsz": int(getattr(self.state, "imgsz", 640) or 640),
         }
 
-        # Domain override from tabs
-        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-        dom = dom_map.get(self.state.domain, "plant_disease")
+        # --- FIX 1: correct domain mapping ---
+        dom_map = {
+            "P1": "weed",
+            "P2": "plant_disease",
+            "P3": "fruit",
+            "P4": "uav",
+            "Weed": "weed",
+            "Plant Disease": "plant_disease",
+            "Fruit": "fruit",
+            "Low-altitude Drone Imagery": "uav",
+        }
+        raw_dom = getattr(self.state, "domain", None) or "Fruit"
+        dom = dom_map.get(raw_dom, "fruit")
 
         # Device/batch overrides + domain
         dev = (self.state.device or "Auto").strip().lower()
@@ -584,7 +594,14 @@ class RunnerScreen(QWidget):
         if image_outputs:
             overrides["image_processing"] = {"outputs": list(image_outputs)}
 
+        # --- FIX 2: pass current benchmark id to RunnerGateway ---
+        b_id = getattr(self.state, "benchmark_id", None)
+        if b_id:
+            overrides.setdefault("benchmark", {})
+            overrides["benchmark"]["id"] = str(b_id)
+
         return auto_model, overrides
+
 #ppp
 #to check
     def _start_eval_worker(self, image_outputs: Optional[list[str]] = None) -> None:
