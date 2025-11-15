@@ -353,9 +353,21 @@ class APIWorker(QRunnable):
     def _transform_api_result(self, api_result: Dict[str, Any], cfg) -> Dict[str, Any]:
         """Transform API result to expected UI payload format."""
         
-        metrics = api_result.get("metrics", {})
-        artifacts = api_result.get("artifacts", {})
-        
+        metrics = api_result.get("metrics", {}) or {}
+        artifacts = api_result.get("artifacts", {}) or {}
+
+        # NEW: bubble up run_id / run_dir like local RunnerGateway
+        run_id = (
+            api_result.get("run_id")
+            or artifacts.get("run_id")
+            or artifacts.get("runid")
+        )
+        run_dir = (
+            api_result.get("run_dir")
+            or artifacts.get("run_dir")
+            or artifacts.get("out_dir")
+        )
+
         # Build payload in same format as original EvalWorker
         payload = {
             "task": str(getattr(getattr(cfg, "task", None), "value", getattr(cfg, "task", "Unknown"))),
@@ -363,6 +375,8 @@ class APIWorker(QRunnable):
             "requested_metrics": list(getattr(getattr(cfg, "eval", None), "metrics", [])),
             "metrics": metrics,
             "artifacts": artifacts,
+            "run_id": str(run_id) if run_id is not None else None,
+            "run_dir": str(run_dir) if run_dir is not None else None,
             "meta": {
                 "model": self._extract_model_label(cfg),
                 "format": self._extract_enum_value(getattr(getattr(cfg, "model", None), "format", "")).lower(),

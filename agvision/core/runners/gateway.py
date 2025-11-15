@@ -58,6 +58,7 @@ class RunnerGateway:
         overrides: Dict[str, Any],
         cancel_token: Any = None,
         log_callback: Optional[Any] = None,
+        signals: Any | None = None,
     ) -> Dict[str, Any]:
         def _log(msg: str) -> None:
             if log_callback:
@@ -140,6 +141,37 @@ class RunnerGateway:
             _log(f"[RunnerGateway] Dataset size: {n} samples.")
             if n <= 0:
                 raise RuntimeError("Dataset is empty. Check dataset paths / instances file.")
+            
+            # 3.5) Wire UI progress signals and total_samples into cfg.eval.params
+            try:
+                # Get eval config from AppConfig
+                eval_cfg = getattr(cfg, "eval", None)
+
+                if eval_cfg is not None:
+                    # Get existing params dict (or create an empty one)
+                    params = getattr(eval_cfg, "params", None)
+                    if not isinstance(params, dict):
+                        # Assign an empty dict once – this should pass Pydantic validation
+                        params = {}
+                        try:
+                            eval_cfg.params = params  # type: ignore[attr-defined]
+                        except Exception:
+                            pass
+
+                    # From this point we mutate the dict IN-PLACE to avoid Pydantic re-validation
+                    if isinstance(params, dict):
+                        # Attach UI signals so runners can emit progress events
+                        if signals is not None:
+                            params["signals"] = signals
+
+                        # Expose dataset size so runners can compute progress percentage
+                        # ClassifierRunner uses this as "total_samples"
+                        if isinstance(n, int) and n > 0:
+                            params.setdefault("total_samples", n)
+            except Exception:
+                # Never fail the whole run because of progress wiring
+                pass
+
 
             # 4) Create job (optional)
             if model_id and bench_id:
@@ -164,6 +196,18 @@ class RunnerGateway:
             metrics, artifacts = self._normalize_result(raw)
             _log("[RunnerGateway] Evaluation completed.")
 
+            # NEW: bubble up run_id / run_dir from artifacts for UI / API
+            run_id: Optional[str] = None
+            run_dir: Optional[str] = None
+            if isinstance(artifacts, dict):
+                # Prefer explicit run_id/run_dir if the runner provides them
+                rid = artifacts.get("run_id") or artifacts.get("runid")
+                rdir = artifacts.get("run_dir") or artifacts.get("out_dir")
+                if rid is not None:
+                    run_id = str(rid)
+                if rdir is not None:
+                    run_dir = str(rdir)
+
             # 6) Ensure duration
             if "duration" not in metrics and isinstance(artifacts, dict) and artifacts.get("runtime_sec") is not None:
                 try:
@@ -187,6 +231,9 @@ class RunnerGateway:
                 try:
                     out_dir = Path("runs") / str(cfg.task) / str(cfg.benchmark_name) / str(int(time.time()))
                     out_dir.mkdir(parents=True, exist_ok=True)
+                    # If runner didn't supply run_dir – use our out_dir as fallback
+                    if run_dir is None:
+                        run_dir = str(out_dir)
                     self._create_artifact_robust(
                         job_id,
                         name="run_dir",
@@ -200,7 +247,6 @@ class RunnerGateway:
                     pass
                 self._save_job_results_robust(job_id=job_id, metrics=to_jsonable(metrics), status="completed")
                 _log(f"[RunnerGateway] Results saved to database (job_id: {job_id})")
-
             # 8) UI payload
             requested = list(getattr(getattr(cfg, "eval", None), "metrics", []) or [])
             return {
@@ -209,6 +255,9 @@ class RunnerGateway:
                 "requested_metrics": requested,
                 "metrics": metrics,
                 "artifacts": artifacts or {},
+                # NEW: expose run_id / run_dir for UI (RunnerScreen) and API clients
+                "run_id": run_id,
+                "run_dir": run_dir,
                 "meta": {
                     "model": self._model_label(cfg),
                     "format": _enum_to_str(getattr(getattr(cfg, "model", None), "format", "?")),
