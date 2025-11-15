@@ -133,11 +133,40 @@ class RunnerAPI:
 
     @staticmethod
     def _normalize_enum_value(value: Any) -> str:
-        """Convert enum or string value to lowercase database format."""
+        """
+        Convert enum or string value to lowercase database format.
+        Handles UI display names (e.g., "Plant Disease" -> "plant_disease").
+        """
         if value is None:
             return None
+        
+        # UI display name to database enum value mapping
+        display_to_db = {
+            "Weed": "weed",
+            "Plant Disease": "plant_disease",
+            "Fruit": "fruit",
+            "Low-altitude Drone Imagery": "uav",
+            # Also handle abbreviated forms (P1, P2, P3, P4)
+            "P1": "weed",
+            "P2": "plant_disease",
+            "P3": "fruit",
+            "P4": "uav",
+            # Handle task display names
+            "Classification": "classification",
+            "Detection": "detection",
+            "Segmentation": "segmentation",
+        }
+        
         # If it has a .value attribute (enum), use that
         if hasattr(value, "value"):
             return str(value.value).lower()
-        # Otherwise convert to string and lowercase
-        return str(value).lower()
+        
+        # Convert to string
+        val_str = str(value).strip()
+        
+        # Check if it's a display name that needs mapping
+        if val_str in display_to_db:
+            return display_to_db[val_str]
+        
+        # Otherwise lowercase and replace spaces with underscores
+        return val_str.lower().replace(" ", "_")
