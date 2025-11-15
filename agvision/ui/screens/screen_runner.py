@@ -186,8 +186,10 @@ class RunnerScreen(QWidget):
         self.cmb_view.currentIndexChanged.connect(self._on_view_changed)
         hb.addWidget(self.cmb_view)
         hb.addStretch(1)
-
-        hb.addStretch(1)
+        self.chk_show_current_only = QCheckBox("Show only current benchmark")
+        self.chk_show_current_only.setChecked(True)
+        self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
+        hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
         self.download_link = RunDownloadLink(self)
         self.download_link.setVisible(False)
         right_l.addWidget(self.download_link)
@@ -231,6 +233,20 @@ class RunnerScreen(QWidget):
             self.progress_panel.on_log(f"Image processing: {self.state.image_processing_algorithm or 'None'}")
         except Exception:
             pass
+
+    @pyqtSlot(int)
+    def _on_filter_toggle(self, _state: int) -> None:
+        """
+        Toggle the metrics table scope based on the checkbox state.
+        When checked: show rows only for the current benchmark.
+        When unchecked: show rows from all benchmarks.
+        """
+        mode = "current" if self.chk_show_current_only.isChecked() else "all"
+        # Defensive guard in case MetricsTable API changes:
+        if hasattr(self.metrics_table, "set_filter_mode"):
+            self.metrics_table.set_filter_mode(mode)
+        if hasattr(self.metrics_table, "set_current_benchmark"):
+            self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
 
     # ---------------- run lifecycle ----------------
 

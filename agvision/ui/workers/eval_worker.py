@@ -85,6 +85,18 @@ class EvalWorker(QRunnable):
                 self.signals.message.emit(
                     f"[EvalWorker] Model: path={self.auto_model.get('path','?')}, format={self.auto_model.get('format','?')}"
                 )
+
+
+            # --- Inject UI signals into overrides.eval.params so runners can emit progress ---
+            overrides = dict(self.overrides or {})
+            eval_cfg = dict(overrides.get("eval") or {})
+            params = dict(eval_cfg.get("params") or {})
+            # Pass the WorkerSignals instance down to the runners
+            params["signals"] = self.signals
+            eval_cfg["params"] = params
+            overrides["eval"] = eval_cfg
+            self.overrides = overrides
+            
             if _HAS_GATEWAY and RunnerGateway is not None:
                 # Delegate to the business layer; stream logs into the UI panel
                 gw = RunnerGateway()

@@ -140,6 +140,37 @@ class RunnerGateway:
             _log(f"[RunnerGateway] Dataset size: {n} samples.")
             if n <= 0:
                 raise RuntimeError("Dataset is empty. Check dataset paths / instances file.")
+            
+
+            # 3.5) Wire UI progress signals and total_samples into cfg.eval.params
+            try:
+                # Base params from cfg.eval (if exists)
+                eval_cfg = getattr(cfg, "eval", None)
+                params = dict(getattr(eval_cfg, "params", {}) or {})
+
+                # Merge overrides.eval.params (this is where EvalWorker injects signals)
+                ov_eval = (overrides or {}).get("eval") or {}
+                ov_params = ov_eval.get("params") or {}
+                params.update(ov_params)
+
+                # Expose dataset size so runners can compute progress percentage
+                # ClassifierRunner reads this as "total_samples"
+                if isinstance(n, int) and n > 0:
+                    params.setdefault("total_samples", n)
+                else:
+                    params.setdefault("total_samples", 0)
+
+                # Assign back into cfg.eval.params (pydantic/dataclass friendly)
+                if eval_cfg is not None:
+                    try:
+                        setattr(eval_cfg, "params", params)
+                    except Exception:
+                        # Fallback for dict-like eval config
+                        eval_cfg.params = params  # type: ignore[attr-defined]
+            except Exception:
+                # Never fail the whole run because of progress wiring
+                pass
+
 
             # 4) Create job (optional)
             if model_id and bench_id:
