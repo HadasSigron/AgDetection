@@ -665,6 +665,9 @@ class RunnerGateway:
         return str(action or "updated"), (str(bench_id) if bench_id else None)
 
     def _ensure_benchmark_id(self, *, cfg, benchmark_yaml: str) -> Optional[str]:
+        name = getattr(cfg, "benchmark_name", None) or Path(benchmark_yaml).stem
+        dom = getattr(getattr(cfg, "domain", None), "value", getattr(cfg, "domain", None))
+
         for fname in ("get_benchmark_by_path", "find_benchmark_by_path"):
             f = getattr(self.db, fname, None)
             if callable(f):
@@ -672,34 +675,19 @@ class RunnerGateway:
                 rid = self._as_id(rec)
                 if rid:
                     return rid
-        for fname in ("get_benchmark_by_name", "find_benchmark_by_name"):
-            f = getattr(self.db, fname, None)
-            if callable(f):
-                rec = f(getattr(cfg, "benchmark_name", None) or Path(benchmark_yaml).stem)
+
+        get_nd = getattr(self.db, "get_benchmark_by_name_domain", None)
+        if callable(get_nd) and name and dom:
+            try:
+                rec = get_nd(name, dom)
                 rid = self._as_id(rec)
                 if rid:
                     return rid
-        # create from YAML
-        try:
-            import yaml
-            data = yaml.safe_load(Path(benchmark_yaml).read_text(encoding="utf-8")) or {}
-        except Exception:
-            data = {}
-        creator = getattr(self.db, "create_benchmark", None)
-        if callable(creator):
-            bid, _ = creator(
-                name=str(getattr(cfg, "benchmark_name", None) or data.get("benchmark_name") or Path(benchmark_yaml).stem),
-                task=(getattr(getattr(cfg, "task", None), "value", getattr(cfg, "task", "detection"))),
-                domain=(getattr(getattr(cfg, "domain", None), "value", getattr(cfg, "domain", "plant_disease"))),
-                path=str(benchmark_yaml),
-                dataset_config=data.get("dataset"),
-                eval_config=data.get("eval"),
-                metadata=data,
-                dataset_kind=str((data.get("dataset") or {}).get("kind", "unknown")),
-                created_by=None,
-            )
-            return str(bid) if bid else None
+            except Exception:
+                pass
+
         return None
+
 
     def _save_job_results_robust(self, *, job_id: str, metrics: Dict[str, Any], status: str = "completed") -> None:
         # primary

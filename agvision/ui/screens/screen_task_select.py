@@ -155,11 +155,11 @@ class TaskSelectScreen(QWidget):
                 return tab
 
             fallback = {
-                "WEED": "Weed",
-                "WEED_DETECTION": "Weed",
-                "PLANT_DISEASE": "Plant Disease",
+                "WEED": "weed",
+                "WEED_DETECTION": "weed",
+                "PLANT_DISEASE": "plant_disease",
                 "FRUIT": "Fruit",
-                "UAV_LOW_ALT": "Low-altitude Drone Imagery",
+                "UAV_LOW_ALT": "uav",
             }
             return fallback.get(key_up)
         except Exception:

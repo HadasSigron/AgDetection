@@ -13,7 +13,7 @@ from ui.components.run_download_link import RunDownloadLink
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
-    QHBoxLayout, QPushButton, QComboBox, QCheckBox
+    QHBoxLayout, QPushButton, QComboBox, QCheckBox, QFileDialog
 )
 
 from agvision.ui.state.app_state import AppState
@@ -188,10 +188,26 @@ class RunnerScreen(QWidget):
         self.cmb_view.currentIndexChanged.connect(self._on_view_changed)
         hb.addWidget(self.cmb_view)
         hb.addStretch(1)
+        
         self.chk_show_current_only = QCheckBox("Show only current benchmark")
         self.chk_show_current_only.setChecked(True)
         self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
-        hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
+        hb.addWidget(self.chk_show_current_only)
+        hb.addStretch(1)
+
+        # --- Export buttons (NEW) ---
+        self.btn_export_current = QPushButton("Export Benchmark", self)
+        self.btn_export_current.setToolTip("Export current benchmark (latest job per model) to Excel")
+        self.btn_export_current.clicked.connect(self._on_export_current_benchmark)
+        self.btn_export_current.setEnabled(False)
+        hb.addWidget(self.btn_export_current)
+
+        self.btn_export_all_domain = QPushButton("Export Domain", self)
+        self.btn_export_all_domain.setToolTip("Export all benchmarks in current domain to Excel")
+        self.btn_export_all_domain.clicked.connect(self._on_export_all_benchmarks_in_domain)
+        self.btn_export_all_domain.setEnabled(False)
+        hb.addWidget(self.btn_export_all_domain)
+
         self.download_link = RunDownloadLink(self)
         self.download_link.setVisible(False)
         right_l.addWidget(self.download_link)
@@ -223,6 +239,7 @@ class RunnerScreen(QWidget):
         self.benchmark_picker.on_domain_changed()
         self.metrics_table.set_current_benchmark(None)
         self._refresh_metrics_view()
+        self._update_export_button_states()
 
     def _on_view_changed(self, _idx: int) -> None:
         self._refresh_metrics_view()
@@ -249,6 +266,108 @@ class RunnerScreen(QWidget):
             self.metrics_table.set_filter_mode(mode)
         if hasattr(self.metrics_table, "set_current_benchmark"):
             self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+
+    # ============== Export handlers (NEW) ==============
+
+    @pyqtSlot()
+    def _on_export_current_benchmark(self) -> None:
+        """
+        Export the current benchmark (latest job per model) to Excel.
+        Prompts user for file location, then calls RunnerAPI to perform the export.
+        """
+        benchmark_id = getattr(self.state, "benchmark_id", None)
+        if not benchmark_id:
+            QMessageBox.warning(self, "Export Error", "No benchmark selected.")
+            return
+
+        # Propose a filename based on benchmark info
+        benchmark_info = getattr(self.state, "benchmark_summary", {})
+        bench_name = benchmark_info.get("name", "benchmark").replace(" ", "_").replace("/", "-")
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        default_filename = f"benchmark_{bench_name}_latest-per-model_{timestamp}.xlsx"
+
+        # Show save dialog
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Current Benchmark",
+            default_filename,
+            "Excel Files (*.xlsx);;All Files (*)",
+        )
+
+        if not file_path:
+            return  # User cancelled
+
+        try:
+            runner: RunnerAPI = self.state.runner
+            runner.export_current_benchmark_to_excel(file_path, benchmark_id)
+            QMessageBox.information(self, "Export Success", f"Benchmark exported to:\n{file_path}")
+        except ValueError as e:
+            QMessageBox.warning(self, "Export Error", f"No data to export:\n{e}")
+        except RuntimeError as e:
+            QMessageBox.critical(self, "Export Error", f"Excel library not available:\n{e}")
+        except Exception as e:
+            QMessageBox.critical(self, "Export Error", f"Failed to export benchmark:\n{e}")
+
+    @pyqtSlot()
+    def _on_export_all_benchmarks_in_domain(self) -> None:
+        """
+        Export all benchmarks in the current domain to a single Excel file.
+        Prompts user for file location, then calls RunnerAPI to perform the export.
+        """
+        domain = getattr(self.state, "domain", None)
+        task_type = getattr(self.state, "taskType", None)
+
+        if not domain or not task_type:
+            QMessageBox.warning(self, "Export Error", "No domain or task selected.")
+            return
+
+        # Propose a filename
+        domain_str = str(domain).lower().replace(" ", "_").replace("/", "-")
+        task_str = str(task_type).lower().replace(" ", "_")
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        default_filename = f"domain_{domain_str}_task_{task_str}_latest-per-model_{timestamp}.xlsx"
+
+        # Show save dialog
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export All Benchmarks in Domain",
+            default_filename,
+            "Excel Files (*.xlsx);;All Files (*)",
+        )
+
+        if not file_path:
+            return  # User cancelled
+
+        try:
+            runner: RunnerAPI = self.state.runner
+            runner.export_all_benchmarks_in_domain_to_excel(file_path, domain=domain, task=task_type)
+            QMessageBox.information(self, "Export Success", f"Domain exported to:\n{file_path}")
+        except ValueError as e:
+            QMessageBox.warning(self, "Export Error", f"No data to export:\n{e}")
+        except RuntimeError as e:
+            QMessageBox.critical(self, "Export Error", f"Excel library not available:\n{e}")
+        except Exception as e:
+            QMessageBox.critical(self, "Export Error", f"Failed to export benchmarks:\n{e}")
+
+    # ============== Enable/disable export buttons based on state ==============
+
+    def _update_export_button_states(self) -> None:
+        """
+        Update the enabled state of export buttons based on current state.
+        Called after metrics refresh or state changes.
+        """
+        # Enable "Export Benchmark" button if benchmark is selected
+        has_benchmark = getattr(self.state, "benchmark_id", None) is not None
+        self.btn_export_current.setEnabled(has_benchmark)
+
+        # Enable "Export Domain" button if domain and task are set
+        has_domain = getattr(self.state, "domain", None) is not None
+        has_task = getattr(self.state, "taskType", None) is not None
+        self.btn_export_all_domain.setEnabled(has_domain and has_task)
+
+    # ============== End Export handlers ==============
 
     # ---------------- run lifecycle ----------------
 
@@ -553,6 +672,9 @@ class RunnerScreen(QWidget):
                 self.progress_panel.on_log(f"[UI] history load error: {e}")
             except Exception:
                 pass
+
+        # Update export button states after loading data
+        self._update_export_button_states()
 #to check
     def _build_eval_params(self, image_outputs: Optional[list[str]] = None) -> tuple[dict, dict]:
         """
@@ -568,9 +690,19 @@ class RunnerScreen(QWidget):
             "imgsz": int(getattr(self.state, "imgsz", 640) or 640),
         }
 
-        # Domain override from tabs
-        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-        dom = dom_map.get(self.state.domain, "plant_disease")
+        # --- FIX 1: correct domain mapping ---
+        dom_map = {
+            "P1": "weed",
+            "P2": "plant_disease",
+            "P3": "fruit",
+            "P4": "uav",
+            "Weed": "weed",
+            "Plant Disease": "plant_disease",
+            "Fruit": "fruit",
+            "Low-altitude Drone Imagery": "uav",
+        }
+        raw_dom = getattr(self.state, "domain", None) or "Fruit"
+        dom = dom_map.get(raw_dom, "fruit")
 
         # Device/batch overrides + domain
         dev = (self.state.device or "Auto").strip().lower()
@@ -586,7 +718,14 @@ class RunnerScreen(QWidget):
         if image_outputs:
             overrides["image_processing"] = {"outputs": list(image_outputs)}
 
+        # --- FIX 2: pass current benchmark id to RunnerGateway ---
+        b_id = getattr(self.state, "benchmark_id", None)
+        if b_id:
+            overrides.setdefault("benchmark", {})
+            overrides["benchmark"]["id"] = str(b_id)
+
         return auto_model, overrides
+
 #ppp
 #to check
     def _start_eval_worker(self, image_outputs: Optional[list[str]] = None) -> None:
