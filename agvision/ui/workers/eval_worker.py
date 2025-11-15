@@ -108,6 +108,7 @@ class EvalWorker(QRunnable):
                     model_name=self.model_name,
                     overrides=self.overrides or {},
                     cancel_token=self.cancel_token,
+                    
                 )
             else:
                 raise ImportError("No RunnerGateway or RunnerAPI available for EvalWorker.")
