@@ -102,6 +102,21 @@ def _seconds_between(started_at: Any, completed_at: Any) -> Optional[float]:
         return None
 
 
+def _format_job_time(val: Any) -> str:
+    """Format job timestamp value into a human-readable string."""
+    if not val:
+        return "-"
+    try:
+        if isinstance(val, str):
+            return datetime.fromisoformat(val).strftime("%Y-%m-%d %H:%M:%S")
+        if hasattr(val, "strftime"):
+            return val.strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        pass
+    return str(val)
+
+
+
 class RunnerScreen(QWidget):
     """
     Main runner screen.
@@ -495,7 +510,25 @@ class RunnerScreen(QWidget):
             normalized = []
             for r in rows:
                 dur = _seconds_between(r.get("started_at"), r.get("completed_at"))
-                meta = {"model": r.get("model_id", "?"), "format": "-", "arch": "-", "duration": dur if dur is not None else "-"}
+                meta = {
+                    "date": _format_job_time(
+                        r.get("completed_at")
+                        or r.get("started_at")
+                        or r.get("created_at")
+                    ),
+                    "model": (
+                        r.get("model_name")
+                        or r.get("model_label")
+                        or r.get("model")
+                        or r.get("model_path")
+                        or r.get("model_id", "?")
+                    ),
+                    "format": r.get("model_format")
+                    or r.get("format")
+                    or "?",
+                    "arch": r.get("model_arch") or r.get("arch") or "?",
+                    "duration": dur if dur is not None else "-",
+                }
                 metrics = r.get("metrics", {}) or {}
                 normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
 

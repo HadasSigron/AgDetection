@@ -85,6 +85,8 @@ class EvalWorker(QRunnable):
                 self.signals.message.emit(
                     f"[EvalWorker] Model: path={self.auto_model.get('path','?')}, format={self.auto_model.get('format','?')}"
                 )
+
+
             if _HAS_GATEWAY and RunnerGateway is not None:
                 # Delegate to the business layer; stream logs into the UI panel
                 gw = RunnerGateway()
@@ -95,6 +97,7 @@ class EvalWorker(QRunnable):
                     overrides=self.overrides,
                     cancel_token=self.cancel_token,
                     log_callback=self.signals.message.emit,
+                    signals=self.signals
                 )
             elif RunnerAPI is not None:
                 # Fallback: old behavior using RunnerAPI facade
