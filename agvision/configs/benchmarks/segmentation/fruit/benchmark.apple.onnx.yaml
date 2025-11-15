@@ -4,7 +4,7 @@
 
 task: segmentation
 domain: fruit
-benchmark_name: "Apple-5-Samples-ONNX"
+benchmark_name: "Apple-360"
 
 dataset:
   kind: masks_segmentation
