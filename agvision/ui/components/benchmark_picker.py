@@ -20,23 +20,41 @@ logger = logging.getLogger(__name__)
 
 
 def _normalize_domain(domain_val: Any) -> Optional[Domain]:
-    """Accept UI codes (P1..P4), enum, or plain string → Domain enum or None."""
+    """Accept UI codes (P1..P4), nice labels, enum, or plain string → Domain enum or None."""
     if domain_val is None:
         return None
     if isinstance(domain_val, Domain):
         return domain_val
     if isinstance(domain_val, str):
         s = domain_val.strip()
-        p_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-        if s in p_map:
-            return Domain(p_map[s])
+
+        alias_map = {
+            "P1": "weed",
+            "P2": "plant_disease",
+            "P3": "fruit",
+            "P4": "uav",
+            "Weed": "weed",
+            "Plant Disease": "plant_disease",
+            "Fruit": "fruit",
+            "Low-altitude Drone Imagery": "uav",
+        }
+
+        mapped = alias_map.get(s) or alias_map.get(s.upper())
+        if mapped:
+            try:
+                return Domain(mapped)
+            except Exception:
+                pass
+
         try:
-            return Domain(s.lower())
+            return Domain(s.lower().replace(" ", "_"))
         except Exception:
             logger.warning(f"Unknown domain string: {domain_val!r}")
             return None
+
     logger.warning(f"Unsupported domain type: {type(domain_val)}")
     return None
+
 
 
 def _normalize_task(task_val: Any) -> Optional[TaskType]:

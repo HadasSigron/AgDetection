@@ -1,0 +1,35 @@
+# Benchmark Configuration: Apple Binary Segmentation with GrabCut
+# Classical algorithm baseline for comparison with AI models
+# Task: Binary segmentation (apple vs background)
+
+task: segmentation
+domain: fruit
+benchmark_name: "Apple-GrabCut-Baseline"
+
+dataset:
+  kind: masks_segmentation
+  root: agvision/data/benchmarks/segmentation/apple-binary-segmentation
+  img_dir: images
+  mask_dir: masks
+  classes: [background]  # Binary: apple (foreground) vs background
+  transforms:
+    resize: [640, 640]
+
+# GrabCut as a "model" - classical algorithm for baseline comparison
+model:
+  format: grabcut  # 👈 This tells the system to use GrabCut algorithm
+  name: "GrabCut-Baseline"
+  extra:
+    grabcut_iters: 5        # Number of GrabCut iterations
+    rect_multiplier: 0.6    # Rectangle size for initialization (0.6 = 60% of image)
+
+eval:
+  batch_size: 1
+  num_workers: 1
+  device: cpu
+  metrics: [miou, dice, pixel_accuracy, precision, recall, f1]
+
+paths:
+  runs_root: runs
+
+

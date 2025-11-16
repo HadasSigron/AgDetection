@@ -72,7 +72,7 @@ class ModelUploader(QWidget):
             self,
             "Select model file",
             "",
-            "Models (*.onnx *.pt *.pth *.engine);;All files (*)"
+            "Models (*.onnx *.pt *.pth *.engine *.model);;All files (*)"
         )
         if not path:
             return
@@ -90,8 +90,15 @@ class ModelUploader(QWidget):
 
             self.state.model_format = fmt
             self.state.model_arch = arch
-            self.ed_format.setText("Torch/PyTorch" if fmt == "pytorch" else (fmt or ""))
+            # Display friendly format names
+            fmt_display = {
+                "pytorch": "Torch/PyTorch",
+                "grabcut": "GrabCut (Classical)",
+                "onnx": "ONNX",
+            }.get(fmt, fmt or "")
+            self.ed_format.setText(fmt_display)
             self.ed_arch.setText(arch or "")
+            self.lbl_info.setText(f"{p.name} • {self.state.model_size or '?'} bytes")
         else:
             fmt_manual = self._canonical_format(self.ed_format.text())
             self.state.model_format = fmt_manual
@@ -158,6 +165,7 @@ class ModelUploader(QWidget):
             "onnx": "onnx",
             "tensorrt": "tensorrt",
             "timm": "timm",
+            "grabcut": "grabcut",
         }
         return m.get(str(s).strip().lower())
 
@@ -168,12 +176,18 @@ class ModelUploader(QWidget):
             ".pth": "pytorch",
             ".onnx": "onnx",
             ".engine": "tensorrt",
+            ".model": "grabcut",
         }
         return mapping.get(suffix)
 
     @staticmethod
     def _guess_arch_from_name(name: str) -> Optional[str]:
         n = name.lower()
+        
+        # Special case: GrabCut
+        if "grabcut" in n:
+            return "grabcut"
+        
         m = re.search(r"(yolov[0-9]+[nxslmxy]?)", n)
         if m:
             arch = m.group(1)
@@ -185,6 +199,7 @@ class ModelUploader(QWidget):
             r"(resnet\d+)",
             r"(efficientnet[-_]?b\d+)",
             r"(unet)",
+            r"(u2net)",
             r"(vit[-_]?b?\d*)",
             r"(swin[-_]?t|swin[-_]?b|swin[-_]?l)",
             r"(mobilenetv2|mobilenetv3)",

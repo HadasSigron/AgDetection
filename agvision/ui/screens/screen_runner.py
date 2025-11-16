@@ -13,7 +13,7 @@ from ui.components.run_download_link import RunDownloadLink
 from PyQt6.QtCore import Qt, pyqtSlot, pyqtSignal, QThreadPool
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QTabWidget, QSplitter, QMessageBox,
-    QHBoxLayout, QPushButton, QComboBox, QCheckBox
+    QHBoxLayout, QPushButton, QComboBox, QCheckBox, QFileDialog
 )
 
 from agvision.ui.state.app_state import AppState
@@ -32,6 +32,7 @@ from agvision.core.background.cancel_token import CancelToken
 # UI talks only with RunnerAPI (no DB client in UI)
 from agvision.core.runners.api import RunnerAPI
 from PyQt6.QtCore import pyqtSlot
+
 
 
 def _segmentation_aliases() -> dict[str, str]:
@@ -101,6 +102,21 @@ def _seconds_between(started_at: Any, completed_at: Any) -> Optional[float]:
         return None
 
 
+def _format_job_time(val: Any) -> str:
+    """Format job timestamp value into a human-readable string."""
+    if not val:
+        return "-"
+    try:
+        if isinstance(val, str):
+            return datetime.fromisoformat(val).strftime("%Y-%m-%d %H:%M:%S")
+        if hasattr(val, "strftime"):
+            return val.strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        pass
+    return str(val)
+
+
+
 class RunnerScreen(QWidget):
     """
     Main runner screen.
@@ -153,9 +169,10 @@ class RunnerScreen(QWidget):
         self.benchmark_picker = BenchmarkPicker(self.state)
         self.run_controls = RunControls(self.state)
         self.run_controls.run_requested.connect(self._on_run)
+        self.run_controls.continue_requested.connect(self._on_continue)
         self.run_controls.stop_requested.connect(self._on_stop)
         self.resources_panel = ResourcesPanel()
-
+      
         left_l.addWidget(self.model_uploader)
         left_l.addWidget(self.benchmark_picker)
         left_l.addWidget(self.run_controls)
@@ -171,10 +188,26 @@ class RunnerScreen(QWidget):
         self.cmb_view.currentIndexChanged.connect(self._on_view_changed)
         hb.addWidget(self.cmb_view)
         hb.addStretch(1)
+        
         self.chk_show_current_only = QCheckBox("Show only current benchmark")
         self.chk_show_current_only.setChecked(True)
         self.chk_show_current_only.stateChanged.connect(self._on_filter_toggle)
-        hb.addWidget(self.chk_show_current_only); hb.addStretch(1)
+        hb.addWidget(self.chk_show_current_only)
+        hb.addStretch(1)
+
+        # --- Export buttons (NEW) ---
+        self.btn_export_current = QPushButton("Export Benchmark", self)
+        self.btn_export_current.setToolTip("Export current benchmark (latest job per model) to Excel")
+        self.btn_export_current.clicked.connect(self._on_export_current_benchmark)
+        self.btn_export_current.setEnabled(False)
+        hb.addWidget(self.btn_export_current)
+
+        self.btn_export_all_domain = QPushButton("Export Domain", self)
+        self.btn_export_all_domain.setToolTip("Export all benchmarks in current domain to Excel")
+        self.btn_export_all_domain.clicked.connect(self._on_export_all_benchmarks_in_domain)
+        self.btn_export_all_domain.setEnabled(False)
+        hb.addWidget(self.btn_export_all_domain)
+
         self.download_link = RunDownloadLink(self)
         self.download_link.setVisible(False)
         right_l.addWidget(self.download_link)
@@ -206,6 +239,7 @@ class RunnerScreen(QWidget):
         self.benchmark_picker.on_domain_changed()
         self.metrics_table.set_current_benchmark(None)
         self._refresh_metrics_view()
+        self._update_export_button_states()
 
     def _on_view_changed(self, _idx: int) -> None:
         self._refresh_metrics_view()
@@ -232,6 +266,108 @@ class RunnerScreen(QWidget):
             self.metrics_table.set_filter_mode(mode)
         if hasattr(self.metrics_table, "set_current_benchmark"):
             self.metrics_table.set_current_benchmark(getattr(self.state, "benchmark_id", None))
+
+    # ============== Export handlers (NEW) ==============
+
+    @pyqtSlot()
+    def _on_export_current_benchmark(self) -> None:
+        """
+        Export the current benchmark (latest job per model) to Excel.
+        Prompts user for file location, then calls RunnerAPI to perform the export.
+        """
+        benchmark_id = getattr(self.state, "benchmark_id", None)
+        if not benchmark_id:
+            QMessageBox.warning(self, "Export Error", "No benchmark selected.")
+            return
+
+        # Propose a filename based on benchmark info
+        benchmark_info = getattr(self.state, "benchmark_summary", {})
+        bench_name = benchmark_info.get("name", "benchmark").replace(" ", "_").replace("/", "-")
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        default_filename = f"benchmark_{bench_name}_latest-per-model_{timestamp}.xlsx"
+
+        # Show save dialog
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Current Benchmark",
+            default_filename,
+            "Excel Files (*.xlsx);;All Files (*)",
+        )
+
+        if not file_path:
+            return  # User cancelled
+
+        try:
+            runner: RunnerAPI = self.state.runner
+            runner.export_current_benchmark_to_excel(file_path, benchmark_id)
+            QMessageBox.information(self, "Export Success", f"Benchmark exported to:\n{file_path}")
+        except ValueError as e:
+            QMessageBox.warning(self, "Export Error", f"No data to export:\n{e}")
+        except RuntimeError as e:
+            QMessageBox.critical(self, "Export Error", f"Excel library not available:\n{e}")
+        except Exception as e:
+            QMessageBox.critical(self, "Export Error", f"Failed to export benchmark:\n{e}")
+
+    @pyqtSlot()
+    def _on_export_all_benchmarks_in_domain(self) -> None:
+        """
+        Export all benchmarks in the current domain to a single Excel file.
+        Prompts user for file location, then calls RunnerAPI to perform the export.
+        """
+        domain = getattr(self.state, "domain", None)
+        task_type = getattr(self.state, "taskType", None)
+
+        if not domain or not task_type:
+            QMessageBox.warning(self, "Export Error", "No domain or task selected.")
+            return
+
+        # Propose a filename
+        domain_str = str(domain).lower().replace(" ", "_").replace("/", "-")
+        task_str = str(task_type).lower().replace(" ", "_")
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        default_filename = f"domain_{domain_str}_task_{task_str}_latest-per-model_{timestamp}.xlsx"
+
+        # Show save dialog
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export All Benchmarks in Domain",
+            default_filename,
+            "Excel Files (*.xlsx);;All Files (*)",
+        )
+
+        if not file_path:
+            return  # User cancelled
+
+        try:
+            runner: RunnerAPI = self.state.runner
+            runner.export_all_benchmarks_in_domain_to_excel(file_path, domain=domain, task=task_type)
+            QMessageBox.information(self, "Export Success", f"Domain exported to:\n{file_path}")
+        except ValueError as e:
+            QMessageBox.warning(self, "Export Error", f"No data to export:\n{e}")
+        except RuntimeError as e:
+            QMessageBox.critical(self, "Export Error", f"Excel library not available:\n{e}")
+        except Exception as e:
+            QMessageBox.critical(self, "Export Error", f"Failed to export benchmarks:\n{e}")
+
+    # ============== Enable/disable export buttons based on state ==============
+
+    def _update_export_button_states(self) -> None:
+        """
+        Update the enabled state of export buttons based on current state.
+        Called after metrics refresh or state changes.
+        """
+        # Enable "Export Benchmark" button if benchmark is selected
+        has_benchmark = getattr(self.state, "benchmark_id", None) is not None
+        self.btn_export_current.setEnabled(has_benchmark)
+
+        # Enable "Export Domain" button if domain and task are set
+        has_domain = getattr(self.state, "domain", None) is not None
+        has_task = getattr(self.state, "taskType", None) is not None
+        self.btn_export_all_domain.setEnabled(has_domain and has_task)
+
+    # ============== End Export handlers ==============
 
     # ---------------- run lifecycle ----------------
 
@@ -454,11 +590,11 @@ class RunnerScreen(QWidget):
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
-    def _on_finished(self, _result: Dict[str, Any]) -> None:
-        self.run_controls.set_running(False)
-        self.worker = None
-        self.signals = None
-        self.progress_panel.on_log("\u2705 Completed.")
+    # def _on_finished(self, _result: Dict[str, Any]) -> None:
+    #     self.run_controls.set_running(False)
+    #     self.worker = None
+    #     self.signals = None
+    #     self.progress_panel.on_log("\u2705 Completed.")
 
     def _is_local_mode_forced(self) -> bool:
         """Check if local mode is explicitly forced."""
@@ -493,7 +629,25 @@ class RunnerScreen(QWidget):
             normalized = []
             for r in rows:
                 dur = _seconds_between(r.get("started_at"), r.get("completed_at"))
-                meta = {"model": r.get("model_id", "?"), "format": "-", "arch": "-", "duration": dur if dur is not None else "-"}
+                meta = {
+                    "date": _format_job_time(
+                        r.get("completed_at")
+                        or r.get("started_at")
+                        or r.get("created_at")
+                    ),
+                    "model": (
+                        r.get("model_name")
+                        or r.get("model_label")
+                        or r.get("model")
+                        or r.get("model_path")
+                        or r.get("model_id", "?")
+                    ),
+                    "format": r.get("model_format")
+                    or r.get("format")
+                    or "?",
+                    "arch": r.get("model_arch") or r.get("arch") or "?",
+                    "duration": dur if dur is not None else "-",
+                }
                 metrics = r.get("metrics", {}) or {}
                 normalized.append({"meta": meta, "metrics": metrics, "benchmark": str(b_id)})
 
@@ -518,6 +672,9 @@ class RunnerScreen(QWidget):
                 self.progress_panel.on_log(f"[UI] history load error: {e}")
             except Exception:
                 pass
+
+        # Update export button states after loading data
+        self._update_export_button_states()
 #to check
     def _build_eval_params(self, image_outputs: Optional[list[str]] = None) -> tuple[dict, dict]:
         """
@@ -533,9 +690,19 @@ class RunnerScreen(QWidget):
             "imgsz": int(getattr(self.state, "imgsz", 640) or 640),
         }
 
-        # Domain override from tabs
-        dom_map = {"P1": "weed", "P2": "plant_disease", "P3": "fruit", "P4": "uav"}
-        dom = dom_map.get(self.state.domain, "plant_disease")
+        # --- FIX 1: correct domain mapping ---
+        dom_map = {
+            "P1": "weed",
+            "P2": "plant_disease",
+            "P3": "fruit",
+            "P4": "uav",
+            "Weed": "weed",
+            "Plant Disease": "plant_disease",
+            "Fruit": "fruit",
+            "Low-altitude Drone Imagery": "uav",
+        }
+        raw_dom = getattr(self.state, "domain", None) or "Fruit"
+        dom = dom_map.get(raw_dom, "fruit")
 
         # Device/batch overrides + domain
         dev = (self.state.device or "Auto").strip().lower()
@@ -551,7 +718,14 @@ class RunnerScreen(QWidget):
         if image_outputs:
             overrides["image_processing"] = {"outputs": list(image_outputs)}
 
+        # --- FIX 2: pass current benchmark id to RunnerGateway ---
+        b_id = getattr(self.state, "benchmark_id", None)
+        if b_id:
+            overrides.setdefault("benchmark", {})
+            overrides["benchmark"]["id"] = str(b_id)
+
         return auto_model, overrides
+
 #ppp
 #to check
     def _start_eval_worker(self, image_outputs: Optional[list[str]] = None) -> None:
@@ -712,6 +886,53 @@ class RunnerScreen(QWidget):
 
         self._preproc_cancel_event = None
         self._preproc_worker = None
+        
+
+    def _on_continue(self) -> None:
+        """
+        Continue a previous run using self.state.run_id.
+        We just re-use the same EvalWorker, but add eval.resume_run_id in overrides.
+        """
+        if not self._require_ready():
+            return
+        if self.worker is not None:
+            QMessageBox.information(self, "Run in progress", "A run is already active.")
+            return
+
+        resume_id = getattr(self.state, "run_id", None)
+        if not resume_id:
+            QMessageBox.warning(self, "No paused run", "No previous run_id found to continue.")
+            return
+
+        try:
+            resume_id = int(resume_id)
+        except Exception:
+            QMessageBox.warning(self, "Invalid run_id", f"Invalid run_id: {resume_id}")
+            return
+
+        # Build params as usual, then inject resume_run_id
+        auto_model, overrides = self._build_eval_params()
+        overrides.setdefault("eval", {})
+        overrides["eval"]["resume_run_id"] = resume_id
+        self.progress_panel.on_log(f"[UI] Continuing previous run (id={resume_id})")
+
+        self.cancel = CancelToken()
+        self.worker = create_worker(
+            benchmark_yaml=str(self.state.benchmark_yaml),
+            auto_model=auto_model,
+            overrides=overrides,
+            cancel_token=self.cancel,
+            force_local=self._is_local_mode_forced(),
+        )
+        self.signals = self.worker.signals
+        self.signals.progress.connect(self.progress_panel.on_progress)
+        self.signals.message.connect(self.progress_panel.on_log)
+        self.signals.error.connect(self.progress_panel.on_log)
+        self.signals.result.connect(self._on_worker_result)
+        self.signals.finished.connect(self._on_finished)
+        QThreadPool.globalInstance().start(self.worker)
+
+        self.run_controls.set_running(True)
 
     def _on_stop(self) -> None:
         if getattr(self, "_preproc_cancel_event", None):
@@ -754,23 +975,10 @@ class RunnerScreen(QWidget):
 
             self._refresh_metrics_view()
 
-
-            # Meta columns
-            meta = {
-                "model": self.state.model_file,
-                "format": self.state.model_format or "?",
-                "arch": self.state.model_arch or "?",
-            }
-
-            # Append a single row for this run
-            self.metrics_table.append_result(
-                meta,
-                metrics_for_table,
-                getattr(self.state, "benchmark_id", None),
-            )
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
+    
     def _on_finished(self, result: Dict[str, Any]) -> None:
         """
         End-of-run cleanup and one-click artifacts download link activation.
@@ -782,21 +990,54 @@ class RunnerScreen(QWidget):
         self.signals = None
         self.progress_panel.on_log("\u2705 Completed.")
 
+        result = result or {}
+        artifacts = result.get("artifacts") or {}
+
+        rid = result.get("run_id") or artifacts.get("run_id")
+
+        processed_raw = artifacts.get("processed", "0")
+        total_raw = artifacts.get("total", "0")
+        try:
+            processed = int(processed_raw or 0)
+        except Exception:
+            processed = 0
+        try:
+            total = int(total_raw or 0)
+        except Exception:
+            total = 0
+
+        can_resume = bool(rid) and total > 0 and processed < total
+
+        try:
+            if can_resume:
+                self.state.run_id = rid
+                if hasattr(self.run_controls, "set_can_continue"):
+                    self.run_controls.set_can_continue(True)
+                self.progress_panel.on_log(
+                    f"[UI] Saved run_id={rid} for resume (processed={processed}/{total})."
+                )
+            else:
+                self.state.run_id = None
+                if hasattr(self.run_controls, "set_can_continue"):
+                    self.run_controls.set_can_continue(False)
+                self.progress_panel.on_log(
+                    f"[UI] No resume available (processed={processed}/{total})."
+                )
+        except Exception as e:
+            self.progress_panel.on_log(f"[UI] Could not store run_id: {e}")
 
         # ---- Activate the one-click download link (current run only) ----
         try:
-            run_id = (result or {}).get("run_id") or getattr(self.state, "run_id", None)
-            run_dir = (result or {}).get("run_dir") or getattr(self.state, "run_dir", None)
+            run_id = result.get("run_id") or artifacts.get("run_id") or getattr(self.state, "run_id", None)
+            run_dir = result.get("run_dir") or artifacts.get("run_dir") or getattr(self.state, "run_dir", None)
             if run_id and run_dir:
                 from pathlib import Path
                 self.download_link.show_for_run(str(run_id), Path(str(run_dir)))
                 self.download_link.setVisible(True)
             else:
-                # Optional: log why the link is not shown
                 self.progress_panel.on_log("[UI] Download link not armed: missing run_id/run_dir")
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Failed to arm download link: {e}")
-
 
     # ---------------- external API ----------------
 

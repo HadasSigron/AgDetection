@@ -1,0 +1,4 @@
+# GrabCut Model Marker File
+# This file is used to identify GrabCut as a model in the UI.
+# GrabCut doesn't require actual weights - it's an algorithm-based model.
+

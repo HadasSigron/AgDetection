@@ -98,20 +98,17 @@ _minio_data/
 runs/
 results.jsonl
 
-agvision/data/
+agvision/data/benchmarks/
+agvision/data/images/
+agvision/data/registry.sqlite
+
 !agvision/data/.gitkeepagvision/postgresql.exe
 
-*.exe
-
-agvision/postgresql.exe
 
 *.exe
 
 agvision/postgresql.exe
 
-*.exe
-
-agvision/postgresql.exe
 
 *.ex
 
@@ -119,7 +116,6 @@ agvision/postgresql.exe
 _minio_data/
 agvision/tests/data/
 tests/data/
-
 
 .env
 _minio_data/

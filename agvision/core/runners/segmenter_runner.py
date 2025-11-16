@@ -110,7 +110,16 @@ def _extract_path_and_gt(sample: Any) -> Tuple[Optional[str], Optional[str], int
     if not isinstance(meta, dict):
         return None, None, -1
 
-    sid = int(meta.get("id", -1))
+    # Handle both int and string IDs
+    raw_id = meta.get("id", -1)
+    if isinstance(raw_id, int):
+        sid = raw_id
+    elif isinstance(raw_id, str):
+        # Keep string IDs as-is, or convert to hash if needed for storage
+        sid = raw_id
+    else:
+        sid = -1
+    
     img = meta.get("path") or meta.get("image_path") or meta.get("img_path")
     gt = meta.get("mask_path") or meta.get("gt_mask_path") or meta.get("mask") or meta.get("gt") or meta.get("seg_mask_path")
     return (str(img) if img else None, str(gt) if gt else None, sid)
@@ -173,6 +182,26 @@ def _load_segmenter_with_onnx(cfg: AppConfig) -> Any:
     """ONNX-first loader; falls back to original weights via registry."""
     if cfg.model.format == ModelFormat.script:
         return _build_segmenter_from_script(cfg)
+    
+    # Check if format is "grabcut" (special case, doesn't need weights file)
+    fmt_str = str(cfg.model.format.value if hasattr(cfg.model.format, "value") else cfg.model.format).lower()
+    if fmt_str == "grabcut":
+        # Load GrabCut segmenter (classical algorithm as a model)
+        params = dict(getattr(cfg.eval, "params", {}) or {})
+        model_params = dict(getattr(cfg.model, "extra", {}) or {})
+        
+        # Get parameters from model.extra or eval.params
+        grabcut_iters = int(model_params.get("grabcut_iters", params.get("grabcut_iters", 5)))
+        rect_multiplier = float(model_params.get("rect_multiplier", params.get("rect_multiplier", 0.6)))
+        device = (getattr(cfg.eval, "device", None) or "cpu").lower()
+        
+        return load_segmenter({
+            "kind": "grabcut",  # Tell registry to use grabcut loader
+            "model_path": "grabcut",  # Dummy path for compatibility
+            "device": device,
+            "grabcut_iters": grabcut_iters,
+            "rect_multiplier": rect_multiplier,
+        })
 
     weights_obj = getattr(cfg.model, "weights", None) or getattr(cfg.model, "path", None)
     if not weights_obj:
@@ -277,21 +306,30 @@ class SegmenterRunner(BaseRunner):
 
         # (A) Eval-only path: compute metrics from provided predictions.json
         eval_params = getattr(getattr(cfg, "eval", None), "params", {}) or {}
+        resume_run_id: Optional[int] = None
+        _rr = eval_params.get("resume_run_id")
+        if _rr not in (None, "", 0, "0"):
+            try:
+                resume_run_id = int(_rr)
+            except Exception:
+                resume_run_id = None
+
         pred_json_path = eval_params.get("predictions_json")
+
         if pred_json_path:
             preds = json.loads(Path(str(pred_json_path)).read_text(encoding="utf-8"))
 
-            # Build id -> GT path map from dataset
-            id_to_gt: Dict[int, Optional[Path]] = {}
+            # Build id -> GT path map from dataset (support both int and str IDs)
+            id_to_gt: Dict[Any, Optional[Path]] = {}
             for s in _iter_samples(dataset):
                 img_path, gt_path, sid = _extract_path_and_gt(s)
-                if sid >= 0:
+                if sid != -1 and sid is not None:
                     id_to_gt[sid] = Path(gt_path) if gt_path else None
 
             y_true_paths: List[Path] = []
             y_pred_paths: List[Path] = []
             for p in preds:
-                sid = int(p.get("id", -1))
+                sid = p.get("id", -1)  # Keep original type (int or str)
                 gt = id_to_gt.get(sid)
                 pr = Path(str(p.get("mask"))) if p.get("mask") else None
                 if gt and pr and gt.exists() and pr.exists():
@@ -318,15 +356,20 @@ class SegmenterRunner(BaseRunner):
 
             self._maybe_upload_artifacts(cfg, out_dir)
 
+            runtime_sec = time.time() - t0
             return ensure_runner_result({
                 "metrics": metrics,
                 "artifacts": {
-                    "predictions_json": str(pred_json_path),
-                    "runtime_sec": f"{time.time() - t0:.3f}",
+                    "predictions_json": str(preds_path),
+                    "runtime_sec": f"{runtime_sec:.3f}",
                     "run_dir": str(out_dir),
-                    "run_id": run_id,
+                    "run_id": run_id_for_ui,
+                    "processed": processed_for_ui,
+                    "total": total_for_ui,
                 },
             })
+
+
 
         # (B) Inference path via incremental_core
         model = _load_segmenter_with_onnx(cfg)
@@ -339,11 +382,11 @@ class SegmenterRunner(BaseRunner):
             Return one record per input sample:
             {"id": int, "path": str, "mask": str(Path-to-predicted-mask)}
             """
-            # Resolve paths and ids
-            inputs: List[Tuple[str, Optional[str], int]] = []
+            # Resolve paths and ids (support both int and str IDs)
+            inputs: List[Tuple[str, Optional[str], Any]] = []
             for s in samples:
                 img_path, gt_path, sid = _extract_path_and_gt(s)
-                if img_path is None or sid < 0:
+                if img_path is None or sid == -1 or sid is None:
                     continue
                 inputs.append((img_path, gt_path, sid))
             if not inputs:
@@ -362,8 +405,10 @@ class SegmenterRunner(BaseRunner):
             # Persist masks and build per-sample records
             out: List[Dict[str, Any]] = []
             for (img_path, _gt, sid), m in zip(inputs, masks):
-                pred_path = _save_mask(m, masks_dir, f"{sid:08d}")
-                out.append({"id": int(sid), "path": str(img_path), "mask": str(pred_path)})
+                # Use string ID if available, otherwise format as int
+                mask_filename = str(sid) if isinstance(sid, str) else f"{sid:08d}"
+                pred_path = _save_mask(m, masks_dir, mask_filename)
+                out.append({"id": sid, "path": str(img_path), "mask": str(pred_path)})
 
             # Emit smooth progress AFTER finishing the heavy batch
             try:
@@ -383,17 +428,26 @@ class SegmenterRunner(BaseRunner):
             sample_id_key="path",       # stable id key for resume/hashing
             resolve_sample_from_id=None,
             cancel=cancel_token,
-            run_id=None,                # None => start fresh
+            run_id=resume_run_id,                # None => start fresh
         )
 
         preds_path = str(result.get("predictions_json") or (out_dir / "predictions.json"))
 
+        run_id_for_ui = result.get("run_id")
+        try:
+            processed_for_ui = int(result.get("processed", 0))
+            total_for_ui = int(result.get("total", 0))
+        except Exception:
+            processed_for_ui = 0
+            total_for_ui = 0
+
+
         # ------------------------- metrics computation -------------------------
-        # Build id -> GT path map from dataset
-        id_to_gt: Dict[int, Optional[Path]] = {}
+        # Build id -> GT path map from dataset (support both int and str IDs)
+        id_to_gt: Dict[Any, Optional[Path]] = {}
         for s in _iter_samples(dataset):
             img_path, gt_path, sid = _extract_path_and_gt(s)
-            if sid >= 0:
+            if sid != -1 and sid is not None:
                 id_to_gt[sid] = Path(gt_path) if gt_path else None
 
         # Read predictions.json returned by incremental_core (our per-sample schema)
@@ -402,7 +456,7 @@ class SegmenterRunner(BaseRunner):
         try:
             preds = json.loads(Path(preds_path).read_text(encoding="utf-8"))
             for p in preds:
-                sid = int(p.get("id", -1))
+                sid = p.get("id", -1)  # Keep original type (int or str)
                 gt = id_to_gt.get(sid)
                 pr = Path(str(p.get("mask"))) if p.get("mask") else None
                 if gt and pr and gt.exists() and pr.exists():
@@ -440,6 +494,7 @@ class SegmenterRunner(BaseRunner):
 
         self._maybe_upload_artifacts(cfg, out_dir)
 
+        runtime_sec = time.time() - t0
         return ensure_runner_result({
             "metrics": metrics,
             "artifacts": {

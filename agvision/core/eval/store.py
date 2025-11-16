@@ -161,6 +161,15 @@ class RunsDB:
                 db.execute("""UPDATE run_batches SET status=?, finished_at=NULL WHERE run_id=? AND batch_index=?""",
                            (status, run_id, batch_index))
 
+    def get_max_batch_index(self, run_id:int) -> int:
+        with sqlite3.connect(self.db_path) as db:
+            cur = db.execute(
+                "SELECT MAX(batch_index) FROM run_batches WHERE run_id=?",
+                (run_id,),
+            )
+            row = cur.fetchone()
+            return int(row[0]) if row and row[0] is not None else -1
+
     # ---------- Samples ----------
     def upsert_sample_pending(self, run_id:int, dataset_sample_id:str, sample_hash:str, batch_index:int):
         with sqlite3.connect(self.db_path) as db:
