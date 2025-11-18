@@ -979,6 +979,66 @@ class RunnerScreen(QWidget):
             self.progress_panel.on_log(f"[UI] Result handling error: {e}")
 
     
+    # def _on_finished(self, result: Dict[str, Any]) -> None:
+    #     """
+    #     End-of-run cleanup and one-click artifacts download link activation.
+    #     Expects the worker's payload to include 'run_id' and 'run_dir'.
+    #     Falls back to AppState if needed.
+    #     """
+    #     self.run_controls.set_running(False)
+    #     self.worker = None
+    #     self.signals = None
+    #     self.progress_panel.on_log("\u2705 Completed.")
+
+    #     result = result or {}
+    #     artifacts = result.get("artifacts") or {}
+
+    #     rid = result.get("run_id") or artifacts.get("run_id")
+
+    #     processed_raw = artifacts.get("processed", "0")
+    #     total_raw = artifacts.get("total", "0")
+    #     try:
+    #         processed = int(processed_raw or 0)
+    #     except Exception:
+    #         processed = 0
+    #     try:
+    #         total = int(total_raw or 0)
+    #     except Exception:
+    #         total = 0
+
+    #     can_resume = bool(rid) and total > 0 and processed < total
+
+    #     try:
+    #         if can_resume:
+    #             self.state.run_id = rid
+    #             if hasattr(self.run_controls, "set_can_continue"):
+    #                 self.run_controls.set_can_continue(True)
+    #             self.progress_panel.on_log(
+    #                 f"[UI] Saved run_id={rid} for resume (processed={processed}/{total})."
+    #             )
+    #         else:
+    #             self.state.run_id = None
+    #             if hasattr(self.run_controls, "set_can_continue"):
+    #                 self.run_controls.set_can_continue(False)
+    #             self.progress_panel.on_log(
+    #                 f"[UI] No resume available (processed={processed}/{total})."
+    #             )
+    #     except Exception as e:
+    #         self.progress_panel.on_log(f"[UI] Could not store run_id: {e}")
+
+    #     # ---- Activate the one-click download link (current run only) ----
+    #     try:
+    #         run_id = result.get("run_id") or artifacts.get("run_id") or getattr(self.state, "run_id", None)
+    #         run_dir = result.get("run_dir") or artifacts.get("run_dir") or getattr(self.state, "run_dir", None)
+    #         if run_id and run_dir:
+    #             from pathlib import Path
+    #             self.download_link.show_for_run(str(run_id), Path(str(run_dir)))
+    #             self.download_link.setVisible(True)
+    #         else:
+    #             self.progress_panel.on_log("[UI] Download link not armed: missing run_id/run_dir")
+    #     except Exception as e:
+    #         self.progress_panel.on_log(f"[UI] Failed to arm download link: {e}")
+
     def _on_finished(self, result: Dict[str, Any]) -> None:
         """
         End-of-run cleanup and one-click artifacts download link activation.
@@ -992,6 +1052,19 @@ class RunnerScreen(QWidget):
 
         result = result or {}
         artifacts = result.get("artifacts") or {}
+        try:
+            runtime_raw = artifacts.get("runtime_sec") or artifacts.get("runtime") or artifacts.get("duration")
+            if runtime_raw:
+                try:
+                    sec = float(runtime_raw)
+                    minutes = sec / 60.0
+                    self.progress_panel.on_log(
+                        f"[UI] Run duration: {sec:.1f} seconds (~{minutes:.1f} minutes)"
+                    )
+                except Exception:
+                    self.progress_panel.on_log(f"[UI] Run duration: {runtime_raw}")
+        except Exception as e:
+            self.progress_panel.on_log(f"[UI] Failed to read runtime from artifacts: {e}")
 
         rid = result.get("run_id") or artifacts.get("run_id")
 
@@ -1026,10 +1099,55 @@ class RunnerScreen(QWidget):
         except Exception as e:
             self.progress_panel.on_log(f"[UI] Could not store run_id: {e}")
 
+        # -------- NEW: Incremental cache summary to UI --------
+        try:
+            from pathlib import Path
+            import json  
+
+            run_dir = (
+                result.get("run_dir")
+                or artifacts.get("run_dir")
+                or getattr(self.state, "run_dir", None)
+            )
+
+            if run_dir:
+                summary_path = Path(str(run_dir)) / "cache_stats.summary.json"
+                if summary_path.exists():
+                    with summary_path.open("r", encoding="utf-8") as f:
+                        summary = json.load(f)
+
+                    total_samples = int(summary.get("total_samples", 0) or 0)
+                    hits_sqlite = int(summary.get("total_hits_sqlite", 0) or 0)
+                    hits_s3 = int(summary.get("total_hits_s3", 0) or 0)
+                    inferred = int(summary.get("total_inferred", 0) or 0)
+
+                    msg = (
+                        "[Incremental] Cache summary: "
+                        f"{total_samples} samples | "
+                        f"{hits_sqlite} from SQLite | "
+                        f"{hits_s3} from S3 | "
+                        f"{inferred} inferred by model"
+                    )
+                    self.progress_panel.on_log(msg)
+                else:
+                    self.progress_panel.on_log(
+                        "[Incremental] cache_stats.summary.json not found in run_dir."
+                    )
+            else:
+                self.progress_panel.on_log(
+                    "[Incremental] run_dir missing; cannot load cache stats."
+                )
+        except Exception as e:
+            self.progress_panel.on_log(f"[Incremental] Failed to read cache stats: {e}")
+
         # ---- Activate the one-click download link (current run only) ----
         try:
-            run_id = result.get("run_id") or artifacts.get("run_id") or getattr(self.state, "run_id", None)
-            run_dir = result.get("run_dir") or artifacts.get("run_dir") or getattr(self.state, "run_dir", None)
+            run_id = rid or getattr(self.state, "run_id", None)
+            run_dir = (
+                result.get("run_dir")
+                or artifacts.get("run_dir")
+                or getattr(self.state, "run_dir", None)
+            )
             if run_id and run_dir:
                 from pathlib import Path
                 self.download_link.show_for_run(str(run_id), Path(str(run_dir)))
