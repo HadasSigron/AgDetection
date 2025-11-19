@@ -29,6 +29,7 @@ eval:
   params:
     num_workers: 2
     shuffle: false
+    enable_dynamic_batch: true
 
 outputs:
   root_dir: "runs"

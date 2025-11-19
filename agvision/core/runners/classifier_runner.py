@@ -15,6 +15,8 @@ from agvision.core.models.registry import load_classifier
 from agvision.core.types.runner_result import RunnerResult, ensure_runner_result
 from agvision.core.metrics.classification import compute_metrics_from_config
 from agvision.core.eval.reporter import save_summary
+from agvision.core.utils.dynamic_batch import auto_tune_batch_size
+
 
 # Object Storage (MinIO/S3) integration
 from agvision.core.io.minio_integration import ensure_model_registered_once, upload_run_artifacts
@@ -352,6 +354,12 @@ class ClassifierRunner(BaseRunner):
         # --------------------------- (B) Inference path ------------------------
         model = _load_classifier_with_onnx(cfg)
         batch_size = int(getattr(getattr(cfg, "eval", None), "batch_size", 16) or 16)
+        tuned_batch_size = auto_tune_batch_size(model, dataset, cfg, batch_size)
+
+        try:
+            cfg.eval.batch_size = tuned_batch_size
+        except Exception:
+            pass
 
         def infer_batch(samples: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             """
@@ -444,7 +452,7 @@ class ClassifierRunner(BaseRunner):
         # Run the incremental engine
         result = run_incremental(
             cfg,
-            _DatasetView(dataset, batch_size),
+            _DatasetView(dataset, tuned_batch_size),
             infer_batch=infer_batch,
             sample_id_key="path",
             resolve_sample_from_id=lambda sid: {"path": sid},
