@@ -1,12 +1,9 @@
-"""Classification metrics (placeholder)."""
-
 
 from __future__ import annotations
 from typing import Dict, List, Sequence, Tuple, Optional
 
 import numpy as np
 
-# Add to: agvision/core/metrics/classification.py
 from typing import Dict, Iterable, List, Optional
 import numpy as np
 from sklearn.metrics import (

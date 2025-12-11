@@ -1,12 +1,12 @@
 # configs/benchmarks/plantdoc_cls.yaml
 name: plantdoc_cls
-task: classification              # <-- REQUIRED at top-level
+task: classification     
+domain: "plant_disease"         # <-- REQUIRED at top-level
 
 benchmark:
   id: "plantdoc_cls"
   name: "PlantDoc-Classification"
   task: "classification"         
-  domain: "plant_disease"
   version: "v1"
 
 

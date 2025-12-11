@@ -1,7 +1,3 @@
-"""ONNX classifier wrapper (placeholder)."""
-
-
-# models/yolov8n_seg_onnx.py
 """
 Minimal ONNX segmenter plugin for the 'script' model format.
 
